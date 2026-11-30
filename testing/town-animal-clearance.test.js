@@ -1,10 +1,11 @@
 import { updateTownLocomotion } from '../src/game/town/TownLocomotion';
 import { addWell } from '../src/game/town/buildings/frontierParts';
 import { afterEach, expect, it } from 'vitest';
-import { Box3, Group, MeshBasicMaterial, Scene } from 'three';
+import { Box3, Group, MeshBasicMaterial, Scene, Vector3 } from 'three';
 import { TownDiorama } from '../src/game/town/TownDiorama';
 import { createTownGeometries } from '../src/game/town/TownGeometries';
 import { animalSpace, animalNavigation } from '../src/game/town/TownAnimalSpace';
+import { createBirdFlight, prepareBirdApproaches } from '../src/game/town/TownBirdFlight';
 import { townNavigation, TownNavigation } from '../src/game/town/TownNavigation';
 import { placeTownSpawns } from '../src/game/town/TownTraffic';
 import { addTownAnimals } from '../src/game/town/TownAnimals';
@@ -23,6 +24,13 @@ import { ERAS } from '../src/data/eras';
 import { flyingAnimal, townFauna } from '../src/data/townAnimals';
 import { eraEvolution } from '../src/data/eras';
 import { PLOTS, townTracks, segmentDistance } from '../src/game/town/TownLayout';
+import {
+  advanceConstruction,
+  finishConstruction,
+  hiddenFindOut,
+  purchase,
+  upgradeOffer,
+} from '../src/game/town/TownRules';
 
 const views = [];
 function fixture() {
@@ -80,6 +88,57 @@ it('detects unmarked thin fences, solid interiors and covered landing columns af
     expect(space.segment(path.points[i - 1], path.points[i], 0.5)).toBe(true);
   props.removeFromParent();
   expect(animalSpace(d).segment([-2, 0.07, 0], [2, 0.07, 0], 0.5)).toBe(true);
+});
+
+it('keeps valley birds near town when the Space Elevator finishes', () => {
+  const d = fixture();
+  const town = d.town;
+  town.era = 'moonward';
+  town.buildings.railDepot = 1;
+  town.coins = 1000000;
+  d.box(d.group(d.world, 16, 0, 0), 2, 14, 2, 0, 7, 0, '#888888');
+
+  function observe(town) {
+    d.town = town;
+    const [x, z] = PLOTS.spaceElevator;
+    const plot = d.group(d.world, x, 0.08, z);
+    plot.userData.plot = 'spaceElevator';
+    const moving = d.buildPlot('spaceElevator', plot, town, { spaceElevator: 'Space elevator' });
+    moving?.rotor.removeFromParent();
+    const ribbon = plot.getObjectByName('Space elevator ribbon');
+    const space = animalSpace(d);
+    const site = (point) => ({ point, approaches: prepareBirdApproaches(space, point, 0.55) });
+    const origin = site([0, 0.08, 0]);
+    const target = site([7, 0.08, 0]);
+    const flight = createBirdFlight(origin.point, origin, target, space, 4.5, 0, 0.55);
+    if (ribbon) {
+      const cable = ribbon.getWorldPosition(new Vector3());
+      const y = space.ceiling + 3;
+      const left = [cable.x - 12, y, cable.z];
+      const right = [cable.x + 12, y, cable.z];
+      expect(space.segment(left, right, 0.55)).toBe(false);
+      expect(createBirdFlight(left, null, { point: right }, space, 4.5, 0, 0.55)).toBeNull();
+    }
+    d.clearGroup(plot);
+    return { cruise: flight.cruise, total: flight.total, ribbon: !!ribbon };
+  }
+
+  const before = observe(town);
+  let current = town;
+  for (const stage of [1, 2, 3]) {
+    const offer = upgradeOffer(current, 'spaceElevator');
+    expect(offer.available).toBe(true);
+    const started = purchase(current, 'spaceElevator', offer.stage);
+    const scaffold = observe(started);
+    expect(scaffold.cruise).toBe(before.cruise);
+    expect(scaffold.total).toBe(before.total);
+    let ready = started;
+    for (let win = 0; win < started.projects.spaceElevator.required; win++)
+      ready = advanceConstruction(ready);
+    current = finishConstruction(ready, 'spaceElevator', ready.projects.spaceElevator.stage);
+    expect(current.buildings.spaceElevator).toBe(stage);
+    expect(observe(current), `stage ${stage}`).toEqual({ ...before, ribbon: true });
+  }
 });
 
 it('routes tall street companions around a low canopy that smaller animals can walk beneath', () => {
@@ -207,6 +266,11 @@ it.each(ERAS.flatMap((era, index) => [1, 3].map((tier) => [era.id, index, tier])
               'companion stays off roads',
             ).toBeGreaterThan(track.width + companion.radius);
     }
+    // The wandering pair walk a long sidewalk loop from their debut era on; the loop
+    // below checks it against the real scenery at their height, like every other walk.
+    const pairs = d.animals.filter((a) => a.species === 'wanderers');
+    expect(pairs).toHaveLength(hiddenFindOut(d.town, 'wanderers') ? 1 : 0);
+    for (const pair of pairs) expect(pair.path.total).toBeGreaterThan(20);
     for (const a of d.animals.filter((a) => a.path)) {
       expect(a.path.total, a.species).toBeGreaterThan(1);
       for (let i = 1; i < a.path.points.length; i++) {

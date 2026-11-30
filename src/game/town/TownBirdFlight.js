@@ -3,10 +3,10 @@ const length = (a, b) => Math.hypot(...a.map((v, n) => b[n] - v));
 
 // A cubic stays inside its control-point bounds. Subdivide only bounds that
 // touch scenery, so thin wires/fences cannot slip between sampled positions.
-function clearCurve(space, points, radius, depth = 0) {
+function clearCurve(segment, points, radius, depth = 0) {
   const low = [0, 1, 2].map((n) => Math.min(...points.map((p) => p[n])));
   const high = [0, 1, 2].map((n) => Math.max(...points.map((p) => p[n])));
-  if (space.segment(low, high, radius)) return true;
+  if (segment(low, high, radius)) return true;
   if (depth === 5) return false;
   const [a, b, c, d] = points;
   const ab = mix(a, b, 0.5),
@@ -16,8 +16,8 @@ function clearCurve(space, points, radius, depth = 0) {
     bcd = mix(bc, cd, 0.5),
     mid = mix(abc, bcd, 0.5);
   return (
-    clearCurve(space, [a, ab, abc, mid], radius, depth + 1) &&
-    clearCurve(space, [mid, bcd, cd, d], radius, depth + 1)
+    clearCurve(segment, [a, ab, abc, mid], radius, depth + 1) &&
+    clearCurve(segment, [mid, bcd, cd, d], radius, depth + 1)
   );
 }
 
@@ -41,7 +41,7 @@ export function prepareBirdApproaches(space, point, radius) {
     const angle = (n * Math.PI) / 4;
     for (const span of [reach, reach / 2, 1.25, 0.5]) {
       const curve = approach(point, Math.sin(angle), Math.cos(angle), span, space.ceiling);
-      if (!clearCurve(space, curve, radius)) continue;
+      if (!clearCurve(space.segment, curve, radius)) continue;
       curves.push(curve);
       break;
     }
@@ -77,7 +77,8 @@ const duration = (curve, speed) =>
     (length(curve[0], curve[1]) + length(curve[1], curve[2]) + length(curve[2], curve[3])) / speed,
   );
 
-export function createBirdFlight(from, origin, target, ceiling, speed, bend) {
+export function createBirdFlight(from, origin, target, space, speed, bend, radius) {
+  const { ceiling, flightSegment } = space;
   const rise = chooseApproach(origin, from, target.point, ceiling);
   const land = chooseApproach(target, target.point, from, ceiling).slice().reverse();
   const liftTime = duration(rise, speed),
@@ -91,6 +92,16 @@ export function createBirdFlight(from, origin, target, ceiling, speed, bend) {
     mix(land[1], land[0], 1 + travel / landTime),
     land[0],
   ];
+  // The valley skyline sets cruise height. An object rising above it, such as
+  // the elevator ribbon, only constrains flights that could reach its bounds.
+  if (flightSegment) {
+    if (!clearCurve(flightSegment, rise, radius) || !clearCurve(flightSegment, land, radius))
+      return null;
+    if (!clearCurve(flightSegment, across, radius + Math.abs(bend))) {
+      if (!clearCurve(flightSegment, across, radius)) return null;
+      bend = 0;
+    }
+  }
   // The cruise-only bend varies the journey without changing either checked
   // low approach or its tangent.
   return {

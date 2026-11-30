@@ -24,9 +24,18 @@ export function* triangleIndex(root) {
   const vertices = new Float32Array(count * 9),
     centroids = new Float32Array(count * 3),
     order = new Uint32Array(count);
+  const airspace = meshes.some((mesh) => mesh.userData.tallFlightObstacle)
+    ? { roof: -Infinity, obstacles: [] }
+    : null;
   const v = new Vector3();
   let face = 0;
   for (const mesh of meshes) {
+    if (airspace) {
+      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+      const bounds = mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld);
+      if (mesh.userData.tallFlightObstacle) airspace.obstacles.push(bounds);
+      else airspace.roof = Math.max(airspace.roof, bounds.max.y);
+    }
     const {
       index,
       attributes: { position },
@@ -45,7 +54,7 @@ export function* triangleIndex(root) {
       if (++face % 256 === 0) yield;
     }
   }
-  const entry = { start: 0, end: count },
+  const entry = { start: 0, end: count, airspace },
     stack = [entry];
   while (stack.length) {
     const node = stack.pop(),

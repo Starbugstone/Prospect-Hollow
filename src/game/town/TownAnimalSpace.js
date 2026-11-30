@@ -64,7 +64,12 @@ function createSpace(entries) {
   const box = new Box3(),
     ray = new Ray(),
     hit = new Vector3();
-  const ceiling = Math.max(9, ...entries.map(({ bounds }) => bounds.max.y + 1));
+  const skyCeiling = Math.max(9, ...entries.map(({ bounds }) => bounds.max.y + 1));
+  const ceiling = Math.max(
+    9,
+    ...entries.map(({ bounds, airspace }) => (airspace?.roof ?? bounds.max.y) + 1),
+  );
+  const tallObstacles = entries.flatMap(({ airspace }) => airspace?.obstacles ?? []);
   const intersects = (bounds) => {
     for (const entry of entries) {
       if (!entry.bounds.intersectsBox(bounds)) continue;
@@ -85,6 +90,12 @@ function createSpace(entries) {
   const body = (p, radius, height) => {
     box.min.set(p[0] - radius, p[1] + 0.04, p[2] - radius);
     box.max.set(p[0] + radius, p[1] + height, p[2] + radius);
+    return box;
+  };
+  const sweep = (a, b, radius, height) => {
+    body(a, radius, height);
+    box.min.min(point([b[0] - radius, b[1] + 0.04, b[2] - radius]));
+    box.max.max(point([b[0] + radius, b[1] + height, b[2] + radius]));
     return box;
   };
   const inside = (p) => {
@@ -144,13 +155,16 @@ function createSpace(entries) {
     segment(a, b, radius, height = 1) {
       // The swept box contains the animal at every point of this straight
       // segment, so a thin fence cannot be skipped between sampled frames.
-      body(a, radius, height);
-      box.min.min(point([b[0] - radius, b[1] + 0.04, b[2] - radius]));
-      box.max.max(point([b[0] + radius, b[1] + height, b[2] + radius]));
-      return !intersects(box);
+      return !intersects(sweep(a, b, radius, height));
     },
+    flightSegment: tallObstacles.length
+      ? (a, b, radius) => {
+          const bounds = sweep(a, b, radius, 1);
+          return !tallObstacles.some((obstacle) => obstacle.intersectsBox(bounds));
+        }
+      : null,
     openSky(p, radius = 0.55) {
-      return !intersects(body(p, radius, ceiling + 1));
+      return !intersects(body(p, radius, skyCeiling + 1));
     },
   };
 }

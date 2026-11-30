@@ -16,7 +16,7 @@ function flightFixture(segment = () => true) {
     space,
     origin,
     target,
-    flight: createBirdFlight(origin.point, origin, target, space.ceiling, 4.5, 2),
+    flight: createBirdFlight(origin.point, origin, target, space, 4.5, 2, 0.55),
   };
 }
 const point = (flight, time) => {

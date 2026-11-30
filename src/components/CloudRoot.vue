@@ -319,11 +319,11 @@ let stopMetadataObserver,
   loadedKey,
   activation = Promise.resolve(),
   lastResume = 0;
+const canSync = () => ready.value && !handingOver.value && !campaign.readOnly;
 const scheduler = createSyncScheduler({
   pending: () => {
     if (
-      !ready.value ||
-      handingOver.value ||
+      !canSync() ||
       !cloud.account ||
       cloud.sessionExpired ||
       blockedUpload.value ||
@@ -372,18 +372,20 @@ function activate({ takeOver = false } = {}) {
         }
         release();
         campaign.reloadLocal();
-        if (!campaign.readOnly) townStorage.ensure(campaign.profile());
-        const puzzle = townStorage.handoff();
-        if (puzzle) {
-          game.restoreHandoff(puzzle);
-          townStorage.handoff(null);
+        if (!campaign.readOnly) {
+          townStorage.ensure(campaign.profile());
+          const puzzle = townStorage.handoff();
+          if (puzzle) {
+            game.restoreHandoff(puzzle);
+            townStorage.handoff(null);
+          }
         }
         moved.value = false;
         ready.value = true;
         syncTownParam();
         // The renderer gets the first boot/switch frames before cloud work starts.
         deferSync();
-        if (cloud.account) void syncNow();
+        if (cloud.account && canSync()) void syncNow();
       } catch (error) {
         notice.value = error.message;
         if (takeOver) {
@@ -484,8 +486,7 @@ function configureTownSync() {
       const meta = townStorage.activeMeta();
       return meta?.owner === owner ? [{ meta }] : [];
     },
-    eligible: (id, owner) =>
-      ready.value && !handingOver.value && townStorage.selectedKey() === townKey(id, owner),
+    eligible: (id, owner) => canSync() && townStorage.selectedKey() === townKey(id, owner),
     run: (id, owner, operation) => townCoordinator.run(townKey(id, owner), operation),
     canApply: (id) => townStorage.activeMeta().id !== id || !game.sessionActive,
     integrityApplied: (id) => {
@@ -511,14 +512,7 @@ function schedule() {
   scheduler.schedule();
 }
 function resume() {
-  if (
-    document.hidden ||
-    !cloud.account ||
-    cloud.sessionExpired ||
-    !ready.value ||
-    handingOver.value
-  )
-    return;
+  if (document.hidden || !cloud.account || cloud.sessionExpired || !canSync()) return;
   scheduler.resume();
   // A clean town may have changed on another device, and a blocked one may have been
   // reset by support. Check only on return, at most once per minute, never on every
