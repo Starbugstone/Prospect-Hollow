@@ -591,6 +591,12 @@ function airship(d, g, s, x, y, z, scale = 1) {
 // The space elevator: an anchor tower, cargo docks for the mine carts, a silver
 // ribbon rising beyond the sky, climbers and, finally, a halo station.
 const RIBBON_HEIGHT = 140;
+function elevatorOverhead(mesh) {
+  mesh.castShadow = false;
+  mesh.userData.tallFlightObstacle = true;
+  return mesh;
+}
+
 function renderSpaceElevator(d, g, s) {
   const p = s.palette,
     level = s.structureLevel;
@@ -612,14 +618,9 @@ function renderSpaceElevator(d, g, s) {
     );
   }
   // The ribbon: thin, silver and too tall to cast a useful shadow.
-  const ribbon = d.mesh(
-    g,
-    'cylinder',
-    [0.09, RIBBON_HEIGHT, 0.09],
-    [0, 5.6 + RIBBON_HEIGHT / 2, 0],
-    p.glass,
+  const ribbon = elevatorOverhead(
+    d.mesh(g, 'cylinder', [0.09, RIBBON_HEIGHT, 0.09], [0, 5.6 + RIBBON_HEIGHT / 2, 0], p.glass),
   );
-  ribbon.castShadow = false;
   ribbon.name = 'Space elevator ribbon';
   for (const y of [5.8, 6.6, 7.4])
     d.mesh(g, futureShape(d, 'hoop'), [0.32, 0.32, 0.32], [0, y, 0], p.light).rotation.x =
@@ -663,15 +664,17 @@ function renderSpaceElevator(d, g, s) {
   }
   if (level >= 3) {
     // The halo station rides the ribbon high above the valley.
-    const halo = d.mesh(g, futureShape(d, 'hoop'), [3.2, 3.2, 3.2], [0, 17, 0], p.shell);
+    const halo = elevatorOverhead(
+      d.mesh(g, futureShape(d, 'hoop'), [3.2, 3.2, 3.2], [0, 17, 0], p.shell),
+    );
     halo.name = 'Space elevator halo';
     halo.rotation.x = Math.PI / 2;
-    halo.castShadow = false;
-    d.mesh(g, 'cylinder', [0.9, 0.7, 0.9], [0, 17, 0], p.light).castShadow = false;
+    elevatorOverhead(d.mesh(g, 'cylinder', [0.9, 0.7, 0.9], [0, 17, 0], p.light));
     for (let n = 0; n < 4; n++) {
       const a = (n * TAU) / 4;
-      d.rod(g, [0, 17, 0], [Math.sin(a) * 3.1, 17, Math.cos(a) * 3.1], 0.06, p.deep).castShadow =
-        false;
+      elevatorOverhead(
+        d.rod(g, [0, 17, 0], [Math.sin(a) * 3.1, 17, Math.cos(a) * 3.1], 0.06, p.deep),
+      );
     }
     for (const [x, z] of [
       [-5.2, -4.2],

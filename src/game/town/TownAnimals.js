@@ -521,17 +521,25 @@ function updateGround(d, animal, time, dt, profile) {
 }
 
 function startFlight(animal, target, startled = false) {
-  animal.grainTarget = null;
   const from = animal.root.position.toArray();
-  animal.flight = createBirdFlight(
+  const flight = createBirdFlight(
     from,
     animal.habitat,
     target,
-    animal.space.ceiling,
+    animal.space,
     animal.speed * (0.8 + hash01(animal.seed + animal.visit * 17) * 0.4),
     (hash01(animal.seed + animal.visit * 31) - 0.5) * 8,
+    animal.radius,
   );
+  if (!flight) {
+    animal.visit++;
+    animal.rest = 1;
+    return false;
+  }
+  animal.grainTarget = null;
+  animal.flight = flight;
   animal.state = startled ? 'startled' : 'flying';
+  return true;
 }
 
 function updateBird(d, animal, time, dt, habitats, profile) {
@@ -851,7 +859,7 @@ function* populateAnimals(d, town, preparedSpace) {
       d.animals.push(animal);
       if (n === 2) {
         animal.root.position.add(new Vector3(-12, d.animalSpace.ceiling, 3));
-        startFlight(animal, habitat);
+        if (!startFlight(animal, habitat)) animal.root.position.fromArray(habitat.point);
       }
       yield;
     }
