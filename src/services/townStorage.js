@@ -66,9 +66,9 @@ const rootOf = (entry) => ({
 });
 const entryOf = (root) =>
   root?._cloud ? { profile: profileOf(root), meta: root._cloud.active } : null;
+const usesNewerSchema = (root) => root?.schemaVersion > SAVE_SCHEMA_VERSION;
 function writableRoot(root) {
-  if (root?.schemaVersion > SAVE_SCHEMA_VERSION)
-    throw new Error('This save needs a newer version of the game.');
+  if (usesNewerSchema(root)) throw new Error('This save needs a newer version of the game.');
   return root;
 }
 
@@ -171,7 +171,7 @@ export function createTownStorage({
     initialize() {
       const root = read(SAVE_KEY);
       // Leave newer saves untouched so localProfile can open them read-only.
-      if (!root || root.schemaVersion > SAVE_SCHEMA_VERSION || root._cloud?.version === 2) return;
+      if (!root || usesNewerSchema(root) || root._cloud?.version === 2) return;
       const legacy = root._cloud;
       if (!legacy) return;
       const current = entryOf(root);
@@ -303,7 +303,7 @@ export function createTownStorage({
           raw = store?.getItem(key);
         if (!raw) return false;
         const next = entryOf(await backgroundJson.parse(raw));
-        if (!next) return false;
+        if (!next || usesNewerSchema(next.profile)) return false;
         if (store !== storage()) {
           await yieldToBrowser();
           continue;
@@ -492,7 +492,7 @@ export function createTownStorage({
     mutate(id, owner, operation) {
       if (this.auth().account?.id !== owner) return false;
       const next = this.get(id, owner);
-      if (!next) return false;
+      if (!next || usesNewerSchema(next.profile)) return false;
       assertWrite(townKey(id, owner));
       if (operation(next) === false) return false;
       persist(next, townKey(id, owner));

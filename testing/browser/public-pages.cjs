@@ -89,6 +89,66 @@ const replies = {
     },
     { init: preparePage, arg: { profile: newer, webgl: false } },
   );
+  const account = { id: 'readonly-owner', email: 'readonly@example.test' };
+  const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const townKey = `prospect-town-v2:${account.id}:${id}`;
+  const profile = {
+    schemaVersion: 999,
+    futureField: { keep: true },
+    town: { era: 'frontier', coins: 314, buildings: {} },
+  };
+  const town = { id, name: 'Newer town', revision: 1, profile };
+  const raw = JSON.stringify({
+    ...profile,
+    _cloud: {
+      version: 2,
+      active: {
+        id,
+        name: town.name,
+        owner: account.id,
+        baseRevision: 1,
+        sequence: 0,
+        dirty: false,
+        pending: null,
+        conflict: null,
+      },
+    },
+  });
+  await check(
+    'the game keeps a signed-in newer town when the cloud has an older format',
+    async (page) => {
+      const pulls = [];
+      await page.route('**/api/v1/account', (route) =>
+        route.fulfill({ json: { account, csrf: 'test', towns: [] } }),
+      );
+      await page.route(`**/api/v1/towns/${id}`, (route) => {
+        pulls.push(route.request().method());
+        return route.fulfill({
+          json: {
+            townId: id,
+            name: town.name,
+            revision: 2,
+            profile: { schemaVersion: 5, town: { ...profile.town, coins: 50 } },
+          },
+        });
+      });
+      await page.goto(`${origin}/play?play=${id}`);
+      await page.locator('.town-view').waitFor();
+      await page.waitForFunction(async () => !(await window.cloudModule()).cloud.busy);
+      await page.evaluate(async () => (await window.cloudModule()).syncNow());
+      const stored = await page.evaluate((key) => localStorage.getItem(key), townKey);
+      assert.equal(stored, raw);
+      await page
+        .getByText('This save needs a newer version of the game. Your saved copy is safe.')
+        .waitFor();
+      assert.deepEqual(pulls, []);
+    },
+    {
+      init: preparePage,
+      arg: { webgl: false, account: { ...account, towns: [town] } },
+    },
+  );
+
   // Every game key is denied. Vite's development devtools still read their own settings
   // (`__VUE_DEVTOOLS…`) without a guard, so those stay readable for the page to start.
   await check('a share link opens when local storage is denied', opensTheTown, {

@@ -40,6 +40,35 @@ it('retries a worker commit against new gameplay rather than overwriting it', as
     meta: { cloudAt: 900, dirty: true },
   });
 });
+it('leaves a newer cloud-town save unchanged if it appears during a background write', async () => {
+  const { towns, id, storage } = setup();
+  const key = towns.selectedKey();
+  const stringify = backgroundJson.stringify.bind(backgroundJson);
+  let resume;
+  vi.spyOn(backgroundJson, 'stringify')
+    .mockImplementationOnce(
+      (value) =>
+        new Promise((resolve) => {
+          resume = () => resolve(JSON.stringify(value));
+        }),
+    )
+    .mockImplementation(stringify);
+  const update = towns.mutateAsync(id, 'owner', (record) => {
+    record.profile = { schemaVersion: 5, town: { coins: 50 } };
+  });
+  await vi.waitFor(() => expect(resume).toBeTypeOf('function'));
+  const newer = JSON.stringify({
+    ...JSON.parse(storage.getItem(key)),
+    schemaVersion: 999,
+    futureField: { keep: true },
+    town: { coins: 314 },
+  });
+  storage.setItem(key, newer);
+  resume();
+  expect(await update).toBe(false);
+  expect(towns.mutate(id, 'owner', (record) => (record.profile.town.coins = 20))).toBe(false);
+  expect(storage.getItem(key)).toBe(newer);
+});
 it('discards worker results after the same account signs in again', async () => {
   const { towns, id } = setup();
   let resume;
