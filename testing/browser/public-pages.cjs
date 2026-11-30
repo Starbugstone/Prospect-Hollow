@@ -3,7 +3,7 @@
 // load (an old chunk after a release) offers a reload instead of staying blank.
 // Run against a Vite server with the Docker setup of docs/future-eras.md#moon-input-check.
 const assert = require('node:assert/strict');
-const { chromium, pageErrors, testOrigin } = require('./helpers.cjs');
+const { chromium, pageErrors, preparePage, testOrigin } = require('./helpers.cjs');
 
 const appearance = { era: 'frontier', buildings: {}, buildingEras: {}, buildingEraLevels: {} };
 const village = { villageId: 'scene', name: 'Host Town', era: 'frontier', appearance };
@@ -62,6 +62,33 @@ const replies = {
     init: () =>
       localStorage.setItem('crystal-cascade-profile-v3', JSON.stringify({ schemaVersion: 999 })),
   });
+  const newer = {
+    schemaVersion: 999,
+    town: { era: 'frontier', coins: 314, buildings: {} },
+    _cloud: {
+      version: 2,
+      active: { id: 'guest-save', owner: null, handoff: { boardFormat: 999 } },
+    },
+  };
+  await check(
+    'the game opens a newer device save read-only and leaves its handoff untouched',
+    async (page) => {
+      await page.goto(`${origin}/play`);
+      await page
+        .getByText('This save needs a newer version of the game. Your saved copy is safe.')
+        .waitFor();
+      const actual = await page.evaluate(() => {
+        const campaign = window.stores().get('campaign');
+        return {
+          readOnly: campaign.readOnly,
+          saved: campaign.save(),
+          raw: localStorage.getItem('crystal-cascade-profile-v3'),
+        };
+      });
+      assert.deepEqual(actual, { readOnly: true, saved: false, raw: JSON.stringify(newer) });
+    },
+    { init: preparePage, arg: { profile: newer, webgl: false } },
+  );
   // Every game key is denied. Vite's development devtools still read their own settings
   // (`__VUE_DEVTOOLS…`) without a guard, so those stay readable for the page to start.
   await check('a share link opens when local storage is denied', opensTheTown, {

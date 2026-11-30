@@ -66,6 +66,11 @@ const rootOf = (entry) => ({
 });
 const entryOf = (root) =>
   root?._cloud ? { profile: profileOf(root), meta: root._cloud.active } : null;
+function writableRoot(root) {
+  if (root?.schemaVersion > SAVE_SCHEMA_VERSION)
+    throw new Error('This save needs a newer version of the game.');
+  return root;
+}
 
 // Injectable stores let tests model separate tabs sharing the same durable storage.
 export function createTownStorage({
@@ -165,9 +170,8 @@ export function createTownStorage({
     // leaves it recoverable. Retrying never overwrites an already migrated town.
     initialize() {
       const root = read(SAVE_KEY);
-      if (root?.schemaVersion > SAVE_SCHEMA_VERSION)
-        throw new Error('This save needs a newer version of the game.');
-      if (!root || root._cloud?.version === 2) return;
+      // Leave newer saves untouched so localProfile can open them read-only.
+      if (!root || root.schemaVersion > SAVE_SCHEMA_VERSION || root._cloud?.version === 2) return;
       const legacy = root._cloud;
       if (!legacy) return;
       const current = entryOf(root);
@@ -236,7 +240,7 @@ export function createTownStorage({
       return activeRoot();
     },
     ensure(profile) {
-      const root = activeRoot();
+      const root = writableRoot(activeRoot());
       if (!root?._cloud) persist({ profile: root ?? profile, meta: freshMeta() });
       return this.state();
     },
@@ -344,7 +348,7 @@ export function createTownStorage({
       const key = selected(),
         store = storage(),
         raw = store?.getItem(key);
-      const root = raw ? JSON.parse(raw) : null;
+      const root = writableRoot(raw ? JSON.parse(raw) : null);
       const entry = entryOf(root) ?? { profile: {}, meta: freshMeta() };
       if (expectedId && entry.meta.id !== expectedId) throw new Error('The selected town changed.');
       // Snapshot mutable gameplay once. persist() serializes the immutable journal
@@ -509,7 +513,7 @@ export function createTownStorage({
       persist(current);
     },
     reset(profile) {
-      if (this.active()?.meta.owner)
+      if (entryOf(writableRoot(activeRoot()))?.meta.owner)
         throw new Error('Use account town management to create or delete a town.');
       persist({ profile, meta: freshMeta() });
     },
@@ -520,7 +524,7 @@ export function createTownStorage({
       return !!id && (!identity || identity.id === id);
     },
     import(profile, identity) {
-      const current = this.active() ?? { profile: {}, meta: freshMeta() };
+      const current = entryOf(writableRoot(activeRoot())) ?? { profile: {}, meta: freshMeta() };
       if (current.meta.owner && identity && identity.id !== current.meta.id)
         throw new Error(OTHER_TOWN_BACKUP);
       if (!current.meta.owner && identity)

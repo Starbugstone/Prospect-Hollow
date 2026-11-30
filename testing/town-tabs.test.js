@@ -28,6 +28,20 @@ function browserLocks() {
 }
 const profile = (coins) => ({ schemaVersion: 2, town: { coins } });
 const remote = (townId, coins) => ({ townId, name: townId, revision: 1, profile: profile(coins) });
+it('preserves a newer device save when older code tries to replace its profile', () => {
+  const shared = memory();
+  const storage = createTownStorage({ storage: () => shared, session: () => null });
+  const newer = JSON.stringify({ ...profile(314), schemaVersion: 999 });
+  shared.setItem(SAVE_KEY, newer);
+
+  storage.initialize();
+  expect(storage.load()?.town.coins).toBe(314);
+  expect(() => storage.ensure(profile(50))).toThrow('This save needs a newer version');
+  expect(() => storage.save(profile(50))).toThrow('This save needs a newer version');
+  expect(() => storage.import(profile(50))).toThrow('This save needs a newer version');
+  expect(() => storage.reset(profile(50))).toThrow('This save needs a newer version');
+  expect(shared.getItem(SAVE_KEY)).toBe(newer);
+});
 it('keeps selection and atomic saves independent for two account towns', () => {
   const shared = memory();
   const tab = () => {

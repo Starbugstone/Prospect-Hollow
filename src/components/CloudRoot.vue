@@ -372,11 +372,13 @@ function activate({ takeOver = false } = {}) {
         }
         release();
         campaign.reloadLocal();
-        if (!campaign.readOnly) townStorage.ensure(campaign.profile());
-        const puzzle = townStorage.handoff();
-        if (puzzle) {
-          game.restoreHandoff(puzzle);
-          townStorage.handoff(null);
+        if (!campaign.readOnly) {
+          townStorage.ensure(campaign.profile());
+          const puzzle = townStorage.handoff();
+          if (puzzle) {
+            game.restoreHandoff(puzzle);
+            townStorage.handoff(null);
+          }
         }
         moved.value = false;
         ready.value = true;
