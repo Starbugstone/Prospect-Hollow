@@ -4,7 +4,7 @@
     class="arcade-victory"
     :class="{ 'showing-chest': showingChest }"
     :aria-label="t(showingChest ? 'Bonus chest reward' : 'Level results')"
-    @cancel.prevent="showingChest ? showResults() : $emit('menu')"
+    @cancel.prevent="cancelDialog"
   >
     <RewardChest
       v-if="showingChest"
@@ -193,6 +193,12 @@
       <div class="victory-actions">
         <button v-if="canReplay" @click="$emit('replay')">{{ t('Play again') }}</button>
       </div>
+      <component
+        :is="breakViews.PuzzleBreak"
+        v-if="breakViews && wonHere"
+        ref="puzzleBreak"
+        :suspended="suspended"
+      />
     </section>
   </dialog>
 </template>
@@ -229,10 +235,17 @@ const props = defineProps({
   construction: { type: Array, default: () => [] },
   canReplay: Boolean,
   canContinue: Boolean,
+  // A new puzzle won in this window: not a replay, nor one finished in another window.
+  wonHere: Boolean,
+  suspended: Boolean,
   rewards: { type: Array, default: () => [] },
 });
 const emit = defineEmits(['menu', 'replay', 'next', 'town', 'claimed']);
 import { useCampaignStore } from '../stores/campaignStore';
+import { breakViews as loadedBreakViews } from '../services/puzzleBreaks';
+// Taken once, so a break never joins results that are already on screen.
+const breakViews = loadedBreakViews.value;
+const puzzleBreak = ref(null);
 const campaign = useCampaignStore();
 const readyBuildings = computed(() =>
   Object.values(campaign.town.projects).filter(constructionReady),
@@ -274,6 +287,13 @@ const showResults = () => {
   }
   showingChest.value = false;
   focusAction();
+};
+// Escape and the phone's back gesture leave the results, or first skip an ad break. A
+// browser may insist on closing the dialog, with an event that cannot be cancelled, when
+// the player did nothing since the last Escape: the results must then really be left.
+const cancelDialog = (event) => {
+  if (showingChest.value) showResults();
+  else if (!event.cancelable || !puzzleBreak.value?.dismiss()) emit('menu');
 };
 const nextChest = () => {
   if (chestIndex.value + 1 < props.rewards.length) {

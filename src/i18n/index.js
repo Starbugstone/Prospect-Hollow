@@ -17,6 +17,12 @@ export function loadFrench() {
   return frenchLoad;
 }
 
+// A view that few players download brings its own French text along with it.
+const extraFrench = shallowRef({});
+export function addFrench(messages) {
+  extraFrench.value = { ...extraFrench.value, ...messages };
+}
+
 export function browserLocale(
   languages = globalThis.navigator?.languages ?? [globalThis.navigator?.language],
 ) {
@@ -44,8 +50,12 @@ export function setLocale(language) {
 }
 export function t(message, values = {}) {
   if (typeof message !== 'string') return message;
-  const messages = locale.value === 'fr' ? french.value : null;
-  const translated = messages && Object.hasOwn(messages, message) ? messages[message] : message;
+  const translated =
+    (locale.value === 'fr' &&
+      [french.value, extraFrench.value].find((text) => text && Object.hasOwn(text, message))?.[
+        message
+      ]) ||
+    message;
   return translated.replace(/\{(\w+)\}/g, (token, key) => values[key] ?? token);
 }
 export const number = (value) => new Intl.NumberFormat(locale.value).format(value);

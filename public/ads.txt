@@ -1,0 +1,2 @@
+# Authorised ad sellers for Prospect Hollow. Changes are reviewed here (docs/ad-breaks.md).
+playgama.com, p_ec3f24d8-b7b1-4f3d-940e-56b2b819d71d, DIRECT
