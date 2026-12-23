@@ -8,7 +8,7 @@
           name="puzzle-breaks"
           :value="option"
           :checked="current === option"
-          @change="choose(option)"
+          @change="choose(option, $event.target)"
         /><span>{{ t(OPTIONS[option][0]) }}</span></label
       >
     </div>
@@ -35,10 +35,13 @@ onBeforeUnmount(rules.watchOtherTabs(window));
 // Not answered yet means no ads, exactly like Off.
 const current = computed(() => (rules.choice.value === 'unset' ? 'off' : rules.choice.value));
 const problem = ref('');
-function choose(option) {
-  problem.value =
-    rules.choose(option) || option === 'off'
-      ? ''
+function choose(option, input) {
+  problem.value = rules.choose(option)
+    ? ''
+    : option === 'off'
+      ? 'Ads are off for now, but this browser could not keep your choice. Check again next time.'
       : 'This browser could not keep your choice, so ads stay off.';
+  // The browser has already marked the pressed option; show the one that really applies.
+  input.closest('.choice-options').querySelector(`[value="${current.value}"]`).checked = true;
 }
 </script>

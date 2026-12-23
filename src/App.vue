@@ -457,10 +457,18 @@ watch(
   },
 );
 // A puzzle finished in another window arrives already cleared, so it never sets this.
+// Nor does a replay: whether the level was already completed is read as each run starts,
+// before a victory records it.
 const wonHere = ref(false);
+let replaying = false;
+watch(
+  () => `${game.runId}:${game.currentLevelId}`,
+  () => (replaying = !!campaign.records[game.currentLevelId]),
+  { flush: 'sync', immediate: true },
+);
 watch(
   () => game.levelCleared,
-  (cleared) => (wonHere.value = cleared && game.playMode === 'normal'),
+  (cleared) => (wonHere.value = cleared && game.playMode === 'normal' && !replaying),
   { flush: 'sync' },
 );
 let clockInterval, incomeInterval;

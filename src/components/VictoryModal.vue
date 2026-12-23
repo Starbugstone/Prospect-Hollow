@@ -235,7 +235,7 @@ const props = defineProps({
   construction: { type: Array, default: () => [] },
   canReplay: Boolean,
   canContinue: Boolean,
-  // A normal puzzle won in this window, not a finished one brought from another.
+  // A new puzzle won in this window: not a replay, nor one finished in another window.
   wonHere: Boolean,
   suspended: Boolean,
   rewards: { type: Array, default: () => [] },
@@ -288,10 +288,12 @@ const showResults = () => {
   showingChest.value = false;
   focusAction();
 };
-// Escape and the phone's back gesture leave the results, or first skip an ad break.
-const cancelDialog = () => {
+// Escape and the phone's back gesture leave the results, or first skip an ad break. A
+// browser may insist on closing the dialog, with an event that cannot be cancelled, when
+// the player did nothing since the last Escape: the results must then really be left.
+const cancelDialog = (event) => {
   if (showingChest.value) showResults();
-  else if (!puzzleBreak.value?.dismiss()) emit('menu');
+  else if (!event.cancelable || !puzzleBreak.value?.dismiss()) emit('menu');
 };
 const nextChest = () => {
   if (chestIndex.value + 1 < props.rewards.length) {

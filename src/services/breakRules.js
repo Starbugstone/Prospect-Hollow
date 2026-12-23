@@ -3,7 +3,7 @@ import { TUTORIAL_PUZZLE_LIMIT, villageTutorial } from '../data/guidance';
 import { pendingPresentation } from '../data/townPresentations';
 import { BANDIT_EVENT } from '../data/town';
 import { AREA_BY_ID, monumentWork } from '../data/townLandmarks';
-import { constructionReady } from '../game/town/TownRules';
+import { constructionReady, raidReady } from '../game/town/TownRules';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -33,6 +33,7 @@ export function quietResult(campaign) {
     ) &&
     !town.transition?.pending &&
     !pendingPresentation(town) &&
+    !raidReady(town) &&
     (!town.events?.[BANDIT_EVENT] || !!town.events[BANDIT_EVENT].seen)
   );
 }
@@ -72,9 +73,13 @@ export function createBreakRules({
   // This visit's counters start again with the page, so a new visit always opens quietly.
   let results = 0;
   let shownHere = 0;
+  // Set while the browser refuses to keep a choice: an older agreement still in storage
+  // must not come back.
+  let blocked = false;
 
   // 'unset' may be asked once; a refusal is never asked again.
   function readChoice() {
+    if (blocked) return 'off';
     const saved = read(storage, choiceKey);
     if (!BREAK_CHOICES.includes(saved?.choice)) return 'unset';
     if (saved.choice === 'off') return 'off';
@@ -86,26 +91,37 @@ export function createBreakRules({
   const choice = ref(readChoice());
   const refresh = () => (choice.value = readChoice());
 
-  // Stored times from a clock set ahead count as now, so they always run out.
+  // Times from a clock set ahead are stored again as now, so they always run out.
   function readPace() {
     const saved = read(storage, paceKey);
     const at = now();
     const times = Array.isArray(saved?.shown) ? saved.shown.filter(Number.isFinite) : [];
-    return {
+    const until = Number(saved?.quietUntil) || 0;
+    const pace = {
       shown: times.map((time) => Math.min(time, at)).filter((time) => at - time < DAY),
-      quietUntil: Math.min(Number(saved?.quietUntil) || 0, at + limits.snooze),
+      quietUntil: Math.min(until, at + limits.snooze),
     };
+    if (pace.quietUntil < until || times.some((time) => time > at)) write(storage, paceKey, pace);
+    return pace;
   }
 
   return {
     choice,
     refresh,
+    // Reports whether the choice will last. One that cannot be kept means no ads, and
+    // takes any earlier agreement with it.
     choose(next) {
       if (!BREAK_CHOICES.includes(next)) return false;
       const kept = write(storage, choiceKey, { choice: next, at: now(), notice: NOTICE_VERSION });
-      // A refusal holds for this page even when the browser cannot keep it.
-      choice.value = kept || next === 'off' ? next : 'off';
-      return kept;
+      blocked = !kept;
+      if (blocked)
+        try {
+          storage().removeItem(choiceKey);
+        } catch {
+          // Then only this page can hold the refusal, and the caller says so.
+        }
+      refresh();
+      return kept || (next === 'off' && read(storage, choiceKey) === null);
     },
     // Counts a quiet result and says whether it is this one's turn.
     countResult() {

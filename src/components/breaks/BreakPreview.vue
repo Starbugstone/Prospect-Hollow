@@ -10,7 +10,7 @@
     </p>
     <label
       >{{ t('Pretend ad') }}
-      <select :value="preview?.outcome ?? ''" @change="change($event.target.value)">
+      <select :value="preview?.outcome ?? ''" @change="pick($event.target)">
         <option value="">{{ t('Off') }}</option>
         <option v-for="outcome in PREVIEW_OUTCOMES" :key="outcome" :value="outcome">
           {{ t(LABELS[outcome]) }}
@@ -38,6 +38,11 @@ const LABELS = {
 };
 const change = (outcome, everyPuzzle = preview.value?.everyPuzzle ?? false) =>
   setPreview(outcome ? { outcome, everyPuzzle } : null);
+function pick(list) {
+  change(list.value);
+  // Without session storage the preview stays off, and the list says so.
+  list.value = preview.value?.outcome ?? '';
+}
 </script>
 <style scoped>
 .break-preview {

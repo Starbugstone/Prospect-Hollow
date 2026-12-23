@@ -13,13 +13,15 @@ a separate release decision, listed under [Before any real ad](#before-any-real-
 - Settings → **Ads between puzzles** offers Off, On and Ask each time, at any moment. The
   game, coins, rewards and progress are identical in all three.
 - **On** shows "Ad break in 5 s" with Skip. Any tap, key or scroll on the results skips it
-  and still does what it was meant to do, so Continue mining never waits.
+  and still does what it was meant to do, so Continue mining never waits. Escape only skips.
+  Touching the results before the notice appears cancels it.
 - **Ask each time** has no countdown: nothing opens unless the player chooses it.
 - The ad covers the results in its own dialog, with a Close button that is always there.
 
 Ads are requested only when the notice ends, never in advance, and given up after three
 seconds. Leaving the screen, hiding the tab, withdrawing in another tab or a failure to
-save the count all end the break, and an answer that arrives later is ignored.
+save the count all end the break, even an open ad, and an answer that arrives later is
+ignored.
 
 ### Limits
 
@@ -35,9 +37,9 @@ save the count all end the break, and an answer that arrives later is ignored.
 | Length of agreement | 180 days, or until the notice changes; refusals persist |
 
 A result is quiet when this page's own win ended with nothing waiting: no tutorial,
-chapter reward, building or monument to unveil, era transition, story scene or bandit
-event. Replays, restored results, read-only and visited towns, and offline play never
-qualify. The rule is `quietResult`.
+chapter reward, building or monument to unveil, era transition, story scene, or
+bandit event about to start. Replays, restored results, read-only and visited towns, and
+offline play never qualify. The rules are `quietResult` and `wonHere` in `src/App.vue`.
 
 ## Code
 
@@ -98,7 +100,7 @@ docker stop breaks-app breaks-mail breaks-db && docker network rm breaks-net
 ```
 
 Name journeys after the script to run some of them: `public`, `refuse`, `allowed`,
-`keyboard`, `failures`, `withdrawal`, `account`. Screenshots go to
+`keyboard`, `narrow`, `calm`, `paced`, `failures`, `withdrawal`, `account`. Screenshots go to
 `output/playwright/puzzle-breaks/`. Automated checks never contact an ad network.
 
 ## Why this design

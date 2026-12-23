@@ -148,6 +148,14 @@ describe('Which results screens are quiet', () => {
           ...town,
           projects: { saloon: { id: 'saloon', stage: 1, wins: 99 } },
         }),
+      // A bandit raid due on this win starts when the player returns to the village.
+      () =>
+        (campaign.town = {
+          ...town,
+          buildings: { ...town.buildings, home: 1, well: 1, farm: 1 },
+          completedRuns: 40,
+          nextRaidRun: 40,
+        }),
     ];
     for (const [index, apply] of busy.entries()) {
       campaign.$patch((state) => {
@@ -224,6 +232,33 @@ describe('Choice and pacing', () => {
     expect(blocked.recordShown()).toBe(false);
   });
 
+  it('never lets an old agreement return when a withdrawal cannot be saved', () => {
+    rules().choose('timed');
+    const save = storage.setItem;
+    storage.setItem = () => {
+      throw new Error('full');
+    };
+    storage.removeItem = (key) => delete storage.values[key];
+    const cleared = rules();
+    expect(cleared.choose('off')).toBe(true);
+    expect(cleared.refresh()).toBe('off');
+    expect(rules().choice.value).toBe('unset');
+
+    // A browser that refuses even to remove it: the player is told, and this page holds.
+    storage.setItem = save;
+    rules().choose('timed');
+    storage.setItem = storage.removeItem = () => {
+      throw new Error('read only');
+    };
+    const held = rules();
+    expect(held.choice.value).toBe('timed');
+    expect(held.choose('off')).toBe(false);
+    expect(held.refresh()).toBe('off');
+    storage.setItem = save;
+    expect(held.choose('ask')).toBe(true);
+    expect(held.refresh()).toBe('ask');
+  });
+
   it('follows a withdrawal or cleared site data from another tab', () => {
     const target = new EventTarget();
     const event = (key) => Object.assign(new Event('storage'), { key });
@@ -294,8 +329,7 @@ describe('Choice and pacing', () => {
     at -= 400 * DAY;
     expect(rules().paceAllows()).toBe(false);
     at += BREAK_LIMITS.snooze;
-    // Without another write the stored future time still counts as "now".
-    expect(rules().paceAllows()).toBe(false);
+    expect(rules().paceAllows()).toBe(true);
     storage.values['prospect-break-pace-test'] = 'broken';
     expect(rules().paceAllows()).toBe(true);
   });

@@ -30,7 +30,7 @@ const PHONE = { width: 360, height: 740 };
 
 const FR = {
   allow: 'Autoriser',
-  refuse: 'Laisser désactivées',
+  refuse: 'Ne pas autoriser',
   notice: /Pause publicitaire dans \d s/,
   skip: 'Passer',
   close: 'Fermer',
@@ -48,7 +48,7 @@ const EN = {
 async function journey(
   browser,
   name,
-  { origin = PREPROD, locale = 'en-US', viewport = PHONE },
+  { origin = PREPROD, locale = 'en-US', viewport = PHONE, buildings = {} },
   run,
 ) {
   const context = await browser.newContext({
@@ -59,11 +59,14 @@ async function journey(
   });
   context.setDefaultTimeout(10000);
   await context.addInitScript(preparePage, { webgl: false });
-  await context.addInitScript((profile) => {
-    if (!localStorage.getItem('crystal-cascade-profile-v3') && !sessionStorage.getItem('seeded'))
-      localStorage.setItem('crystal-cascade-profile-v3', JSON.stringify(profile));
-    sessionStorage.setItem('seeded', '1');
-  }, playedProfile(20));
+  await context.addInitScript(
+    (profile) => {
+      if (!localStorage.getItem('crystal-cascade-profile-v3') && !sessionStorage.getItem('seeded'))
+        localStorage.setItem('crystal-cascade-profile-v3', JSON.stringify(profile));
+      sessionStorage.setItem('seeded', '1');
+    },
+    { ...playedProfile(20), town: { buildings } },
+  );
   const outside = [];
   const scripts = [];
   context.on('request', (request) => {
@@ -78,7 +81,8 @@ async function journey(
   const shot = (label) => page.screenshot({ path: `${OUTPUT}/${name}-${label}.png` });
   try {
     await page.goto(`${origin}/play`);
-    await page.waitForFunction(() => !!window.stores()?.get('campaign'));
+    // The first visit is slow while several browsers start at once.
+    await page.waitForFunction(() => !!window.stores()?.get('campaign'), null, { timeout: 30000 });
     await run({ page, context, text, shot, scripts, origin });
     assert.deepEqual(outside, [], 'No request leaves the game');
     // These profiles have no 3D, which the village reports before its simple view.
@@ -106,19 +110,23 @@ async function openSettings(page) {
   await page.locator('.settings-drawer[open]').waitFor();
 }
 // Settings → More options → the preview, as a tester turns it on.
-async function turnPreviewOn(page, outcome = 'shown') {
+async function turnPreviewOn(page, { outcome = 'shown', every = true } = {}) {
   await openSettings(page);
   const drawer = page.locator('.settings-drawer[open]');
   if (!(await drawer.locator('.settings-more[open]').count()))
     await drawer.locator('.settings-more summary').click();
   await drawer.locator('.break-preview select').selectOption(outcome);
-  await drawer.locator('.break-preview-every input').check();
+  await drawer.locator('.break-preview-every input').setChecked(every);
   await drawer.locator('header .icon-button').click();
 }
 async function chooseInSettings(page, option) {
   await openSettings(page);
   const drawer = page.locator('.settings-drawer[open]');
-  await drawer.locator(`input[name="puzzle-breaks"][value="${option}"]`).check({ force: true });
+  const choice = drawer.locator('.choice-options label', {
+    has: page.locator(`input[name="puzzle-breaks"][value="${option}"]`),
+  });
+  await choice.click();
+  assert(await choice.locator('input').isChecked());
   await drawer.locator('header .icon-button').click();
 }
 // Enters the next level from the village and wins it with one real swap: the objectives
@@ -324,8 +332,90 @@ const journeys = {
       await page.keyboard.press('Escape');
       await page.getByText('Ad break skipped.').waitFor();
       assert.equal((await session(page)).cleared, true, 'Escape skipped only the notice');
-      await page.keyboard.press('Escape');
+      assert.equal(
+        await page.evaluate(() => document.activeElement.id),
+        'victory-title',
+        'Focus stays on the results when the notice buttons go',
+      );
+      await next(page).click();
+      await lastSwap(page);
+      await go.waitFor();
+      // A browser closes the dialog itself when the player did nothing since the last
+      // Escape. Then the results are left, instead of vanishing over a finished board.
+      await page
+        .locator('.arcade-victory')
+        .evaluate((dialog) => dialog.dispatchEvent(new Event('cancel', { cancelable: false })));
       await page.waitForFunction(() => !window.stores().get('game').sessionActive);
+    },
+  ],
+  // French has the longest buttons: all of the notice fits the narrowest phones.
+  narrow: [
+    { locale: 'fr-FR' },
+    async ({ page, text, shot }) => {
+      await turnPreviewOn(page);
+      await chooseInSettings(page, 'ask');
+      await win(page);
+      const skip = page.locator('.break-notice').getByRole('button', { name: text.skip });
+      await skip.waitFor();
+      for (const width of [360, 320]) {
+        await page.setViewportSize({ width, height: 568 });
+        await shot(`${width}`);
+        const inside = await page.locator('.break-notice').evaluate((bar) => {
+          const box = bar.getBoundingClientRect();
+          return [...bar.querySelectorAll('button')].every((button) => {
+            const { left, right, top, bottom } = button.getBoundingClientRect();
+            return left >= box.left && right <= box.right && top >= box.top && bottom <= box.bottom;
+          });
+        });
+        assert(inside, `The notice holds its buttons at ${width}px`);
+        for (const button of [next(page), toTown(page)]) await button.tap({ trial: true });
+      }
+      await skip.tap();
+      await page.getByText('Pause publicitaire passée.').waitFor();
+    },
+  ],
+  // Reading or scrolling at once drops the break, and a replay never has one.
+  // The Museum is what lets a player replay a level.
+  calm: [
+    { buildings: { museum: 1 } },
+    async ({ page }) => {
+      await turnPreviewOn(page);
+      await chooseInSettings(page, 'timed');
+      await win(page);
+      await page.locator('.arcade-results summary').first().tap();
+      await page.waitForTimeout(3000);
+      const notice = page.locator('.break-notice');
+      assert.equal(await notice.getByText(EN.notice).count(), 0, 'No countdown while reading');
+      await page.waitForTimeout(4000);
+      assert.equal(await page.locator('.break-stage[open]').count(), 0, 'And no ad after it');
+      await page.locator('.victory-actions button').tap();
+      await lastSwap(page);
+      await page.waitForTimeout(3000);
+      assert.equal(await notice.count(), 0, 'No break after a replay');
+      await next(page).tap();
+      await lastSwap(page);
+      await notice.getByText(EN.notice).waitFor();
+    },
+  ],
+  // The ordinary pace: the third quiet result, then a rest once the player has skipped.
+  paced: [
+    {},
+    async ({ page, text }) => {
+      await turnPreviewOn(page, { every: false });
+      await chooseInSettings(page, 'timed');
+      await win(page);
+      for (const result of [1, 2, 3, 4, 5, 6, 7]) {
+        const notice = page.locator('.break-notice');
+        if (result === 3) await notice.getByRole('button', { name: text.skip }).tap();
+        else {
+          await page.waitForTimeout(1800);
+          assert.equal(await notice.count(), 0, `Result ${result} is quiet`);
+        }
+        if (result < 7) {
+          await next(page).tap();
+          await lastSwap(page);
+        }
+      }
     },
   ],
   // An ad that is missing, broken or slow leaves the results as they were.
@@ -333,7 +423,7 @@ const journeys = {
     {},
     async ({ page, shot }) => {
       for (const outcome of ['empty', 'error', 'slow']) {
-        await turnPreviewOn(page, outcome);
+        await turnPreviewOn(page, { outcome });
         await chooseInSettings(page, 'ask');
         await win(page);
         await page.getByRole('button', { name: 'Continue to the ad' }).click();

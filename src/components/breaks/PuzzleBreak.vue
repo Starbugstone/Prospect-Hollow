@@ -9,14 +9,14 @@
         <button type="button" @click="decide('timed')">{{ t('Allow ads') }}</button>
       </div>
     </template>
-    <p v-else role="status">{{ t(answer) }}</p>
+    <p v-else ref="answerText" tabindex="-1">{{ t(answer) }}</p>
   </section>
-  <div v-if="session" class="break-notice" :class="{ 'is-idle': !notice }" role="status">
+  <div v-if="session" ref="bar" class="break-notice" :class="{ 'is-idle': !notice }" role="status">
     <template v-if="notice">
       <span v-if="state === 'notice' && timed"
         ><span aria-hidden="true">{{ t('Ad break in {seconds} s', { seconds }) }}</span
         ><span class="break-spoken">{{
-          t('An ad break starts in a few seconds. Press any key to skip it.')
+          t('An ad break starts in a few seconds. Use Skip, or press any key, to skip it.')
         }}</span></span
       >
       <span v-else>{{ t(notice) }}</span>
@@ -52,7 +52,7 @@
   </dialog>
 </template>
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Howler } from 'howler';
 import { t } from '../../i18n';
 import { BREAK_NOTICE, PREVIEW_NOTICE } from '../../data/breakNotice';
@@ -82,6 +82,7 @@ const turn =
 const card = turn && choice === 'unset';
 const cardElement = ref(null);
 const answer = ref('');
+const answerText = ref(null);
 let cardSeen = false;
 let observer;
 function decide(next) {
@@ -92,8 +93,11 @@ function decide(next) {
       : kept
         ? 'Ads are on. One may appear after a later puzzle, and you can always skip it.'
         : 'This browser could not keep your choice, so ads stay off.';
+  // The pressed button is gone, so the answer takes its focus and is read out.
+  nextTick(() => answerText.value?.focus({ preventScroll: true }));
 }
 
+const bar = ref(null);
 const stage = ref(null);
 // The game is silent exactly while an ad is open; the player's volumes never change.
 let muted = false;
@@ -103,6 +107,7 @@ const skipped = ref(false);
 const timed = choice === 'timed';
 const mayOpen = () =>
   !document.hidden &&
+  navigator.onLine !== false &&
   !props.suspended &&
   rules.refresh() === choice &&
   (preview.everyPuzzle || rules.paceAllows());
@@ -125,7 +130,7 @@ const session =
         onState: (next) => {
           state.value = next;
           if (next === 'showing') Howler.mute((muted = true));
-          if (next === 'done') closeStage();
+          if (next === 'done') finish();
         },
       })
     : null;
@@ -134,24 +139,26 @@ const notice = computed(() => {
   if (state.value === 'loading') return 'Opening the ad break…';
   return skipped.value ? 'Ad break skipped.' : '';
 });
-function closeStage() {
-  if (!muted) return;
-  Howler.mute((muted = false));
+function finish() {
+  // The notice's buttons go away: focus on one of them, or in the ad, returns to the results.
+  const held = [bar, stage].some(({ value }) => value?.contains(document.activeElement));
+  if (muted) Howler.mute((muted = false));
   if (stage.value?.open) stage.value.close();
-  // The button that opened it has gone, so focus returns to the results.
-  if (!document.activeElement || document.activeElement === document.body)
-    document.getElementById('victory-title')?.focus({ preventScroll: true });
+  if (held)
+    nextTick(() => document.getElementById('victory-title')?.focus({ preventScroll: true }));
 }
 
-// Doing anything else on the screen skips a break that would open by itself. The press
-// still reaches its button, and Escape is left to the results screen (dismiss).
+// Doing anything else on the screen skips a break that would open by itself, or drops it
+// before its notice: someone reading or scrolling is not interrupted. The press still
+// reaches its button, and Escape is left to the results screen (dismiss).
 const act = (event) => {
   if (event.key === 'Escape') return;
+  if (state.value === 'idle' && timed) session.end();
   if (state.value === 'loading' || (state.value === 'notice' && timed)) session.skip();
 };
 const ACTIONS = ['pointerdown', 'keydown', 'wheel'];
 const hide = () => {
-  if (document.hidden && state.value !== 'showing') session.end();
+  if (document.hidden) session.end();
 };
 let settle;
 const stopWatchingTabs = rules.watchOtherTabs(window);
@@ -177,8 +184,9 @@ onBeforeUnmount(() => {
   clearTimeout(settle);
   observer?.disconnect();
   stopWatchingTabs();
-  // Leaving without answering is a refusal, once the question was really on screen.
-  if (card && !answer.value && cardSeen) rules.choose('off');
+  // Leaving without answering is a refusal, once the question was really on screen and
+  // unless it was answered in another tab.
+  if (card && !answer.value && cardSeen && rules.refresh() === 'unset') rules.choose('off');
   if (!session) return;
   for (const type of ACTIONS) window.removeEventListener(type, act, { capture: true });
   document.removeEventListener('visibilitychange', hide);
@@ -247,9 +255,10 @@ defineExpose({
   position: sticky;
   bottom: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
   min-height: 62px;
   margin-top: 16px;
   padding: 8px 8px 8px 16px;
@@ -264,8 +273,10 @@ defineExpose({
 }
 .break-notice-actions {
   display: flex;
-  flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
+  margin-left: auto;
 }
 .break-spoken {
   position: absolute;
