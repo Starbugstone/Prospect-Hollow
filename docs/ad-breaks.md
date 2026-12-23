@@ -59,10 +59,10 @@ exact preprod host or a development server downloads the chunk.
 
 The choice and the count live in `prospect-break-choice-preview` and
 `prospect-break-pace-preview` in local storage, and the preview settings in
-`prospect-break-preview` in session storage. They are never part of a save, its
-backup file or cloud sync; like everything the game keeps in the browser, they do appear in
-the player's own "This device only" data download. `preview` in the names keeps a tester's agreement from ever counting as
-agreement to real ads.
+`prospect-break-preview` in session storage. None of them is ever part of a save, its
+backup file or cloud sync. The player's own "This device only" data download lists the
+choice and the count, like everything else in local storage. `preview` in the names
+keeps a tester's agreement from ever counting as agreement to real ads.
 
 ## Try it on preprod
 
