@@ -170,6 +170,14 @@ const progress = (page) =>
     if (town.income) delete town.income.at;
     return JSON.stringify({ records, coins: town.coins, runs: town.completedRuns, town, powers });
   });
+// The notice covers no part of either destination button, as the screen first appears.
+const clearOfNotice = async (page, label) => {
+  const bar = await page.locator('.break-notice').boundingBox();
+  for (const button of [next(page), toTown(page)]) {
+    const { y, height } = await button.boundingBox();
+    assert(y + height <= bar.y, `The notice is clear of the buttons (${label})`);
+  }
+};
 const next = (page) => page.locator('.result-destinations .result-next').first();
 const toTown = (page) => page.locator('.result-destinations .result-next').last();
 
@@ -329,6 +337,7 @@ const journeys = {
       await next(page).click();
       await lastSwap(page);
       await go.waitFor();
+      await go.focus();
       await page.keyboard.press('Escape');
       await page.getByText('Ad break skipped.').waitFor();
       assert.equal((await session(page)).cleared, true, 'Escape skipped only the notice');
@@ -368,10 +377,15 @@ const journeys = {
           });
         });
         assert(inside, `The notice holds its buttons at ${width}px`);
-        for (const button of [next(page), toTown(page)]) await button.tap({ trial: true });
+        await clearOfNotice(page, width);
       }
       await skip.tap();
       await page.getByText('Pause publicitaire passée.').waitFor();
+      await toTown(page).tap();
+      await chooseInSettings(page, 'timed');
+      await win(page);
+      await page.locator('.break-notice').getByText(text.notice).waitFor();
+      await clearOfNotice(page, 'timed');
     },
   ],
   // Reading or scrolling at once drops the break, and a replay never has one.
@@ -426,9 +440,15 @@ const journeys = {
         await turnPreviewOn(page, { outcome });
         await chooseInSettings(page, 'ask');
         await win(page);
-        await page.getByRole('button', { name: 'Continue to the ad' }).click();
+        await page.getByRole('button', { name: 'Continue to the ad' }).focus();
+        await page.keyboard.press('Enter');
         await page.locator('.break-notice.is-idle').waitFor({ state: 'attached', timeout: 5000 });
         assert.equal(await page.locator('.break-stage[open]').count(), 0, outcome);
+        assert.equal(
+          await page.evaluate(() => document.activeElement.id),
+          'victory-title',
+          `Focus returns to the results: ${outcome}`,
+        );
         if (outcome === 'slow') await shot('after-slow');
         await toTown(page).click();
         await page.waitForFunction(() => !window.stores().get('game').sessionActive);

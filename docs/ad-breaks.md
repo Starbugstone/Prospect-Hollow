@@ -13,7 +13,8 @@ a separate release decision, listed under [Before any real ad](#before-any-real-
 - Settings → **Ads between puzzles** offers Off, On and Ask each time, at any moment. The
   game, coins, rewards and progress are identical in all three.
 - **On** shows "Ad break in 5 s" with Skip. Any tap, key or scroll on the results skips it
-  and still does what it was meant to do, so Continue mining never waits. Escape only skips.
+  and still does what it was meant to do, so Continue mining never waits. Escape only skips, or
+  leaves the results if the browser insists on closing them.
   Touching the results before the notice appears cancels it.
 - **Ask each time** has no countdown: nothing opens unless the player chooses it.
 - The ad covers the results in its own dialog, with a Close button that is always there.
@@ -58,8 +59,9 @@ exact preprod host or a development server downloads the chunk.
 
 The choice and the count live in `prospect-break-choice-preview` and
 `prospect-break-pace-preview` in local storage, and the preview settings in
-`prospect-break-preview` in session storage. They are never part of a save, an export or
-cloud sync. `preview` in the names keeps a tester's agreement from ever counting as
+`prospect-break-preview` in session storage. They are never part of a save, its
+backup file or cloud sync; like everything the game keeps in the browser, they do appear in
+the player's own "This device only" data download. `preview` in the names keeps a tester's agreement from ever counting as
 agreement to real ads.
 
 ## Try it on preprod
@@ -166,5 +168,5 @@ subdomain=preprod.prospecthollow.starbugstone.com
 
 Tester: choose Off in the preview. Everyone: revert the change; no save, database or
 server setting depends on it. The leftover local storage entries are ignored and hold only
-a choice and up to four times. Do not clear the site's storage to remove them: it also
+a choice and the times of recent pretend ads. Do not clear the site's storage to remove them: it also
 holds signed-out towns.

@@ -57,8 +57,8 @@ const write = (storage, key, value) => {
 };
 
 /**
- * The player's choice and the pacing of breaks, on this device only: never in a save, an
- * export or cloud sync. `scope` keeps the preview apart, so agreeing to a pretend ad can
+ * The player's choice and the pacing of breaks, on this device only: never in a save, its
+ * backup file or cloud sync. `scope` keeps the preview apart, so agreeing to a pretend ad can
  * never count as agreeing to a real one. The choice and the pace have separate keys, so
  * a tab that updates the pace cannot restore a choice another tab withdrew.
  */
@@ -121,7 +121,7 @@ export function createBreakRules({
           // Then only this page can hold the refusal, and the caller says so.
         }
       refresh();
-      return kept || (next === 'off' && read(storage, choiceKey) === null);
+      return kept;
     },
     // Counts a quiet result and says whether it is this one's turn.
     countResult() {

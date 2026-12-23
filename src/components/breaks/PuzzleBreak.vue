@@ -11,7 +11,13 @@
     </template>
     <p v-else ref="answerText" tabindex="-1">{{ t(answer) }}</p>
   </section>
-  <div v-if="session" ref="bar" class="break-notice" :class="{ 'is-idle': !notice }" role="status">
+  <div
+    v-if="session"
+    ref="bar"
+    class="break-notice"
+    :class="{ 'is-idle': !notice, 'is-timed': timed }"
+    role="status"
+  >
     <template v-if="notice">
       <span v-if="state === 'notice' && timed"
         ><span aria-hidden="true">{{ t('Ad break in {seconds} s', { seconds }) }}</span
@@ -25,11 +31,11 @@
           v-if="state === 'notice' && !timed"
           type="button"
           class="break-continue"
-          @click="session.proceed()"
+          @click="proceed"
         >
           {{ t('Continue to the ad') }}
         </button>
-        <button type="button" @click="session.skip()">{{ t('Skip') }}</button>
+        <button ref="skipButton" type="button" @click="session.skip()">{{ t('Skip') }}</button>
       </span>
     </template>
   </div>
@@ -98,6 +104,7 @@ function decide(next) {
 }
 
 const bar = ref(null);
+const skipButton = ref(null);
 const stage = ref(null);
 // The game is silent exactly while an ad is open; the player's volumes never change.
 let muted = false;
@@ -139,6 +146,11 @@ const notice = computed(() => {
   if (state.value === 'loading') return 'Opening the ad break…';
   return skipped.value ? 'Ad break skipped.' : '';
 });
+function proceed() {
+  // This button goes away while the ad is fetched, so Skip takes its focus.
+  skipButton.value.focus({ preventScroll: true });
+  session.proceed();
+}
 function finish() {
   // The notice's buttons go away: focus on one of them, or in the ad, returns to the results.
   const held = [bar, stage].some(({ value }) => value?.contains(document.activeElement));
@@ -250,10 +262,8 @@ defineExpose({
   outline: 3px solid #fff2bc;
   outline-offset: 2px;
 }
-/* Its space is kept from the first paint, so the buttons above never move. */
+/* Its space is kept from the first paint, so the one-line countdown moves no button. */
 .break-notice {
-  position: sticky;
-  bottom: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -267,6 +277,12 @@ defineExpose({
   background: #281438;
   font-size: 13px;
   text-align: left;
+}
+/* Only the countdown stays in sight. The taller question waits below the results, where it
+   covers nothing: no ad follows if it is never seen. */
+.break-notice.is-timed {
+  position: sticky;
+  bottom: 0;
 }
 .break-notice.is-idle {
   visibility: hidden;

@@ -240,11 +240,11 @@ describe('Choice and pacing', () => {
     };
     storage.removeItem = (key) => delete storage.values[key];
     const cleared = rules();
-    expect(cleared.choose('off')).toBe(true);
+    expect(cleared.choose('off')).toBe(false);
     expect(cleared.refresh()).toBe('off');
     expect(rules().choice.value).toBe('unset');
 
-    // A browser that refuses even to remove it: the player is told, and this page holds.
+    // A browser that refuses even to remove it: this page still holds the refusal.
     storage.setItem = save;
     rules().choose('timed');
     storage.setItem = storage.removeItem = () => {
