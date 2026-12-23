@@ -41,6 +41,7 @@ are independent; puzzle moves remain unlimited.
   and [production](backend/production.md).
 - [Browser saves](backend/browser-saving.md), [save durability](backend/save-durability.md),
   [integrity](backend/save-integrity.md) and [validation](backend/validation.md).
+- [Ad breaks](ad-breaks.md): the default-off design, the preprod preview and what real ads need first.
 - [Security](backend/security.md), [privacy](backend/privacy.md), [administration](backend/admin.md)
   and [shared-town visits](backend/visitors.md).
 - [API contract](backend/openapi.yaml).

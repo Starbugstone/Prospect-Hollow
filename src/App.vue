@@ -294,6 +294,8 @@
       :star-score-target="game.starScoreTarget"
       :can-replay="campaign.canReplay"
       :can-continue="campaign.nextMiningLevel !== null"
+      :won-here="wonHere"
+      :suspended="props.suspended"
       @next="startLevel(campaign.nextMiningLevel)"
       @claimed="game.levelRewards[$event.index].items = [$event.reward]"
       @menu="showTown"
@@ -361,6 +363,7 @@ import { prototypeName } from './data/prototypeBoards';
 import { obstacleSeenKey, obstaclesInLevel, unseenObstacles } from './data/obstacles';
 import { mineThemeAppearance } from './data/mineThemes';
 import ObstacleGuide from './components/ObstacleGuide.vue';
+import { prepareBreaks } from './services/puzzleBreaks';
 import { isPlayRoute, navigate, syncTownParam } from './services/appRoute';
 
 const game = useGameStore();
@@ -453,6 +456,13 @@ watch(
     }
   },
 );
+// A puzzle finished in another window arrives already cleared, so it never sets this.
+const wonHere = ref(false);
+watch(
+  () => game.levelCleared,
+  (cleared) => (wonHere.value = cleared && game.playMode === 'normal'),
+  { flush: 'sync' },
+);
 let clockInterval, incomeInterval;
 const muted = computed(() => settings.musicVolume === 0 && settings.sfxVolume === 0);
 const toggleMute = () => settings.toggleMute();
@@ -533,6 +543,7 @@ const visibilityChanged = () => {
 };
 onMounted(() => {
   game.bootstrap();
+  prepareBreaks();
   updateInputPause();
   campaign.accrueSaloonIncome();
   incomeInterval = setInterval(() => {

@@ -100,6 +100,7 @@
       </div>
       <small id="honour-notices-hint">{{ t(NOTICE_CHOICES[settings.honourNotices][1]) }}</small>
     </fieldset>
+    <component :is="breakViews.BreakSettings" v-if="breakViews && breakPreview && open" />
     <p class="audio-credits">
       <a :href="audioCreditsUrl" target="_blank" rel="noopener">{{ t('Audio credits') }}</a>
       ·
@@ -170,6 +171,7 @@
           {{ t(prototypeName(board.key)) }}
         </button>
       </div>
+      <component :is="breakViews.BreakPreview" v-if="breakViews" />
       <div class="keyboard-guide">
         <h3>{{ t('Keyboard controls') }}</h3>
         <p>
@@ -208,6 +210,7 @@ import { useCampaignStore } from '../stores/campaignStore';
 import { useGameStore } from '../stores/gameStore';
 import { settledRunReport } from '../stores/game/runLog';
 import { debugToolsAllowed } from '../services/debugTools';
+import { breakViews, preview as breakPreview } from '../services/puzzleBreaks';
 import { PROTOTYPE_BOARDS, prototypeName } from '../data/prototypeBoards';
 import { downloadSaveFile, saveFileName } from '../services/saveTransfer';
 import { privacyUrl } from '../services/appRoute';
@@ -618,67 +621,6 @@ input[type='checkbox'] {
   height: 19px;
   flex-shrink: 0;
 }
-.choice-row {
-  min-width: 0;
-  margin: 0 0 30px;
-  padding: 24px 0 0;
-  border: 0;
-  border-top: 1px solid var(--line);
-}
-.choice-row legend {
-  float: left;
-  width: 100%;
-  margin-bottom: 15px;
-  padding: 0;
-  font-size: 13px;
-}
-.choice-options {
-  clear: both;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 4px;
-  padding: 4px;
-  border: 1px solid #84619e88;
-  border-radius: 10px;
-}
-.choice-options label {
-  position: relative;
-  margin: 0;
-}
-.choice-options input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-.choice-options span {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 40px;
-  padding: 0 6px;
-  border-radius: 7px;
-  color: #d6c4db;
-  font-size: 13px;
-  text-align: center;
-}
-.choice-options input:checked + span {
-  background: #6d527e;
-  color: #fff5e1;
-  font-weight: 600;
-}
-.choice-options input:focus-visible + span {
-  outline: 2px solid #e4c1ff;
-  outline-offset: 2px;
-}
-.choice-row small {
-  display: block;
-  margin-top: 10px;
-  line-height: 1.6;
-}
 .trial-boards {
   display: grid;
   gap: 8px;
@@ -712,5 +654,69 @@ input[type='checkbox'] {
   line-height: 2;
   color: #ac98bc;
   margin-top: 12px;
+}
+</style>
+<!-- Shared with BreakSettings.vue, which this drawer mounts. -->
+<style>
+.settings-drawer .choice-row {
+  min-width: 0;
+  margin: 0 0 30px;
+  padding: 24px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.settings-drawer .choice-row legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 15px;
+  padding: 0;
+  font-size: 13px;
+}
+.settings-drawer .choice-options {
+  clear: both;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid #84619e88;
+  border-radius: 10px;
+}
+.settings-drawer .choice-options label {
+  position: relative;
+  margin: 0;
+}
+.settings-drawer .choice-options input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.settings-drawer .choice-options span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 6px;
+  border-radius: 7px;
+  color: #d6c4db;
+  font-size: 13px;
+  text-align: center;
+}
+.settings-drawer .choice-options input:checked + span {
+  background: #6d527e;
+  color: #fff5e1;
+  font-weight: 600;
+}
+.settings-drawer .choice-options input:focus-visible + span {
+  outline: 2px solid #e4c1ff;
+  outline-offset: 2px;
+}
+.settings-drawer .choice-row small {
+  display: block;
+  margin-top: 10px;
+  line-height: 1.6;
 }
 </style>
