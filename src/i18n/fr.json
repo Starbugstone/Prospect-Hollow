@@ -2651,7 +2651,7 @@
   "Best run so far: {run}": "Meilleure partie à ce jour : {run}",
   "Where to make progress": "Où progresser",
   "Not reached yet: these levels are further into the mine.": "Pas encore atteint : ces niveaux sont plus loin dans la mine.",
-  "Completed puzzles count, including museum replays.": "Les puzzles terminés comptent, y compris ceux rejoués au musée.",
+  "Completed puzzles, museum replays and continuous play all count.": "Les puzzles terminés, ceux rejoués au musée et le mode continu comptent tous.",
   "Remove from showcase": "Retirer de la vitrine",
   "Add to showcase": "Ajouter à la vitrine",
   "Earn this honour to show it to visitors.": "Obtenez cette distinction pour la montrer aux visiteurs.",

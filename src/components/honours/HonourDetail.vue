@@ -53,7 +53,7 @@
               : t('Not reached yet: these levels are further into the mine.')
           }}
         </li>
-        <li>{{ t('Completed puzzles count, including museum replays.') }}</li>
+        <li>{{ t('Completed puzzles, museum replays and continuous play all count.') }}</li>
       </ul>
     </div>
     <button

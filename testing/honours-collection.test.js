@@ -437,6 +437,8 @@ describe('The honour detail', () => {
     expect(diamond).toContain('Light 275 lanterns in normal or continuous play.');
     expect(html).toContain('Bronze · 1 of 4');
     expect(html).toContain('Where to make progress');
+    // Continuous visits credit consumed pieces too, as the ranks above say.
+    expect(html).toContain('Completed puzzles, museum replays and continuous play all count.');
     expect(html).toMatch(/<button[^>]*>\s*Add to showcase/);
     expect(html).not.toMatch(/<button[^>]*disabled[^>]*>\s*Add to showcase/);
   });
