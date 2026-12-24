@@ -208,7 +208,9 @@ documented SDK methods take no consent argument.
   subdomains outside its WordPress installation. Other tools need a new account or site.
 - **A consent screen in the game.** The publisher terms (5.4) accept "equivalent mechanisms
   when applicable" to a consent tool. Whether this is one is for Playgama to say, and whether it is
-  valid consent is for a legal check.
+  valid consent is for a legal check. The shared package has such a window for the ad host
+  (`playgama-consent/choice`), but refuses to combine it with Playgama's SDK, which documents
+  only TCF. This game does not use it.
 
 Any outside consent platform is itself a script with the rights of its page. It therefore
 belongs on the ad host, in the frame, never in the game page: its window opens there, and the game
@@ -236,7 +238,9 @@ withdrawal. What was already sent cannot be recalled. This game still has to:
 - Add the exact ad host as `frame-src` in `backend/public/.htaccess`, and keep `script-src 'self'`.
 
 The ad host's page then calls `serveFrame` with the chosen platform, and its policy allows only
-that platform's and the ad's sources.
+that platform's and the ad's sources. `serveFrame` also needs `eligible`, whether this player may
+be asked at all: anything but `true` means no ads, and the owner decides the rule behind it. The game
+and the ad host must use package versions with the same first two numbers, so they are updated together.
 
 ### Set up the ad host
 
