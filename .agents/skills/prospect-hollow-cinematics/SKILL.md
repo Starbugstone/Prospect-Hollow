@@ -42,6 +42,9 @@ adapter; reuse the shared camera and playback lifecycle.
   Apply it after camera/focus interpolation, rather than only to authored
   endpoints. Blended targets can pass through hills too. Verify the rendered
   mesh as well as the analytic heightfield: coarse triangles can bridge a dip.
+- Every scene flies to its shot through `flyEventCamera`, which interpolates, applies
+  that clearance and eases the first correction in, because the player's own view may
+  look into a hill. Do not interpolate the camera beside it.
 - Recheck the whole shot after crater radii, terrain, parcel positions, site
   facings or monument geometry change. Portrait framing pulls the camera farther
   out and can put it beyond a rim. Checking height under the eye alone misses
