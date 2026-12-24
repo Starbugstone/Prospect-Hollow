@@ -134,13 +134,17 @@ policy. The results of these questions decide whether that is possible:
 2. Automatic web interstitials (navigation, return, inactivity) are confirmed off for the
    account. They are set by Playgama, not by the game.
 3. Playgama supplies the current list of partners, purposes and retention periods. The
-   disclosure must name them before asking for agreement.
+   disclosure must name them before asking for agreement. Its public data agreement gives
+   only types of recipient and no period.
 4. Playgama documents how its SDK receives refusal and agreement, or which certified
-   consent tool it needs. Its public documentation gives no consent interface.
+   consent tool it needs. Its publisher terms (5.4) make the game responsible for sending
+   those signals and keeping consent records, yet its public documentation gives no
+   consent interface.
 5. The audience, the content rules and the transfers to the United Arab Emirates and the
    United States pass a legal check.
-6. The privacy page, which truthfully says there are no ads today, is updated in both
-   languages, `NOTICE_VERSION` is raised, and real choices use their own storage scope.
+6. The privacy page, which truthfully says there are no ads today, takes the text drafted
+   in [Privacy text for real ads](ad-privacy.md) in both languages, `NOTICE_VERSION` is
+   raised, and real choices use their own storage scope.
 7. The domains below are registered and serve their declaration.
 8. The owner approves the release. Real ads are never used in automated tests.
 

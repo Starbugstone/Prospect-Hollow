@@ -4,7 +4,7 @@
 // src/i18n/fr.json (testing/player-data.test.js checks it).
 
 // Shown as "Last updated" on the notice. Raise it whenever the notice changes.
-export const PRIVACY_UPDATED = '2026-10-19';
+export const PRIVACY_UPDATED = '2026-12-24';
 
 // How long each kind of data is kept, matching backend/bin/cleanup.php and the API.
 export const RETENTION = {
@@ -100,6 +100,15 @@ export const PRIVACY_SECTIONS = [
     paragraphs: [
       'When you sign in, one cookie keeps you signed in. It is needed for the account to work, so no consent banner is required.',
       'The game keeps its saves, backups and settings in your browser storage. You can download or erase them from the Mayor’s Office or by clearing this site’s data.',
+    ],
+  },
+  // True while no real ad can be shown. The text for real ads is drafted in docs/ad-privacy.md.
+  {
+    id: 'ads',
+    title: 'Ads',
+    paragraphs: [
+      'The game shows no real ads today, and no advertising company receives anything about you.',
+      'If ads are ever added, they will stay off until you allow them. Before you choose, this page will name the companies involved, what they receive and how long they keep it. Refusing will change nothing in the game or its rewards.',
     ],
   },
   {
