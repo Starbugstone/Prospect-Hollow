@@ -200,6 +200,17 @@ it('keeps an expired account town selected and allows the same account to reconn
   expect(townStorage.selectedKey()).toBe(key);
   expect(townStorage.active().meta.dirty).toBe(true);
 });
+it('words a lost connection the same in every browser, with French text', async () => {
+  for (const cause of [new TypeError('Failed to fetch'), new DOMException('', 'TimeoutError')]) {
+    fetch.mockRejectedValueOnce(cause);
+    const error = await request('villages/abc', undefined, 'GET', true).catch((e) => e);
+    expect(error.message).toBe(
+      'The server could not be reached. Check your connection and try again.',
+    );
+    expect(error.cause).toBe(cause);
+    expect(error.status).toBeUndefined();
+  }
+});
 it('rejects an invalid attachment name before changing or staging the local town', async () => {
   townStorage.account({ id: 'account-a' });
   configureSync({});
@@ -266,7 +277,7 @@ it('recovers a lost creation response under its original UUID even if the reques
     };
   });
   await expect(createAccountTown('First Town', townStorage.active().profile)).rejects.toThrow(
-    'Response lost',
+    'could not be reached',
   );
   const result = await createAccountTown('Second Town', townStorage.active().profile);
   expect(posted).toHaveLength(2);

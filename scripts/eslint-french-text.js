@@ -18,7 +18,8 @@ const INTERNAL_ERRORS = new Set([
   'Journal reference expired.',
   'This puzzle was moved from another tab: it has no replayable start.',
 ]);
-const SHOWN_ERRORS = /\/src\/(services|stores|composables|components)\//;
+// runLog.js replays logs for the preprod debug tools, so its errors never reach a player.
+const SHOWN_ERRORS = /\/src\/(services|stores|composables|components)\/(?!game\/runLog\.js$)/;
 
 // The fixed strings an expression can produce: 'a', `a` and either side of a ? b : c or a ?? b.
 function texts(node) {
@@ -39,6 +40,8 @@ export default {
         'French players would read this in English: {{ text }}. Add its French text to src/i18n/fr.json, or to src/i18n/problems.fr.json when it only appears after a failure.',
       composed:
         't() cannot translate a sentence with a value already in it. Write the value as {name} and pass it: t(message, { name }).',
+      composedError:
+        'French cannot be found for an error with a value in it. Throw one fixed sentence and put the value on the error, as in error.status.',
     },
   },
   create(context) {
@@ -58,6 +61,8 @@ export default {
       NewExpression(node) {
         const [message] = node.arguments;
         if (node.callee.name !== 'Error' || !SHOWN_ERRORS.test(context.filename)) return;
+        if (message?.type === 'TemplateLiteral' && message.expressions.length)
+          context.report({ node: message, messageId: 'composedError' });
         if (!INTERNAL_ERRORS.has(message?.value)) check(message, message);
       },
     };

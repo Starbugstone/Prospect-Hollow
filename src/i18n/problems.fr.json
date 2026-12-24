@@ -1,4 +1,5 @@
 {
+  "The server could not be reached. Check your connection and try again.": "Impossible de joindre le serveur. Vérifiez votre connexion, puis réessayez.",
   "Request is too large.": "La requête est trop volumineuse.",
   "Method is not allowed.": "Cette action n’est pas autorisée.",
   "Use application/json.": "Utilisez application/json.",
@@ -28,7 +29,7 @@
   "This town name cannot be used publicly. Rename it before sharing.": "Ce nom de ville ne peut pas être utilisé publiquement. Renommez la ville avant de la partager.",
   "Town unavailable.": "Ville indisponible.",
   "This town has no saloon yet.": "Cette ville n’a pas encore de saloon.",
-  "A visitor already collected this saloon. Come back later.": "Un visiteur a déjà collecté ce saloon. Revenez plus tard.",
+  "A visitor already collected this saloon. Come back later.": "Un visiteur a déjà récupéré la recette de ce saloon. Revenez plus tard.",
   "Not found.": "Introuvable.",
   "This save contains incompatible progress. Your local copy and the last cloud save are safe.": "Cette sauvegarde contient une progression incompatible. Votre copie locale et la dernière sauvegarde en ligne sont en sécurité.",
   "This town needs compatible game rules before it can sync. Your local copy and the last cloud save are safe.": "Cette ville nécessite des règles de jeu compatibles pour être synchronisée. Votre copie locale et la dernière sauvegarde en ligne sont en sécurité.",

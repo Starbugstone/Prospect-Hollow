@@ -642,6 +642,7 @@ export const useCampaignStore = defineStore('campaign', {
         townStorage.import(profileData(next), parsed._backupTown);
       } catch (error) {
         throw new Error(
+          // eslint-disable-next-line hollow/french-text -- useSaveImport picks the sentence it shows
           `${error.message || 'The save could not be stored.'} Your current progress has not changed.`,
           { cause: error },
         );

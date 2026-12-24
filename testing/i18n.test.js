@@ -2,7 +2,7 @@ import { TOWN_PRESENTATIONS } from '../src/data/townPresentations';
 import { LANDMARK_OPTIONS, PERSONAL_AREAS } from '../src/data/townLandmarks';
 import { CREST_EMBLEMS } from '../src/data/townCrests';
 import { CITY_DESCRIPTIONS } from '../src/data/city';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { browserLocale, locale, setLocale, t, number } from '../src/i18n';
 import fr from '../src/i18n/fr.json';
 import { generateLevelConfigs } from '../src/game/engine/LevelGenerator';
@@ -141,4 +141,29 @@ describe('One browser language across the game and town', () => {
         (english.match(/\{\w+\}/g) ?? []).sort(),
       );
   });
+});
+
+it('downloads the failure messages again after a failed attempt', async () => {
+  let attempts = 0,
+    reconnected;
+  vi.resetModules();
+  vi.doMock('../src/i18n/problems.fr.json', () => {
+    if (++attempts === 1) throw new Error('Offline');
+    return { default: { 'Too many requests.': 'Trop de demandes.' } };
+  });
+  vi.stubGlobal('addEventListener', (type, listener) => {
+    if (type === 'online') reconnected = listener;
+  });
+  try {
+    const i18n = await import('../src/i18n');
+    i18n.setLocale('fr');
+    await i18n.problemFrench();
+    expect(i18n.t('Too many requests.')).toBe('Too many requests.');
+    await reconnected();
+    expect(i18n.t('Too many requests.')).toBe('Trop de demandes.');
+  } finally {
+    vi.doUnmock('../src/i18n/problems.fr.json');
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  }
 });

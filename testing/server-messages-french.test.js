@@ -83,6 +83,9 @@ describe('Messages a French player can be shown', () => {
     const service = 'src/services/syncService.js';
     expect(await lint("throw new Error('The mine is closed.');", service)).toEqual(['missing']);
     expect(await lint("throw new Error('Sign in to save this town.');", service)).toEqual([]);
+    expect(await lint('throw new Error(`Failed (HTTP ${status}).`);', service)).toEqual([
+      'composedError',
+    ]);
     expect(await lint("t(busy ? 'Saving' : 'The mine is closed.');", service)).toEqual(
       expect.arrayContaining(['missing']),
     );

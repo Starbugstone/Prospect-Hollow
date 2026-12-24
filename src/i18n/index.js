@@ -23,17 +23,21 @@ export function addFrench(messages) {
   extraFrench.value = { ...extraFrench.value, ...messages };
 }
 // What the game and its server say when something fails. It loads after the first screen,
-// so a message already showing turns French when it arrives.
+// so a message already showing turns French when it arrives. A failed download is tried
+// again with the next cloud request and when the connection returns.
 let problemLoad = null;
 export function loadProblemFrench() {
   problemLoad ??= import('./problems.fr.json').then(
     (module) => addFrench(module.default),
     () => {
       problemLoad = null;
+      globalThis.addEventListener?.('online', problemFrench, { once: true });
     },
   );
   return problemLoad;
 }
+/** Loads the failure messages for a French player, unless they are here already. */
+export const problemFrench = () => (locale.value === 'fr' ? loadProblemFrench() : null);
 
 export function browserLocale(
   languages = globalThis.navigator?.languages ?? [globalThis.navigator?.language],
@@ -54,7 +58,7 @@ watch(
   (language) => {
     if (language !== 'fr') return;
     loadFrench();
-    loadProblemFrench();
+    problemFrench();
   },
   { flush: 'sync' },
 );

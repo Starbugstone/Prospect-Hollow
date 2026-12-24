@@ -1,5 +1,5 @@
 import { createApp, watch } from 'vue';
-import { locale, browserLocale, loadProblemFrench, t } from './i18n';
+import { locale, browserLocale, problemFrench, t } from './i18n';
 import { createPinia } from 'pinia';
 import { createLocalIntegrityPlugin } from './services/localIntegrity';
 import { createDebugTools, debugToolsAllowed } from './services/debugTools';
@@ -41,7 +41,6 @@ app.onUnmount(() => {
   stopLanguageWatch();
   delete window.prospectDebug;
 });
-const problemFrench = () => locale.value === 'fr' && loadProblemFrench();
 async function start() {
   // Public pages open even where the game cannot save (no Web Locks, a save from a newer
   // version), so they mount before the save migration.
