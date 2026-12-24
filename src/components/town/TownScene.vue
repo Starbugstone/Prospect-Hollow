@@ -471,8 +471,9 @@ const canvas = ref(null),
   anchors = shallowRef([]),
   unavailable = ref(false),
   graphicsReady = ref(false);
+// While the tutorial points at a building, the map suggests that one and no other.
 const suggestedId = computed(
-  () => (props.guidance ? props.guidance.goal : nextGoal(props.town))?.id,
+  () => props.coachPlot ?? (props.guidance ? props.guidance.goal : nextGoal(props.town))?.id,
 );
 const quietPlot = (id) =>
   id !== 'mine' &&

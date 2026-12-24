@@ -2,11 +2,14 @@ import { expect, it } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { PerspectiveCamera, Vector3 } from 'three';
 import { useCampaignStore } from '../src/stores/campaignStore';
+import TownScene from '../src/components/town/TownScene.vue';
 import { villageTutorial } from '../src/data/guidance';
+import { createTown } from '../src/data/town';
 import { PLOTS } from '../src/game/town/TownLayout';
 import { CAMERA_MIN_DISTANCE, frameTown } from '../src/game/town/TownCamera';
 import { projectLabelPositions } from '../src/game/town/TownLabelProjection';
 import { townLabelWidth } from '../src/game/town/TownLabelLayout';
+import { renderFragment } from './helpers/componentFragments';
 
 // The village map on a phone: the screen less the tab bar.
 const PHONES = [
@@ -69,4 +72,22 @@ it.each(PHONES)('shows the building Ada asks for above her bubble at %s × %s', 
     expect(labels.mine.visible, `the mine is named beside ${plot}`).toBe(true);
   }
   expect(steps).toEqual(['well', 'farm', 'home', 'saloon']);
+});
+
+it('names only the building Ada asks for, not another suggestion beside it', async () => {
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  const path = 'src/components/town/TownScene.vue';
+  const town = createTown();
+  Object.assign(town.buildings, { well: 1, farm: 1, home: 1 });
+  const render = (coachPlot) =>
+    renderFragment({
+      component: TownScene,
+      path,
+      template: `<i v-for="id in ['saloon', 'sheriff']" :key="id">{{ id }} {{ quietPlot(id) ? '+' : 'named' }}</i>`,
+      props: { town, coachPlot, guidance: { offers: [], goal: { id: 'sheriff' } } },
+      pinia,
+    });
+  expect(await render('saloon')).toBe('<i>saloon named</i><i>sheriff +</i>');
+  expect(await render(undefined)).toBe('<i>saloon +</i><i>sheriff named</i>');
 });
