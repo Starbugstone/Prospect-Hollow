@@ -4,7 +4,6 @@ namespace App;
 use Doctrine\DBAL\Configuration;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
-use Doctrine\DBAL\Exception\DeadlockException;
 use Doctrine\DBAL\Tools\DsnParser;
 final class Database
 {
@@ -52,37 +51,9 @@ final class Database
         // never takes a wandering pair for one (see PublicTown::findTable()).
         26 => '/schema-hidden-finds',
     ];
-    /** Tries of one outermost transaction, the first included, before a deadlock surfaces. */
-    public const DEADLOCK_ATTEMPTS = 4;
     private ?Connection $connection = null;
     /** Tests may wrap the driver, for example to inject a deadlock. */
     public function __construct(private readonly ?Configuration $configuration = null) {}
-    /**
-     * Replays work only when the database rolled back this entire transaction, a few times
-     * with a short random pause, then lets the last deadlock reach the caller.
-     * @template T
-     * @param \Closure(Connection): T $work
-     * @return T
-     */
-    public static function retryOnDeadlock(Connection $db, \Closure $work): mixed
-    {
-        // A nested caller cannot replay work whose outer transaction was aborted.
-        if ($db->getTransactionNestingLevel() > 0) {
-            return $db->transactional($work);
-        }
-        for ($attempt = 1; ; $attempt++) {
-            try {
-                return $db->transactional($work);
-            } catch (DeadlockException $error) {
-                if ($attempt >= self::DEADLOCK_ATTEMPTS) {
-                    throw $error;
-                }
-                // The winner commits during the pause: 5 to 20 ms, then up to 40 and 80 ms.
-                // A random length keeps the aborted requests from meeting again in step.
-                usleep(random_int(5000, 20000 << ($attempt - 1)));
-            }
-        }
-    }
     public static function latestVersion(): int
     {
         return array_key_last(self::MIGRATIONS);
@@ -147,7 +118,10 @@ final class Database
         if ($params['driver'] === 'pdo_mysql') {
             $params['charset'] = 'utf8mb4';
         }
-        return $this->connection = DriverManager::getConnection($params, $this->configuration);
+        return $this->connection = DriverManager::getConnection(
+            $params + ['wrapperClass' => RetryingConnection::class],
+            $this->configuration,
+        );
     }
     public function migrate(): void
     {
