@@ -301,7 +301,7 @@ merge: the run tally travels in the puzzle snapshot.
 
 - **Collection** (`HonourCollection.vue` and its parts): Mine, Town and Friends tabs, earned
   families first. Every card shows its family's rank track with the metal names and a
-  "Silver · 2 of 3" label, the frame of the highest earned metal (grey while locked), progress to
+  "Silver · 2 of 3" label (ranks earned; a skipped one is not counted), the frame of the highest earned metal (grey while locked), progress to
   the next rank and a "New rank" marker when an update added a rank the player has not looked at.
   Ranks that measure different things can be earned out of order (300 fusions before all six
   kinds); once the top rank is held, the card names the one still open.

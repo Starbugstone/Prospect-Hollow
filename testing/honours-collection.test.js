@@ -484,7 +484,28 @@ describe('The honour detail', () => {
     const shown = card(await collection(campaign), 'score');
     expect(shown).toContain('aria-label="Progress: Score Legend · Gold"');
     setLocale('fr');
-    expect(rungs(await detail('score'))[2]).toMatch(/aria-label="Progression[ \u00a0]: [^"]+ · Or"/);
+    expect(rungs(await detail('score'))[2]).toMatch(
+      /aria-label="Progression[ \u00a0]: [^"]+ · Or"/,
+    );
+  });
+
+  it.each([
+    ['en', 'Gold · 2 of 3'],
+    ['fr', 'Or · 2 sur 3'],
+  ])('counts the ranks earned, never a skipped one, in %s', async (locale, text) => {
+    setLocale(locale);
+    campaign.honours = earn(campaign.honours, ['fusion-gold']);
+    campaign.honours.showcase = ['fusion'];
+    const { earned, showcase } = campaign.honours;
+    for (const html of [
+      await detail('fusion'),
+      card(await collection(campaign), 'fusion'),
+      await render(HonourShowcaseSlots, { ids: showcase, earned }),
+      await render(HonourGallery, { honours: { earned, showcase, received: {} } }),
+    ]) {
+      expect(html).toContain(text);
+      expect(html).not.toMatch(/3 (of|sur) 3/);
+    }
   });
 
   it('never calls a rank skipped below the metal held the next rank', async () => {

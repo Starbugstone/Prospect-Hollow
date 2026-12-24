@@ -78,7 +78,8 @@ export const evidenceText = (evidence) =>
 
 /**
  * Every rank of a family as a track (filled once earned) with a summary such as
- * "Silver · 2 of 3", for any number of ranks. A single-rank family is just its metal.
+ * "Silver · 2 of 3": the finest metal held and how many ranks are earned, so a rank skipped
+ * on the way up is not counted. A single-rank family is just its metal.
  * `earned(definition)` says whether the player or visited owner holds that rank.
  */
 export function rankTrack(ranks, earned) {
@@ -88,13 +89,14 @@ export function rankTrack(ranks, earned) {
     label: metalLabel(definition.metal),
     earned: !!earned(definition),
   }));
-  const top = ranks.filter(earned).at(-1);
+  const held = ranks.filter(earned);
+  const top = held.at(-1);
   let text = metalLabel(ranks[0]?.metal);
   if (ranks.length > 1)
     text = top
       ? t('{metal} · {rank} of {total}', {
           metal: metalLabel(top.metal),
-          rank: top.rank,
+          rank: held.length,
           total: ranks.length,
         })
       : t('No rank yet · 0 of {total}', { total: ranks.length });
