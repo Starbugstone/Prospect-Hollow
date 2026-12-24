@@ -41,6 +41,7 @@ export async function request(
   body,
   method = body === undefined ? 'GET' : 'POST',
   authentication = false,
+  account = null,
 ) {
   if (cloud.sessionExpired && !authentication)
     throw new Error('Sign in again to resume cloud saving. Your town stays playable offline.');
@@ -80,6 +81,7 @@ export async function request(
     headers: {
       ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
       'X-CSRF-Token': cloud.csrf,
+      ...(account ? { 'X-Account-Id': account } : {}),
       ...(native && bearer ? { Authorization: `Bearer ${bearer}` } : {}),
     },
     ...(body === undefined ? {} : { body: serialized }),
@@ -136,6 +138,15 @@ export async function request(
   if (data.csrf) cloud.csrf = data.csrf;
   if (!authentication) rememberDistinctions(data.distinctions);
   return data;
+}
+// A request about one account, from a page that shows that account. Another tab may have
+// signed in to a different one since, and any reply can carry that one's CSRF token here: the
+// page must then neither show nor change the other account. The header names the account,
+// so the server refuses too when this tab has not heard of the change yet.
+export async function accountRequest(account, path, body, method) {
+  if (!account || cloud.account?.id !== account || townStorage.auth().account?.id !== account)
+    throw new Error('The account changed. Sign in again.');
+  return request(path, body, method, false, account);
 }
 // Account, town save and load replies and the owner's guestbook poll carry the player's
 // distinctions as the server decides them now (a new time step, an admin grant or
@@ -216,7 +227,9 @@ async function fetchAccount() {
   if (generation !== townStorage.auth().generation)
     throw new Error('The account changed. Sign in again.');
   if (result.account.id !== cloud.account.id) {
-    disconnect();
+    // The sign-in that replaced the session is about to store its account, here or in
+    // another tab. Writing a sign-out over that record would undo it.
+    leaveAccount();
     throw new Error('The account changed. Sign in again.');
   }
   cloud.account = result.account;
@@ -269,18 +282,23 @@ export async function confirmLogin(link) {
   await refreshAccount();
   await syncNow();
 }
-export function disconnect() {
+// Only this tab stops using the account; the account stored for every tab stays.
+function leaveAccount() {
   resetSession();
   cloud.account = null;
   cloud.sessionExpired = false;
   cloud.towns = [];
   cloud.status = 'local';
-  townStorage.logout();
   cloud.storageVersion++;
 }
-export async function logout(all = false) {
+// The player signed out or deleted the account: every tab leaves it.
+export function disconnect() {
+  leaveAccount();
+  townStorage.logout();
+}
+export async function logout(account, all = false) {
   // Revocation must succeed before claiming the server session is signed out.
-  await request(all ? 'auth/revoke-all' : 'auth/logout', {});
+  await accountRequest(account, all ? 'auth/revoke-all' : 'auth/logout', {});
   disconnect();
 }
 // Work that waited for a lock belongs to the session that asked for it: another account may
@@ -546,9 +564,8 @@ export async function deleteAccountTown(town, confirmation) {
     await refreshAfterChange(checkSession);
   });
 }
-export async function deleteAccount(confirmation) {
-  const owner = cloud.account.id;
-  await request('account', { confirmation }, 'DELETE');
+export async function deleteAccount(owner, confirmation) {
+  await accountRequest(owner, 'account', { confirmation }, 'DELETE');
   // Explicit account deletion removes this device's caches, unlike expiry/logout.
   disconnect(); // Fence other tabs and in-flight replies before removing their cached records.
   townStorage.clearAccountCache(owner);

@@ -4,7 +4,7 @@ import VisitPresence from '../src/components/community/VisitPresence.vue';
 import PublicProfile from '../src/components/account/PublicProfile.vue';
 import VillageVisit from '../src/components/community/VillageVisit.vue';
 import { cloud } from '../src/services/cloudProfile';
-import { SAVE_KEY } from '../src/services/townStorage';
+import { SAVE_KEY, townStorage } from '../src/services/townStorage';
 import { createTown } from '../src/data/town';
 import { clientComponent, mountComponent, nodeText, settle } from './helpers/componentMount';
 import { find, sfc } from './helpers/componentFragments';
@@ -108,8 +108,10 @@ describe('a first-time visitor on a share link', () => {
 
   it('previews the public profile of a signed-in mayor whose town is not on this device', async () => {
     visitor = { profile: { displayName: 'Alice', visitingTownId: null }, towns: [home] };
-    const { root } = await mount(PublicProfile, PROFILE);
-    expect(nodeText(root)).toContain('Mayor of Silver Creek');
+    townStorage.account({ id: 'alice' }, true);
+    cloud.account = { id: 'alice' };
+    const { root } = await mount(PublicProfile, PROFILE, { account: 'alice' });
+    await vi.waitFor(() => expect(nodeText(root)).toContain('Mayor of Silver Creek'));
   });
 });
 

@@ -143,7 +143,7 @@ final class ApiController
             );
             $response->headers->set(
                 'Access-Control-Allow-Headers',
-                'Content-Type, X-CSRF-Token, Authorization',
+                'Content-Type, X-CSRF-Token, X-Account-Id, Authorization',
             );
         }
         if ($response->getStatusCode() === 429) {

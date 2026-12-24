@@ -1,0 +1,195 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ESLint } from 'eslint';
+import AccountPanel from '../src/components/account/AccountPanel.vue';
+import { cloud, configureSync, refreshAccount } from '../src/services/cloudProfile';
+import { townStorage } from '../src/services/townStorage';
+import {
+  clientComponent,
+  findNode,
+  mountComponent,
+  nodeText,
+  settle,
+} from './helpers/componentMount';
+
+// The Mayor's Office shows one account. Another tab may sign in to a different one while it
+// is open: the browser's session is then that account's, and any reply carries its CSRF token.
+vi.mock('../src/components/account/AccountSignIn.vue', () => ({ default: { render: () => null } }));
+vi.mock('../src/components/account/TownSlots.vue', () => ({ default: { render: () => null } }));
+vi.mock('../src/components/account/TownManage.vue', () => ({ default: { render: () => null } }));
+vi.mock('../src/components/account/DeviceCopies.vue', () => ({ default: { render: () => null } }));
+vi.mock('../src/services/recoveryStore', () => ({
+  recoveryStore: { clearOwner: async () => {}, list: async () => [] },
+}));
+
+let session, sent, root, unmount;
+const button = (label) =>
+  findNode(root, (node) => node.type === 'button' && nodeText(node).includes(label));
+const press = async (label) => {
+  await button(label).props.onClick();
+  await settle();
+};
+// Another tab of this browser signs in: the shared cookie and the stored account change.
+function signInElsewhere(id) {
+  session = id;
+  townStorage.account({ id }, true);
+}
+beforeEach(async () => {
+  const values = new Map();
+  vi.stubGlobal('localStorage', {
+    get length() {
+      return values.size;
+    },
+    key: (index) => [...values.keys()][index] ?? null,
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: (key) => values.delete(key),
+  });
+  vi.stubGlobal('document', {
+    activeElement: null,
+    addEventListener() {},
+    removeEventListener() {},
+  });
+  // v-model checks whether a document or shadow root focuses the input.
+  vi.stubGlobal('Document', class {});
+  vi.stubGlobal('ShadowRoot', class {});
+  vi.stubGlobal('location', new URL('https://hollow.test/'));
+  sent = [];
+  // The server as it is without the header, so these tests cover the page alone.
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url, { method, headers }) => {
+      const reply = (data, status = 200) => ({ ok: status < 300, status, json: async () => data });
+      const path = url.split('/api/v1/')[1];
+      if (method !== 'GET') {
+        if (headers['X-CSRF-Token'] !== `csrf-${session}`) return reply({ error: 'Refresh' }, 403);
+        sent.push(`${method} ${path} on ${session}`);
+        return reply({ ok: true });
+      }
+      return reply(
+        {
+          account: { account: { id: session }, towns: [], csrf: `csrf-${session}` },
+          'account/data': {
+            publicName: `Mayor ${session}`,
+            email: `${session}@example.test`,
+            createdAt: 10000,
+            sessions: 2,
+          },
+          'account/profile': {
+            profile: { displayName: '', visitingTownId: null, anonymousVisits: false },
+            towns: [],
+            csrf: `csrf-${session}`,
+          },
+        }[path],
+      );
+    }),
+  );
+  session = 'account-a';
+  townStorage.account({ id: session }, true);
+  configureSync({});
+  const Panel = clientComponent(AccountPanel, 'src/components/account/AccountPanel.vue');
+  ({ root, unmount } = mountComponent(Panel, { section: 'office' }));
+  await vi.waitFor(() => expect(nodeText(root)).toContain('Mayor account-a'));
+  await vi.waitFor(() => expect(cloud.csrf).toBe('csrf-account-a'));
+});
+afterEach(() => {
+  unmount();
+  vi.unstubAllGlobals();
+});
+
+// Each action of the Office, from opening its tab to its last press.
+const actions = {
+  'sign out': ['POST auth/logout', () => press('Devices'), () => press('Sign out')],
+  'sign out on every device': [
+    'POST auth/revoke-all',
+    () => press('Devices'),
+    () => press('Sign out on every device'),
+  ],
+  'delete the account': [
+    'DELETE account',
+    async () => {
+      await press('Delete');
+      findNode(root, (node) => node.type === 'input' && node.props.autocomplete === 'off').props[
+        'onUpdate:modelValue'
+      ]('DELETE MY ACCOUNT');
+      await settle();
+    },
+    async () => {
+      findNode(root, (node) => node.type === 'form').props.onSubmit({ preventDefault() {} });
+      await settle();
+    },
+  ],
+};
+describe.each(Object.entries(actions))('%s in the Mayor’s Office', (_, [request, open, act]) => {
+  it('acts on the account the Office shows', async () => {
+    await open();
+    await act();
+    expect(sent).toEqual([`${request} on account-a`]);
+  });
+  it('sends nothing when another account signed in and this tab missed it', async () => {
+    await press('Devices');
+    signInElsewhere('account-b');
+    // Opening the profile reads from the server, whose reply would carry B's CSRF token.
+    await press('Profile');
+    await vi.waitFor(() => expect(nodeText(root)).not.toContain('Loading…'));
+    await open();
+    await act();
+    expect(sent).toEqual([]);
+    expect(nodeText(root)).toContain('The account changed. Sign in again.');
+    expect(townStorage.auth().account.id).toBe('account-b');
+  });
+});
+
+it('shows a new Office when this tab follows the other account', async () => {
+  await press('Devices');
+  signInElsewhere('account-b');
+  configureSync({});
+  await refreshAccount();
+  await vi.waitFor(() => expect(nodeText(root)).toContain('Mayor account-b'));
+  expect(nodeText(root)).not.toContain('account-a');
+  // Nothing opened for the first account stays open on the second.
+  expect(button('Sign out on every device')).toBeUndefined();
+});
+
+it('saves no public profile, email or download for another account', async () => {
+  signInElsewhere('account-b');
+  const { savePublicProfile, loadPublicProfile } = await import('../src/services/visitorApi');
+  const { requestEmailChange, loadDataSummary, downloadAccountData } =
+    await import('../src/services/playerData');
+  fetch.mockClear();
+  for (const act of [
+    () => savePublicProfile('account-a', { displayName: 'Wrong Mayor' }),
+    () => loadPublicProfile('account-a'),
+    () => requestEmailChange('account-a', 'new@example.test'),
+    () => loadDataSummary('account-a'),
+    () => downloadAccountData('account-a'),
+  ])
+    await expect(act()).rejects.toThrow('The account changed');
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it('names its account to the server, which refuses a session that changed on the way', async () => {
+  const { loadDataSummary } = await import('../src/services/playerData');
+  fetch.mockClear();
+  await loadDataSummary('account-a');
+  expect(fetch.mock.calls[0][1].headers['X-Account-Id']).toBe('account-a');
+});
+
+it('rejects an account request that names no account', async () => {
+  const eslint = new ESLint();
+  const reported = async (code) =>
+    (await eslint.lintText(code, { filePath: 'src/services/sample.js' }))[0].messages.filter(
+      ({ ruleId }) => ruleId === 'no-restricted-syntax',
+    ).length;
+  const lines = [
+    "request('account/export');",
+    "request('auth/revoke-all', {});",
+    "request('account/profile', profile, 'PATCH');",
+    "request('account', { confirmation }, 'DELETE');",
+  ];
+  expect(await reported(lines.join('\n'))).toBe(lines.length);
+  expect(
+    await reported(
+      "request('account');\nrequest('account/profile', undefined, 'GET', true);\nrequest('account/email/confirm', { token }, 'POST', true);",
+    ),
+  ).toBe(0);
+}, 30000);

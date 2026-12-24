@@ -48,7 +48,7 @@
         <AccountSignIn :login-link="loginLink" />
       </template>
       <TownManage v-else-if="view === 'manage'" :active="active" :focus="focus" />
-      <MayorOffice v-else-if="view === 'account'" @towns="view = 'towns'" />
+      <MayorOffice v-else-if="view === 'account'" :key="cloud.account.id" @towns="view = 'towns'" />
       <TownSlots v-else :writable="writable" @manage="manage" />
       <DeviceCopies v-if="cloud.account" />
     </div>

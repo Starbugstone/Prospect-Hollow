@@ -521,8 +521,28 @@ function schedule() {
   }
   scheduler.schedule();
 }
+// Follow the account stored for every tab.
+function followStoredAccount() {
+  configureTownSync();
+  if (loadedKey !== townStorage.selectedKey()) activate();
+  scheduler.schedule();
+  if (cloud.account)
+    refreshAccount().catch((error) => {
+      cloud.error = error.message;
+    });
+}
+// A frozen or suspended tab may have missed the storage event of another tab's sign-in.
+function missedAccountChange() {
+  try {
+    return townStorage.auth().account?.id !== cloud.account?.id;
+  } catch {
+    return false; // Without readable storage there is no account to follow.
+  }
+}
 function resume() {
-  if (document.hidden || !cloud.account || cloud.sessionExpired || !canSync()) return;
+  if (document.hidden) return;
+  if (missedAccountChange()) followStoredAccount();
+  if (!cloud.account || cloud.sessionExpired || !canSync()) return;
   scheduler.resume();
   // Check only on return, at most once per minute, never on every local checkpoint or
   // storage event.
@@ -533,15 +553,7 @@ function resume() {
   }
 }
 function fromOtherTab(event) {
-  if (event.key === ACCOUNT_KEY || event.key === null) {
-    configureTownSync();
-    if (loadedKey !== townStorage.selectedKey()) activate();
-    scheduler.schedule();
-    if (cloud.account)
-      refreshAccount().catch((error) => {
-        cloud.error = error.message;
-      });
-  }
+  if (event.key === ACCOUNT_KEY || event.key === null) followStoredAccount();
   // Another town's writes never reload this renderer or schedule its uploads.
   cloud.storageVersion++;
   if (!cloud.busy) updateSaveStatus();

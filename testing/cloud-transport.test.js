@@ -120,6 +120,22 @@ it('rejects an old session response after account switching', async () => {
   expect(cloud.account.id).toBe('account-b');
   expect(cloud.csrf).toBe('');
 });
+it('leaves an account the session replaced without signing the other tabs out', async () => {
+  // Another tab is signing in: the session is already the new account's, its record is not
+  // written yet. A sign-out stored now would make that tab reject its own sign-in.
+  townStorage.account({ id: 'account-a' }, true);
+  configureSync({});
+  const stored = townStorage.auth();
+  fetch.mockResolvedValue({
+    ok: true,
+    json: async () => ({ csrf: 'csrf-b', account: { id: 'account-b' }, towns: [] }),
+  });
+  const { refreshAccount } = await import('../src/services/cloudProfile');
+  await expect(refreshAccount()).rejects.toThrow('account changed');
+  expect(cloud.account).toBeNull();
+  expect(cloud.csrf).toBe('');
+  expect(townStorage.auth()).toEqual(stored);
+});
 it('rejects a response for another town UUID, including conflict responses', async () => {
   townStorage.account({ id: 'account-a' });
   configureSync({});
@@ -828,7 +844,7 @@ it('deleting an account clears only its local caches and archive after server co
   configureSync({});
   fetch.mockResolvedValue({ ok: true, json: async () => ({ ok: true }) });
   const { deleteAccount } = await import('../src/services/cloudProfile');
-  await deleteAccount('DELETE MY ACCOUNT');
+  await deleteAccount('account-a', 'DELETE MY ACCOUNT');
   expect(JSON.parse(fetch.mock.calls[0][1].body).confirmation).toBe('DELETE MY ACCOUNT');
   expect(cloud.account).toBeNull();
   expect(townStorage.records(account.id)).toHaveLength(0);
@@ -842,7 +858,7 @@ it('a rejected account deletion does not remove cached progress', async () => {
   const before = townStorage.active();
   fetch.mockResolvedValue({ ok: false, status: 403, json: async () => ({ error: 'Rejected' }) });
   const { deleteAccount } = await import('../src/services/cloudProfile');
-  await expect(deleteAccount('incorrect confirmation')).rejects.toThrow('Rejected');
+  await expect(deleteAccount('account-a', 'incorrect confirmation')).rejects.toThrow('Rejected');
   expect(townStorage.active()).toEqual(before);
   expect(cleanupArchive).not.toHaveBeenCalled();
 });

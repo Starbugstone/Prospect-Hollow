@@ -1,4 +1,4 @@
-import { request } from './cloudProfile';
+import { accountRequest, request } from './cloudProfile';
 import { recoveryStore } from './recoveryStore';
 import { downloadSaveFile } from './saveTransfer';
 import { privacyUrl } from './appRoute';
@@ -9,9 +9,10 @@ import { t } from '../i18n';
 export const loadPrivacyContact = async () =>
   (await request('privacy', undefined, 'GET', true)).contact ?? null;
 // The account overview: counts and the latest connection the server keeps.
-export const loadDataSummary = () => request('account/data');
+export const loadDataSummary = (account) => accountRequest(account, 'account/data');
 // Mails a link to the new address; the account keeps its email until the link is opened.
-export const requestEmailChange = (email) => request('account/email', { email });
+export const requestEmailChange = (account, email) =>
+  accountRequest(account, 'account/email', { email });
 // The link proves the new address, so it is confirmed with or without a session here.
 export const confirmEmailChange = (token) =>
   request('account/email/confirm', { token }, 'POST', true);
@@ -41,8 +42,8 @@ const about = (scope) => ({
 });
 
 // Everything the server keeps about the signed-in account.
-export async function downloadAccountData(now = new Date()) {
-  const data = await request('account/export');
+export async function downloadAccountData(account, now = new Date()) {
+  const data = await accountRequest(account, 'account/export');
   downloadSaveFile(
     JSON.stringify(
       {

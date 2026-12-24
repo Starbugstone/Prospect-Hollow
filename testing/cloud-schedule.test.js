@@ -23,7 +23,7 @@ const remote = (revision, coins) => ({
   updatedAt: revision,
   profile: { ...freshProfile(), town: { ...createTown(), coins } },
 });
-let cloudTown;
+let cloudTown, account;
 // The real game shell with an account town open. Loading it takes seconds on a busy machine.
 beforeEach(async ({ task }) => {
   const guest = task.name.includes('attached');
@@ -50,7 +50,7 @@ beforeEach(async ({ task }) => {
   vi.stubGlobal('navigator', {
     locks: { request: async (name, options, callback) => callback({ name }) },
   });
-  const account = { id: 'account-a' };
+  account = { id: 'account-a' };
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url) => ({
@@ -127,6 +127,26 @@ it('saves again before a sync, so a newer cloud save can load after a failed sav
   expect(campaign.saveWarning).toBe('');
   expect(townStorage.active().meta.conflict).toBeNull();
   expect(campaign.town.coins).toBe(20);
+});
+
+it('follows the account stored for every tab on return, even when its event was missed', async () => {
+  const { cloud } = await import('../src/services/cloudProfile');
+  const comeBack = async () => {
+    document.dispatchEvent(new Event('visibilitychange'));
+    await settle();
+  };
+  account = { id: 'account-b' };
+  townStorage.account(account, true);
+  await comeBack();
+  expect(cloud.account?.id).toBe('account-b');
+  townStorage.logout();
+  await comeBack();
+  expect(cloud.account).toBeNull();
+  // A signed-out tab has no account of its own to check.
+  account = { id: 'account-a' };
+  townStorage.account(account, true);
+  await comeBack();
+  expect(cloud.account?.id).toBe('account-a');
 });
 
 it('keeps progress made while a town is attached, though the device was full then', async () => {

@@ -48,11 +48,12 @@
 </template>
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { loadVisitorProfile, saveVisitorProfile } from '../../services/visitorApi';
+import { loadPublicProfile, savePublicProfile } from '../../services/visitorApi';
 import { activeTownId } from '../../services/townStorage';
 import { visitorName, visitorTitle } from '../../data/liveVisitors';
 import { t } from '../../i18n';
 
+const props = defineProps({ account: { type: String, required: true } });
 const profile = ref(null),
   towns = ref([]),
   name = ref(''),
@@ -75,7 +76,7 @@ async function load() {
   loading.value = true;
   message.value = '';
   try {
-    const result = await loadVisitorProfile();
+    const result = await loadPublicProfile(props.account);
     if (disposed) return;
     profile.value = result.profile;
     towns.value = result.towns;
@@ -93,7 +94,7 @@ async function save() {
   saving.value = true;
   message.value = '';
   try {
-    const result = await saveVisitorProfile({
+    const result = await savePublicProfile(props.account, {
       displayName: name.value.trim(),
       visitingTownId: townId.value,
       anonymousVisits: anonymous.value,

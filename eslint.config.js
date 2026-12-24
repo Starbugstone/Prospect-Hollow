@@ -112,6 +112,25 @@ export default [
     rules: { 'hollow/french-text': 'error' },
   },
   {
+    // A page about one account must never read or change the account another tab signed in
+    // to. The live-visit profile (`authentication` true) asks for whoever is signed in.
+    files: ['src/**/*.{js,vue}'],
+    ignores: ['src/admin/**'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...[
+          'CallExpression[callee.name="request"][arguments.0.value=/^(account\\u002F(data|export|email|profile)|auth\\u002F(logout|revoke-all))$/]:not([arguments.3.value=true])',
+          'CallExpression[callee.name="request"][arguments.0.value="account"][arguments.length>1]',
+        ].map((selector) => ({
+          selector,
+          message:
+            'Another tab may have signed in to a different account: use accountRequest(account, …) from src/services/cloudProfile.js with the account the page shows.',
+        })),
+      ],
+    },
+  },
+  {
     // The maps stay uncluttered (AGENTS.md, settlement maps): lists, dropdowns and
     // letters belong in the Build, Story or More tabs, never floating over a map.
     files: MAP_OVERLAY_FILES,

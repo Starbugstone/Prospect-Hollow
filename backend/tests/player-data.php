@@ -4,10 +4,15 @@
 require __DIR__ . '/support.php';
 use App\{AdminAuth, AdminService};
 $dataTestIp = '127.' . random_int(1, 254) . '.' . random_int(1, 254) . '.' . random_int(1, 254);
-function dataApi(string $method, string $path, mixed $body = null, array $session = []): array
-{
+function dataApi(
+    string $method,
+    string $path,
+    mixed $body = null,
+    array $session = [],
+    array $headers = [],
+): array {
     global $dataTestIp;
-    return callApi($method, $path, $body, $session, ['REMOTE_ADDR' => $dataTestIp]);
+    return callApi($method, $path, $body, $session, $headers + ['REMOTE_ADDR' => $dataTestIp]);
 }
 function email(string $id): string
 {
@@ -405,6 +410,59 @@ try {
         ['player_id' => $nameless['id']],
     );
     status(401, dataApi('POST', 'account/email/confirm', ['token' => $token]), 'expired link');
+
+    // A page still showing the host's account, in a browser where the named visitor signed in
+    // since: the session and its CSRF token are valid, but for the other account.
+    $hostPage = ['HTTP_X_ACCOUNT_ID' => $host['id']];
+    $profileBefore = status(200, dataApi('GET', 'account/profile', null, $named), 'profile')[
+        'profile'
+    ];
+    $emailBefore = email($named['id']);
+    foreach (
+        [
+            ['GET', 'account/data', null],
+            ['GET', 'account/export', null],
+            ['GET', 'account/profile', null],
+            [
+                'PATCH',
+                'account/profile',
+                [
+                    'displayName' => 'Wrong Mayor',
+                    'visitingTownId' => null,
+                    'anonymousVisits' => true,
+                ],
+            ],
+            [
+                'POST',
+                'account/email',
+                ['email' => 'wrong-' . bin2hex(random_bytes(4)) . '@example.test'],
+            ],
+            ['POST', 'auth/logout', new stdClass()],
+            ['POST', 'auth/revoke-all', new stdClass()],
+            ['DELETE', 'account', ['confirmation' => 'DELETE MY ACCOUNT']],
+        ]
+        as [$method, $path, $body]
+    ) {
+        $refused = status(
+            409,
+            dataApi($method, $path, $body, $named, $hostPage),
+            "$method $path for another account",
+        );
+        check(($refused['code'] ?? null) === 'account_changed', "$method $path says why");
+    }
+    check(
+        status(200, dataApi('GET', 'account/profile', null, $named), 'still signed in')[
+            'profile'
+        ] === $profileBefore &&
+            email($named['id']) === $emailBefore &&
+            !$db->get()->fetchOne('SELECT 1 FROM email_changes WHERE player_id=?', [$named['id']]),
+        'a refused page changed nothing on the signed-in account',
+    );
+    status(
+        200,
+        dataApi('GET', 'account/data', null, $named, ['HTTP_X_ACCOUNT_ID' => $named['id']]),
+        'a page that names its own account',
+    );
 
     // Erasure: every visitor deletes their account; the host keeps all three visits.
     $namedEmail = email($named['id']);

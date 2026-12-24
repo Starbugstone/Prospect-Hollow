@@ -1,7 +1,11 @@
-import { request } from './cloudProfile';
+import { accountRequest, request } from './cloudProfile';
 
+// Who is visiting: whoever is signed in now, without an account loaded on this page.
 export const loadVisitorProfile = () => request('account/profile', undefined, 'GET', true);
-export const saveVisitorProfile = (profile) => request('account/profile', profile, 'PATCH', true);
+// The public profile of the account whose Mayor's Office is open.
+export const loadPublicProfile = (account) => accountRequest(account, 'account/profile');
+export const savePublicProfile = (account, profile) =>
+  accountRequest(account, 'account/profile', profile, 'PATCH');
 export const joinVillage = (id, presence) =>
   request(`villages/${encodeURIComponent(id)}/presence`, presence, 'POST', true);
 // Departure is authorized solely by the random lease token. It remains usable

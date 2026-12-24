@@ -37,13 +37,16 @@ import { requestEmailChange } from '../../services/playerData';
 import { useAccountContext } from './accountContext';
 import { t } from '../../i18n';
 import GameIcon from '../GameIcon.vue';
-defineProps({ pending: { type: String, default: null } });
+const props = defineProps({
+  account: { type: String, required: true },
+  pending: { type: String, default: null },
+});
 const emit = defineEmits(['requested']);
 const { busy, act } = useAccountContext();
 const editing = ref(false),
   email = ref('');
 async function send() {
-  await requestEmailChange(email.value);
+  await requestEmailChange(props.account, email.value);
   editing.value = false;
   email.value = '';
   emit('requested');
