@@ -471,6 +471,13 @@ describe('The honour detail', () => {
     expect(rungs(ages)[0]).toContain('Reach River &amp; Rail Boom.');
   });
 
+  it('calls the first rank the next one while nothing is earned', async () => {
+    const [bronze, silver] = rungs(await detail('outer-ring'));
+    expect(bronze).toContain('Next rank');
+    expect(bronze).not.toContain('Not yet earned');
+    expect(silver).toContain('Not yet earned');
+  });
+
   it('never calls a rank skipped below the metal held the next rank', async () => {
     campaign.honours = earn(campaign.honours, ['fusion-gold']);
     const silver = rungs(await detail('fusion'))[1];

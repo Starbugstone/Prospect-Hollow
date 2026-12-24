@@ -30,7 +30,7 @@
           >
           <small v-else :class="{ 'honour-detail-next': rank.next }">{{
             t(
-              rank.next && rank.definition.rank > model.definition.rank
+              rank.next && (!model.earned || rank.definition.rank > model.definition.rank)
                 ? 'Next rank'
                 : 'Not yet earned',
             )
