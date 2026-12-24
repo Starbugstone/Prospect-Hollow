@@ -517,6 +517,72 @@ it.each(['refused', 'accepted'])(
     expect(cloud.towns).toEqual(towns);
   },
 );
+// Attaches the local town while a read of the account that started earlier is still under way.
+async function attachDuringRead(accepted, stopped = () => {}) {
+  const { townCoordinator } = await import('../src/services/townCoordinator');
+  const { attachLocal, refreshAccount } = await import('../src/services/cloudProfile');
+  const account = { id: 'account-a' };
+  townStorage.account(account);
+  configureSync({ canApply: () => true });
+  let answer;
+  const reply = (data) => ({ ok: true, json: async () => data });
+  fetch.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+  const earlier = refreshAccount().catch(() => {});
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+  let town;
+  fetch.mockImplementation(async (url, options) => {
+    if (options.method !== 'POST') return reply({ account, towns: [town], csrf: 'test' });
+    town = { ...JSON.parse(options.body), revision: 1, updatedAt: 10 };
+    accepted();
+    return reply(town);
+  });
+  const key = townStorage.selectedKey();
+  const attaching = attachLocal('Acre Hollow');
+  attaching.catch(() => {});
+  await vi.waitFor(() => expect(town).toBeDefined());
+  // Once the attachment has let go of the town, the earlier read lands with its old list.
+  await townCoordinator.run(key, stopped);
+  answer(reply({ account, towns: [], csrf: 'test' }));
+  await earlier;
+  await attaching.catch(() => {});
+  return { attaching, town };
+}
+const importSameTown = () => {
+  const { profile, meta } = townStorage.active();
+  townStorage.import(structuredClone(profile), { id: meta.id, name: 'Acre Hollow' });
+};
+it.each([
+  ['finished', () => {}],
+  ['stopped by an import', importSameTown],
+])(
+  'lists a town whose attachment was %s while an older read was under way',
+  async (_, accepted) => {
+    const { attaching, town } = await attachDuringRead(accepted);
+    if (accepted === importSameTown)
+      await expect(attaching).rejects.toThrow('The selected town changed.');
+    else await attaching;
+    expect(cloud.towns).toEqual([town]);
+  },
+);
+it('does not read the account again when another one signed in during the older read', async () => {
+  const { attaching } = await attachDuringRead(importSameTown, () =>
+    townStorage.account({ id: 'account-b' }, true),
+  );
+  await expect(attaching).rejects.toThrow('The selected town changed.');
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+it('keeps the reason an attachment stopped when the town list cannot be refreshed', async () => {
+  const { attachLocal } = await import('../src/services/cloudProfile');
+  townStorage.account({ id: 'account-a' });
+  configureSync({ canApply: () => true });
+  fetch.mockImplementationOnce(async (_url, options) => {
+    importSameTown();
+    return { ok: true, json: async () => ({ ...JSON.parse(options.body), revision: 1 }) };
+  });
+  fetch.mockRejectedValue(new Error('Offline'));
+  await expect(attachLocal('Acre Hollow')).rejects.toThrow('The selected town changed.');
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
 it('never replaces another account’s creation from a tab that missed its sign-in', async () => {
   const { createAccountTown } = await import('../src/services/cloudProfile');
   townStorage.account({ id: 'account-a' });
