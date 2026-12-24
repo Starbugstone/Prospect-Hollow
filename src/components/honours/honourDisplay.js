@@ -301,6 +301,8 @@ export function describeFamily(
       next && next.progress.goal > 0
         ? {
             ...next.progress,
+            // The bar measures the next rank, not the highest one held.
+            name: rankName(next.definition),
             percent: Math.min(100, Math.max(0, (100 * next.progress.value) / next.progress.goal)),
             text: progressText(next.definition, next.progress, state),
           }

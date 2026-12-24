@@ -479,6 +479,14 @@ describe('The honour detail', () => {
     expect(silver).toContain('Not yet earned');
   });
 
+  it('names the progress bar after the rank it measures, not the one held', async () => {
+    expect(rungs(await detail('score'))[2]).toContain('aria-label="Progress: Score Legend · Gold"');
+    const shown = card(await collection(campaign), 'score');
+    expect(shown).toContain('aria-label="Progress: Score Legend · Gold"');
+    setLocale('fr');
+    expect(rungs(await detail('score'))[2]).toMatch(/aria-label="Progression[ \u00a0]: [^"]+ · Or"/);
+  });
+
   it('never calls a rank skipped below the metal held the next rank', async () => {
     campaign.honours = earn(campaign.honours, ['fusion-gold']);
     const silver = rungs(await detail('fusion'))[1];
