@@ -83,6 +83,7 @@ import {
   moonSpokes,
 } from '../../../data/moonSettlement';
 import { MoonDistricts } from './MoonDistricts';
+import { fitShadowBias } from '../TownShadows';
 import { markerHeight, projectMarker } from '../TownMarkers';
 // Where someone on foot will be a moment from now: a settler's own day, or a touring
 // VIP's route. Anyone else is only seen where they stand.
@@ -547,13 +548,15 @@ export class MoonScene extends TownPrimitives {
     // The valley's renderer and measured drawing-buffer tier, so the Moon costs no more
     // to fill and adapts the same way.
     Object.assign(this, createTownRenderer(canvas, { exposure: 1.05 }));
+    // render() decides which frames redraw the sun's shadows.
+    this.renderer.shadowMap.autoUpdate = false;
     this.scene.add(new THREE.HemisphereLight('#d6e0ff', '#5f5b53', 1.25));
     const sun = new THREE.DirectionalLight('#fff4de', 3.1);
     sun.position.set(...SUN_OFFSET);
     sun.castShadow = true;
     sun.shadow.mapSize.set(this.renderQuality.shadowSize, this.renderQuality.shadowSize);
     Object.assign(sun.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, far: 200 });
-    sun.shadow.normalBias = 0.03;
+    fitShadowBias(sun);
     this.scene.add(sun, sun.target);
     this.sun = sun;
     // Earthshine: a soft blue fill from the valley above the rim.
@@ -1185,7 +1188,7 @@ export class MoonScene extends TownPrimitives {
     if (updateEventCamera(this)) this.viewChanged = true;
     // A presentation draws its own frames, so the Moon is drawn once a frame, as in the
     // valley (TownDiorama.tick).
-    if (!this.presentation) this.render();
+    if (!this.presentation) this.render(true);
   }
   // Camera, resize and lot changes come through here; only they move the lot labels.
   requestFrame() {
@@ -1193,8 +1196,15 @@ export class MoonScene extends TownPrimitives {
     // A running animation draws the latest pose on its next frame anyway.
     if (!this.animating) requestTownFrame(this);
   }
-  render() {
+  /**
+   * Shadows of settlers and rovers move less than a shadow-map texel per frame, so the
+   * running animation (`ticking`) redraws the shadow map every other frame. Any other
+   * frame redraws it at once. The map and its matrix change together, so they always match.
+   */
+  render(ticking = false) {
     if (this.contextUnavailable) return;
+    this.shadowsDrawn = !(ticking && this.shadowsDrawn);
+    if (this.shadowsDrawn) this.renderer.shadowMap.needsUpdate = true;
     try {
       this.renderer.render(this.scene, this.camera);
     } catch (error) {
