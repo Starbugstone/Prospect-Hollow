@@ -199,14 +199,18 @@ export function refreshAccount() {
 }
 // A read that started before a change on the server may still show the list without it.
 // Waiting for that read, instead of starting another beside it, keeps it from landing last.
-async function refreshAfterChange(checkSession = () => {}) {
+// `checkSession` belongs to the change: another account may sign in during that wait.
+async function refreshAfterChange(checkSession) {
   await accountRefresh?.promise.catch(() => {});
   checkSession();
   return refreshAccount();
 }
 async function fetchAccount() {
   if (!cloud.account || cloud.sessionExpired) return;
-  const generation = townStorage.auth().generation;
+  const { account, generation } = townStorage.auth();
+  // This tab may not know yet that another one signed in to a different account. The answer
+  // would be about that account, and signing out below would end its session.
+  if (account?.id !== cloud.account.id) throw new Error('The account changed. Sign in again.');
   const result = await request('account');
   if (generation !== townStorage.auth().generation)
     throw new Error('The account changed. Sign in again.');
@@ -350,7 +354,7 @@ export async function createAccountTown(name, profile) {
     }
     // Cache the accepted snapshot before forgetting a lost-response receipt.
     await cacheTown(result);
-    await refreshAfterChange();
+    await refreshAfterChange(checkSession);
     // The creation is kept per account: another one's must not be forgotten instead.
     checkSession();
     townStorage.creation(null, owner);
@@ -434,7 +438,7 @@ export async function attachLocal(name) {
     if (listStale) await refreshAfterChange(checkSession).catch(() => {});
     throw error;
   }
-  await refreshAfterChange();
+  await refreshAfterChange(checkSession);
   await syncNow();
 }
 export async function reviewRecovery(id, recoveryId) {
@@ -520,7 +524,8 @@ export async function deleteCachedTown(id) {
 // copy is kept but marked missing, so it stays playable and is never uploaded again.
 export async function deleteAccountTown(town, confirmation) {
   return townAction(town.townId, async () => {
-    const owner = cloud.account.id;
+    const owner = cloud.account.id,
+      checkSession = askedBySession();
     const selected = townStorage.selectedKey() === townKey(town.townId, owner);
     const baseRevision = selected
       ? townStorage.get(town.townId, owner).meta.baseRevision
@@ -529,7 +534,7 @@ export async function deleteAccountTown(town, confirmation) {
       await request(`towns/${town.townId}`, { baseRevision, confirmation }, 'DELETE');
     } catch (error) {
       // The town changed elsewhere: show its latest card before another attempt.
-      if (error.status === 409) await refreshAfterChange().catch(() => {});
+      if (error.status === 409) await refreshAfterChange(checkSession).catch(() => {});
       throw error;
     }
     townStorage.mutate(town.townId, owner, (r) => {
@@ -537,7 +542,7 @@ export async function deleteAccountTown(town, confirmation) {
       r.meta.conflict = null;
     });
     cloud.storageVersion++;
-    await refreshAfterChange();
+    await refreshAfterChange(checkSession);
   });
 }
 export async function deleteAccount(confirmation) {
