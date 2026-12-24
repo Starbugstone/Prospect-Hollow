@@ -106,7 +106,10 @@ describe('Moon monuments ready to unveil', () => {
   });
 });
 
-it('tells the story of an unveiling its scene cannot draw, once', async () => {
+it.each([
+  ['', false],
+  [' or take off the map', true],
+])('lets the player continue an unveiling its scene cannot draw%s, once', async (_, stuck) => {
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -117,10 +120,14 @@ it('tells the story of an unveiling its scene cannot draw, once', async () => {
   vi.stubGlobal('document', { hidden: false, addEventListener() {}, removeEventListener() {} });
   const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
   const events = [];
+  let failed = false;
   const scene = new Proxy(
     {
       setPresentation: vi.fn((definition) => {
-        if (definition) throw new Error('No scaffold');
+        if (definition || (stuck && failed)) {
+          failed = true;
+          throw new Error('No scaffold');
+        }
       }),
       presentationFrame: vi.fn(),
     },
@@ -143,7 +150,7 @@ it('tells the story of an unveiling its scene cannot draw, once', async () => {
   expect(events).toEqual(['unavailable', 'ready']);
   expect(scene.presentationFrame).not.toHaveBeenCalled();
   expect(scene.setPresentation).toHaveBeenLastCalledWith(null);
-  expect(warned).toHaveBeenCalledOnce();
+  expect(warned).toHaveBeenCalledTimes(stuck ? 2 : 1);
   unmount();
   warned.mockRestore();
 });

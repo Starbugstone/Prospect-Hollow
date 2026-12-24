@@ -29,7 +29,7 @@ import {
   requestTownFrame,
   watchContextLoss,
 } from '../TownRenderer';
-import { updateEventCamera } from '../TownEventCamera';
+import { restoreEventCamera, updateEventCamera } from '../TownEventCamera';
 import { parcelOutlineMesh } from '../TownParcelOutline';
 import { TownPrimitives } from '../TownPrimitives';
 import { smoothBetween } from '../TownMath';
@@ -1001,13 +1001,18 @@ export class MoonScene extends TownPrimitives {
   }
   setPresentation(definition) {
     if (this.presentation?.definition === definition) return;
-    this.presentation?.dispose();
+    const { presentation } = this;
     this.presentation = null;
-    // The Moon's only event is a monument unveiling on the shared timeline. Buildings
-    // finish with their construction reveal, as in the valley, without a cinematic.
-    if (definition?.id === 'monument-unveiling')
-      this.presentation = moonMonumentPresentation(this, definition);
-    this.requestFrame();
+    try {
+      presentation?.dispose();
+      // The Moon's only event is a monument unveiling on the shared timeline. Buildings
+      // finish with their construction reveal, as in the valley, without a cinematic.
+      if (definition?.id === 'monument-unveiling')
+        this.presentation = moonMonumentPresentation(this, definition);
+    } finally {
+      restoreEventCamera(this);
+      this.requestFrame();
+    }
   }
   presentationFrame(time, still = false) {
     this.presentation?.frame(time, still);

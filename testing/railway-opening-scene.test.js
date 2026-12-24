@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
-import { Color, MeshBasicMaterial, PerspectiveCamera, Scene, Shape, Vector3 } from 'three';
+import { Color, Group, MeshBasicMaterial, PerspectiveCamera, Scene, Shape, Vector3 } from 'three';
 import { h, reactive, ref } from 'vue';
 import TownScene from '../src/components/town/TownScene.vue';
+import { TownCompletionFireworks } from '../src/game/town/TownCompletionFireworks';
 import { TownDiorama } from '../src/game/town/TownDiorama';
 import { TownActors } from '../src/game/town/TownActors';
 import { TownPresentation } from '../src/game/town/TownPresentation';
@@ -38,8 +39,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-// The real valley without a WebGL renderer.
-function valley(town) {
+// The real valley without a WebGL renderer. An `empty` one has no buildings or streets, for
+// checks of its camera only: building the town takes most of the time of a test.
+function valley(town, empty = false) {
   const d = Object.create(TownDiorama.prototype);
   Object.assign(d, {
     scene: new Scene(),
@@ -58,20 +60,25 @@ function valley(town) {
   });
   for (const method of ['setHud', 'setAvailable', 'setUpgradeable', 'setLabelActions', 'select'])
     d[method] = () => {};
-  for (const method of ['setCoachPlot', 'setMotion', 'setPaused', 'dispose']) d[method] = () => {};
+  for (const method of ['setCoachPlot', 'setMotion', 'setPaused', 'resize', 'dispose'])
+    d[method] = () => {};
   d.camera.position.set(20, 30, 50);
   d.actorRenderer = new TownActors(d.scene);
   d.buildingRenderer = new TownStatics(d.scene);
   d.upgradeGlow = new TownUpgradeGlow(d.scene);
-  d.update(town, Object.fromEntries(BUILDINGS.map((b) => [b.id, b.shortName])));
+  if (empty) {
+    Object.assign(d, { town, world: new Group(), staticScenery: { entries: new Map() } });
+    d.changeTown = (next) => (d.town = next);
+    d.plotsPending = () => false;
+    d.beginConstructionCue = () => {};
+  } else d.update(town, Object.fromEntries(BUILDINGS.map((b) => [b.id, b.shortName])));
   return d;
 }
-async function openStation() {
+// Mounts the real scene component over the valley.
+async function openValley(town, empty) {
   const pinia = createPinia();
   setActivePinia(pinia);
-  const town = createTown();
-  town.era = 'river-rail';
-  const d = valley(town);
+  const d = valley(town, empty);
   const events = [];
   const props = reactive({
     active: true,
@@ -79,6 +86,7 @@ async function openStation() {
     nextLevel: 1,
     construction: null,
     presentation: null,
+    raid: null,
     onPresentationReady: () => events.push('ready'),
     onPresentationUnavailable: () => events.push('unavailable'),
   });
@@ -87,14 +95,38 @@ async function openStation() {
   const Shell = { setup: () => () => h(Valley, { ...props, ref: map }) };
   ({ unmount } = mountComponent(Shell, {}, { pinia }));
   await settle();
+  if (empty) {
+    // In play the town is drawn before any scene, so a scene starts in the same tick.
+    const drawn = vi.spyOn(d, 'changeTown');
+    props.nextLevel = 2;
+    await vi.waitFor(() => expect(drawn).toHaveBeenCalled(), { timeout: 4000 });
+    await settle();
+    drawn.mockRestore();
+  }
+  return { d, events, props, map };
+}
+async function openStation() {
+  const town = createTown();
+  town.era = 'river-rail';
+  const scene = await openValley(town);
+  const { events, props } = scene;
   Object.assign(props, {
     town: { ...town, buildings: { ...town.buildings, railDepot: 1 } },
     construction: { id: 'railDepot', serial: 1, instant: false, keepCamera: false },
     presentation: TOWN_PRESENTATIONS['railway-opening'],
   });
   await vi.waitFor(() => expect(events).toContain('ready'), { timeout: 4000 });
-  return { d, events, props, map };
+  return scene;
 }
+const CELEBRATION = TOWN_PRESENTATIONS['three-star-celebration'];
+async function openCelebration() {
+  const scene = await openValley(createTown(), true);
+  const view = scene.d.camera.position.clone();
+  scene.props.presentation = CELEBRATION;
+  await vi.waitFor(() => expect(scene.events).toContain('ready'), { timeout: 4000 });
+  return { ...scene, view };
+}
+const RAID = { id: 'raid', kind: 'bandits', targets: ['bank'], gangSize: 1, sheriffLevel: 0 };
 // Ends the presentation as the village does, then lets the camera fly back.
 async function close({ d, props }) {
   props.presentation = null;
@@ -113,6 +145,13 @@ const freeCamera = (d) => {
 // Grows the town with a building beside the railway, which rebuilds the valley.
 const grow = (props) =>
   (props.town = { ...props.town, buildings: { ...props.town.buildings, riverPort: 1 } });
+const quietly = () => {};
+// The camera flies back to the view the player had before any scene.
+const returned = (d, view) => {
+  flyBack(d);
+  freeCamera(d);
+  expect(d.camera.position.distanceTo(view)).toBeLessThan(0.001);
+};
 const failing = () => {
   throw new Error('No tunnel');
 };
@@ -132,33 +171,31 @@ it('opens the railway of a station built in the same change', async () => {
 }, 20000);
 
 it.each(['setup', 'first frame', 'later frame'])(
-  'gives the camera back and still tells the story when its %s fails',
+  'gives the camera back and lets the player continue when its %s fails',
   async (moment) => {
     const warned = quiet();
     if (moment === 'setup')
-      vi.spyOn(TownRailwayOpening.prototype, 'frame').mockImplementation(failing);
+      vi.spyOn(TownCompletionFireworks.prototype, 'build').mockImplementation(failing);
     if (moment === 'first frame')
       vi.spyOn(TownPresentation.prototype, 'frame').mockImplementation(failing);
-    const { d, events, map } = await openStation();
+    const { d, events, map } = await openCelebration();
     if (moment === 'later frame') {
       expect(events).toEqual(['ready']);
-      vi.spyOn(TownRailwayOpening.prototype, 'frame').mockImplementation(failing);
+      vi.spyOn(TownCompletionFireworks.prototype, 'frame').mockImplementation(failing);
       map.value.presentationFrame(3);
     }
-    // The captions go on without the scene, which is not tried again.
+    // The story goes on without the scene, which is not tried again.
     map.value.presentationFrame(4);
     expect(events.filter((event) => event === 'unavailable')).toHaveLength(1);
     expect(events).toContain('ready');
     expect(warned).toHaveBeenCalledOnce();
     expect(d.presentation).toBeNull();
-    expect(d.railwayOpening ?? null).toBeNull();
-    expect(d.scene.children.some(({ name }) => name === 'Railway opening construction')).toBe(
+    expect(d.scene.children.some(({ name }) => name === 'Three-star town square celebration')).toBe(
       false,
     );
     flyBack(d);
     freeCamera(d);
   },
-  20000,
 );
 
 it('gives the camera back when the town is rebuilt as its opening closes', async () => {
@@ -175,30 +212,114 @@ it('gives the camera back when the town is rebuilt as its opening closes', async
 it('gives the camera back when the opening cannot restart after a rebuild', async () => {
   quiet();
   const { d, events, props } = await openStation();
+  d.changeTown = (town, labels) => d.update(town, labels);
   vi.spyOn(TownRailwayOpening.prototype, 'frame').mockImplementation(failing);
   grow(props);
   await vi.waitFor(() => expect(events).toContain('unavailable'), { timeout: 4000 });
+  expect(d.town.buildings.riverPort).toBe(1);
   flyBack(d);
   freeCamera(d);
 }, 20000);
 
-it('returns to the player’s view when a scene starts during the flight back', async () => {
-  const { d, props } = await openStation();
-  const view = d.eventCamera.position.clone();
-  d.presentationFrame(8);
-  props.presentation = null;
-  await vi.waitFor(() => expect(d.eventCamera.returning).toBe(true), { timeout: 4000 });
-  d.elapsed += 0.5;
-  updateEventCamera(d);
-  d.setPresentation(TOWN_PRESENTATIONS['three-star-celebration']);
-  flyBack(d);
-  d.presentationFrame(2);
-  expect(d.controls.enabled).toBe(false);
+it.each(['presentation', 'raid'])(
+  'starts a %s where the flight back left the camera and returns to the player’s view',
+  async (next) => {
+    const { d, map, props, view } = await openCelebration();
+    map.value.presentationFrame(8);
+    props.presentation = null;
+    await vi.waitFor(() => expect(d.eventCamera.returning).toBe(true), { timeout: 4000 });
+    d.elapsed += 0.5;
+    updateEventCamera(d);
+    const left = d.camera.position.clone();
+    expect(left.distanceTo(view)).toBeGreaterThan(5);
+    if (next === 'raid') d.playRaid(RAID, quietly, quietly);
+    else d.setPresentation(CELEBRATION);
+    updateEventCamera(d);
+    d.presentationFrame(0);
+    expect(d.camera.position.distanceTo(left)).toBeLessThan(0.001);
+    d.elapsed += 2;
+    updateEventCamera(d);
+    d.presentationFrame(2);
+    expect(d.camera.position.distanceTo(left)).toBeGreaterThan(1);
+    expect(d.controls.enabled).toBe(false);
+    if (next === 'raid') d.stopRaid();
+    else d.setPresentation(null);
+    returned(d, view);
+  },
+);
+
+it('goes on with the same flight when a rebuild puts the presentation back', async () => {
+  const { d, view } = await openCelebration();
+  d.presentationFrame(0.5);
+  const pose = d.camera.position.clone();
+  // What a rebuild of the town does to it.
+  d.presentation.dispose();
+  d.presentation = null;
+  d.setPresentation(CELEBRATION);
+  d.presentationFrame(0.5);
+  expect(d.camera.position.distanceTo(pose)).toBeLessThan(0.001);
   d.setPresentation(null);
+  returned(d, view);
+});
+
+it('hands the camera of a skipped raid to the presentation that waited for it', async () => {
+  const { d, events, map, props } = await openValley(createTown(), true);
+  const view = d.camera.position.clone();
+  props.raid = RAID;
+  await settle();
+  d.elapsed += 3;
+  updateEventCamera(d);
+  expect(d.raid).toBeTruthy();
+  props.presentation = CELEBRATION;
+  props.raid = null;
+  await vi.waitFor(() => expect(events).toContain('ready'), { timeout: 4000 });
+  expect(d.raid).toBeNull();
+  // The flight back would have ended by now, with the presentation still on.
   flyBack(d);
-  freeCamera(d);
-  expect(d.camera.position.distanceTo(view)).toBeLessThan(0.001);
-}, 20000);
+  map.value.presentationFrame(2);
+  expect(events).toEqual(['ready']);
+  expect(d.controls.enabled).toBe(false);
+  props.presentation = null;
+  await vi.waitFor(() => expect(d.presentation).toBeNull(), { timeout: 4000 });
+  returned(d, view);
+});
+
+it('keeps the camera on a raid that waited while the player was away', async () => {
+  const { d, props, view } = await openCelebration();
+  props.active = false;
+  await settle();
+  props.presentation = null;
+  await settle();
+  expect(d.presentation).toBeTruthy();
+  Object.assign(props, { active: true, raid: RAID });
+  await vi.waitFor(() => expect(d.presentation).toBeNull(), { timeout: 4000 });
+  flyBack(d);
+  expect(d.raid).toBeTruthy();
+  expect(d.controls.enabled).toBe(false);
+  props.raid = null;
+  await vi.waitFor(() => expect(d.raid).toBeNull(), { timeout: 4000 });
+  returned(d, view);
+});
+
+it.each([
+  ['a presentation', 'an era scene'],
+  ['an era scene', 'a presentation'],
+])('keeps the camera when %s ends after %s has started', (first, second) => {
+  const d = valley(createTown(), true),
+    view = d.camera.position.clone();
+  const play = (scene, on) =>
+    scene === 'a presentation'
+      ? d.setPresentation(on ? CELEBRATION : null)
+      : d.setCinematic(on, { from: 'frontier', to: 'river-rail' });
+  play(first, true);
+  play(second, true);
+  play(first, false);
+  flyBack(d);
+  expect(d.eventCamera).toBeTruthy();
+  expect(d.controls.enabled).toBe(false);
+  play(second, false);
+  returned(d, view);
+});
 
 it.each([
   ['railway-opening', TOWN_PRESENTATIONS['railway-opening']],
@@ -230,9 +351,7 @@ it.each([
 );
 
 it('keeps the camera still for a tapped finish only, also when a presentation hurries it', async () => {
-  const { d, props } = await openStation();
-  props.presentation = null;
-  await settle();
+  const { d, props } = await openValley(createTown(), true);
   const changeTown = vi.spyOn(d, 'changeTown').mockImplementation(() => {});
   // Finished from the build list, which may move the camera, then by a tap on the map.
   props.construction = { id: 'riverPort', serial: 2, instant: true, keepCamera: false };
@@ -245,7 +364,7 @@ it('keeps the camera still for a tapped finish only, also when a presentation hu
   await vi.waitFor(() => expect(changeTown).toHaveBeenCalled(), { timeout: 4000 });
   expect(changeTown.mock.lastCall[4]).toMatchObject({ instant: false, keepCamera: true });
   changeTown.mockClear();
-  props.presentation = TOWN_PRESENTATIONS['three-star-celebration'];
+  props.presentation = CELEBRATION;
   await vi.waitFor(() => expect(changeTown).toHaveBeenCalled(), { timeout: 4000 });
   expect(changeTown.mock.lastCall[4]).toMatchObject({ instant: true, keepCamera: true });
-}, 20000);
+});

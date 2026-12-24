@@ -1,7 +1,7 @@
 /**
  * Draws the presentation of one settlement's map. After a failure, in its setup or in any
- * later frame, the map and its camera are the player's again and the captions play on
- * without the scene, which is not tried again.
+ * later frame, the map and its camera are the player's again and the scene is not tried
+ * again: the story goes to its last caption, where the player continues.
  * `scene`, `definition` and `reducedMotion` are getters; `scene` may answer nothing yet.
  */
 export function useMapPresentation({ scene, definition, reducedMotion, emit }) {
@@ -16,7 +16,12 @@ export function useMapPresentation({ scene, definition, reducedMotion, emit }) {
       console.warn('Presentation unavailable.', error);
       failed = true;
       emit('presentation-unavailable');
-      scene().setPresentation(null);
+      try {
+        scene()?.setPresentation(null);
+      } catch (cleanup) {
+        // The player can still continue the story.
+        console.warn('Presentation cleanup failed.', cleanup);
+      }
     }
   }
   return {
