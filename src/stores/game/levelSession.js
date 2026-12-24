@@ -3,6 +3,7 @@ import { levelConfig } from '../../game/engine/LevelGenerator';
 import { prototypeConfig } from '../../data/prototypeBoards';
 import { debugToolsAllowed } from '../../services/debugTools';
 import { miningPayout } from '../../game/town/TownRules';
+import { reserveGemIds } from '../../game/engine/GemFactory';
 import { BOARD_BONUSES, layerCount } from '../../game/engine/TileRules';
 import { performanceMark } from '../../game/PresentationWork';
 import { createRunTally, levelElements, normalizeRunTally } from '../../data/honours';
@@ -79,6 +80,7 @@ export function restoreHandoff(store, snapshot) {
     throw new Error('This puzzle transfer could not be restored. Its saved copy has been kept.');
   store.bootstrap();
   boardReadiness(store).cancel();
+  reserveGemIds(state.board);
   const session = store.sessionVersion + 1;
   const restored = jsonCopy(Object.fromEntries(HANDOFF_FIELDS.map((key) => [key, state[key]])));
   store.$patch((target) =>

@@ -6,6 +6,7 @@ import { useCampaignStore } from '../src/stores/campaignStore';
 import { localProfile } from '../src/services/localProfile';
 import { townStorage } from '../src/services/townStorage';
 import { createPuzzleKeeper, restorePuzzle } from '../src/services/puzzleKeeper';
+import { createGem } from '../src/game/engine/GemFactory';
 import { HintEngine } from '../src/game/engine/HintEngine';
 import { BOARD_PRESENTERS } from '../src/game/phaser/boardPresenters';
 
@@ -96,6 +97,28 @@ for (const [name, leave] of [
     next.game.completeLevel();
     expect(next.campaign.completedCount).toBe(1);
   });
+
+it('never gives a new gem the id of a restored one, which would leave a cell empty', async () => {
+  const first = open();
+  startPuzzle(first);
+  hide();
+  discard(first);
+  // A reloaded page counts its gems from the start, so the restored ids are ahead of it.
+  const nextId = parseInt(createGem('ruby').id.slice(4), 36) + 1;
+  const snapshot = JSON.parse(JSON.stringify(kept()));
+  snapshot.state.board.forEach((gem, n) => gem && (gem.id = `gem-${(nextId + n).toString(36)}`));
+  townStorage.handoff(snapshot);
+
+  const { game } = open();
+  game.inputPaused = false;
+  for (let move = 0; move < 3 && !game.levelCleared; move++) {
+    const { aIndex, bIndex } = bestSwap(game);
+    await game.resolveSwap(aIndex, bIndex);
+    const ids = game.board.filter(Boolean).map(({ id }) => id);
+    expect(new Set(ids).size).toBe(ids.length);
+  }
+  expect(game.moves).toBeGreaterThan(0);
+});
 
 it('keeps the last finished move when the page goes away during an animation', async () => {
   const tab = open();
