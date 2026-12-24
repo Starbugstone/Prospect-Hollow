@@ -1,5 +1,70 @@
 # Economy balance
 
+## Chest tiers (2026-12-24)
+
+**Verdict: speed tiers pass; score tiers do not, so the design is not ready to ship as it
+is.** The rewards are real, no kind of player finishes the town much sooner and nobody gains
+by farming, but the score chest gives its best tier most often to the weakest play. The
+decision is the owner's ([issue #57](https://github.com/Starbugstone/Crystal-Cascade/issues/57)).
+
+From level 37, score and speed chests have a tier. The purse is a share of the chest's own
+coin prize and is added to any prize. Builder hammers always stay at one.
+
+| Tier      | Score chest | Speed chest     | Purse | Mine powers |
+| --------- | ----------- | --------------- | ----: | ----------: |
+| Crystal   | 1 × target  | the time target |     0 |           1 |
+| Radiant   | 1.5 ×       | a third of it   |  +20% |           1 |
+| Celestial | 2 ×         | a fifth of it   |  +40% |           2 |
+
+**Method.** `measure-campaign.mjs` played levels 1–606 once with seeds 1–6 for each of three
+players (10,908 boards, all complete), then `measure-chest-tiers.mjs` replayed them against
+version 3 rewards with the same prize rolls. The players are a model, not measured people:
+strong follows the best hint every turn at 2 s a move, typical 60% of turns at 3.5 s, weak 25%
+at 6 s; the other turns are random legal moves (`HINT_SHARE`).
+
+**Pay.** Automatic prizes, version 3 → tiers:
+
+| Player  | Income | Income, levels 37–72 | Powers per puzzle | Hammers in the campaign | Town complete after |
+| ------- | -----: | -------------------: | ----------------: | ----------------------: | ------------------: |
+| Strong  |  +3.2% |               +15.1% |       1.15 → 1.34 |               164 → 164 |           659 → 651 |
+| Typical |  +1.7% |                +6.4% |       1.10 → 1.18 |               157 → 157 |           639 → 633 |
+| Weak    |  +2.2% |                +8.4% |       0.83 → 1.01 |               113 → 112 |           586 → 579 |
+
+The earlier claim (+1.5% income, eras 4–6 puzzles sooner for a typical player) reproduces
+on six seeds: +1.5%, and 1–6 puzzles sooner. Its three players all followed every hint and
+differed only in speed, which hid the problem below.
+
+**Who earns what.** Share of finished puzzles, levels 37–606 for the thresholds and 1–606 for
+the tiers:
+
+| Measure                                | Strong | Typical |  Weak |
+| -------------------------------------- | -----: | ------: | ----: |
+| Score chest: Radiant                   |  14.4% |   21.3% | 28.9% |
+| Score chest: Celestial                 |   5.1% |   10.2% | 26.5% |
+| Speed chest: Radiant                   |  32.8% |    8.5% |  0.5% |
+| Speed chest: Celestial                 |  23.7% |    1.8% |  0.1% |
+| Any Celestial chest                    |  28.6% |   12.0% | 26.6% |
+| Score at least 3 × the target          |   0.5% |    1.2% |  5.6% |
+| Points per move 1.5 × the level's pace |  24.2% |   17.5% | 10.1% |
+
+Every extra move adds points, so a player who needs 45 moves outscores one who needs 26: the
+weak player scores more on 544 of the 570 levels. Raising the threshold keeps that order at
+every value tried (1.5 to 4 ×). The typical player, between the two, earns the fewest
+Celestial chests. Only points per move put the players in the expected order; "pace" here is
+the target divided by the strong player's median moves on that level.
+
+**Farming.** The best levels to replay for coins stay the late ones and keep their order at the
+top (469, 597 and 551 for the strong player, +5 to 7% a minute). Levels 1–36 have no tiers.
+The best level for powers goes from 7.5 to 8.0 a minute. Playing on after the score target to
+reach Celestial takes the strong player 17 to 25 more moves, about a whole extra puzzle, for
+40% of one coin prize.
+
+**Options for the owner.** (1) Tiers on speed chests only: ordered correctly, but slow players
+gain almost nothing. (2) Score tiers from points per move: ordered correctly and never a move
+limit, but it needs a pace for every level, new rules on the server and a new measurement.
+(3) Accept two routes to Celestial, long play and fast play, knowing that typical players get
+the least.
+
 ## Release 1.3.0 rerun: 606 levels and 17 eras (2026-11-20)
 
 **Verdict: the new content plays and completes in every measured pattern, and after the 60
