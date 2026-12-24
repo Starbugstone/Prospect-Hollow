@@ -28,12 +28,8 @@
             ><span v-if="rank.earned.dated" aria-hidden="true">✓ </span>{{ rank.earned.text
             }}<template v-if="rank.earned.evidence"> · {{ rank.earned.evidence }}</template></small
           >
-          <small v-else :class="{ 'honour-detail-next': rank.next }">{{
-            t(
-              rank.next && (!model.earned || rank.definition.rank > model.definition.rank)
-                ? 'Next rank'
-                : 'Not yet earned',
-            )
+          <small v-else :class="{ 'honour-detail-next': ahead(rank) }">{{
+            t(ahead(rank) ? 'Next rank' : 'Not yet earned')
           }}</small>
         </span>
         <HonourProgress
@@ -116,6 +112,9 @@ const model = computed(
       canShare: props.canShare,
     }),
 );
+// The next rank up. A rank skipped below the metal held stays open, but is not "next".
+const ahead = (rank) =>
+  rank.next && (!model.value.earned || rank.definition.rank > model.value.definition.rank);
 const best = computed(() =>
   model.value?.definition.measure.kind === 'score' && family.value.next
     ? bestScoreRun(campaign.records)

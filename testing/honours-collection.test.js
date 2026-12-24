@@ -514,6 +514,7 @@ describe('The honour detail', () => {
     expect(silver).toContain('Not yet earned');
     expect(silver).toContain('aria-label="Bonus fusions"');
     expect(silver).not.toContain('Next rank');
+    expect(silver).not.toContain('honour-detail-next');
     const shown = card(await collection(campaign), 'fusion');
     expect(shown).toContain('Still open · Silver · Fusion Master — 6 different fusions performed');
     expect(shown).not.toContain('Next rank');
