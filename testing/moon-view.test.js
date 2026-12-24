@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { reactive } from 'vue';
+import { h, reactive, ref } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import TownMoonView from '../src/components/town/TownMoonView.vue';
 import TownScene from '../src/components/town/TownScene.vue';
@@ -104,6 +104,48 @@ describe('Moon monuments ready to unveil', () => {
       `Unveil the ${LANDMARK_BY_ID[choice].label}`,
     );
   });
+});
+
+it('tells the story of an unveiling its scene cannot draw, once', async () => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+  vi.stubGlobal('document', { hidden: false, addEventListener() {}, removeEventListener() {} });
+  const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const events = [];
+  const scene = new Proxy(
+    {
+      setPresentation: vi.fn((definition) => {
+        if (definition) throw new Error('No scaffold');
+      }),
+      presentationFrame: vi.fn(),
+    },
+    { get: (target, key) => (target[key] ??= vi.fn()) },
+  );
+  const props = reactive({
+    town: moonTown(),
+    presentation: null,
+    onPresentationReady: () => events.push('ready'),
+    onPresentationUnavailable: () => events.push('unavailable'),
+  });
+  const map = ref(null);
+  const Moon = clientComponent(TownMoonView, MOON, '<p></p>', (state) => (state.scene = scene));
+  const Shell = { setup: () => () => h(Moon, { ...props, ref: map }) };
+  const { unmount } = mountComponent(Shell, {}, { pinia });
+  await settle();
+  props.presentation = { id: 'monument-unveiling' };
+  await settle();
+  map.value.presentationFrame(2);
+  expect(events).toEqual(['unavailable', 'ready']);
+  expect(scene.presentationFrame).not.toHaveBeenCalled();
+  expect(scene.setPresentation).toHaveBeenLastCalledWith(null);
+  expect(warned).toHaveBeenCalledOnce();
+  unmount();
+  warned.mockRestore();
 });
 
 describe('A read-only Moon shows levels only, as the valley does', () => {

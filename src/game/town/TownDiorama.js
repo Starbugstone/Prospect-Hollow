@@ -657,12 +657,20 @@ export class TownDiorama extends TownPrimitives {
     this.render();
   }
   setPresentation(definition) {
-    if (this.presentation?.definition.id === definition?.id) return;
-    this.presentation?.dispose();
+    if (this.presentation?.definition.id === definition?.id && (definition || !this.eventCamera))
+      return;
+    const { presentation } = this;
     this.presentation = null;
-    if (definition && TownPresentation.supports(definition.id))
-      this.presentation = new TownPresentation(this, definition);
-    this.render();
+    try {
+      presentation?.dispose();
+      if (definition && TownPresentation.supports(definition.id))
+        this.presentation = new TownPresentation(this, definition);
+    } finally {
+      // A rebuild ends a presentation without returning its camera, and a new one can fail.
+      const filmed = this.presentation || this.raid || this.cinematic;
+      if (this.eventCamera && !filmed) restoreEventCamera(this);
+      this.render();
+    }
   }
   presentationFrame(time, still = false) {
     this.presentation?.frame(time, still);

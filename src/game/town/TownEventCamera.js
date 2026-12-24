@@ -92,6 +92,10 @@ export function renderEventInset(d) {
   drawCameraInset(d, shot, rect, label);
 }
 export function beginEventCamera(d) {
+  // A scene that starts while the last one gives the camera back returns it to the same view.
+  const { position, target, overview } = d.eventCamera?.returning
+    ? d.eventCamera
+    : { position: d.camera.position, target: d.controls.target, overview: d.overview };
   const insetCamera = new PerspectiveCamera(40, 1.5, 0.1, 400);
   insetCamera.layers.enable(2);
   d.eventCamera = {
@@ -100,9 +104,9 @@ export function beginEventCamera(d) {
     insetFrame: framing(),
     viewport: new Vector4(),
     scissor: new Vector4(),
-    position: d.camera.position.clone(),
-    target: d.controls.target.clone(),
-    overview: d.overview,
+    position: position.clone(),
+    target: target.clone(),
+    overview,
     started: d.elapsed,
     previous: d.elapsed,
     focus: new Vector3(),

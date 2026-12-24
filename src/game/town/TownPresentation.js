@@ -16,7 +16,7 @@ export class TownPresentation {
   constructor(d, definition) {
     this.d = d;
     this.definition = definition;
-    const ownCamera = !d.eventCamera;
+    const ownCamera = !d.eventCamera || !!d.eventCamera.returning;
     if (ownCamera) beginEventCamera(d);
     try {
       this.effect = new renderers[definition.id](d, definition);
