@@ -165,6 +165,19 @@ describe('a first-time visitor on a share link', () => {
     state.name.value = 'Alicia';
     await state.save();
     expect(sent()).toEqual({ displayName: 'Alicia' });
+    // A refused save stored nothing: a choice taken back is not sent over another device's.
+    state.anonymous.value = !state.anonymous.value;
+    state.name.value = '!!';
+    fetch.mockResolvedValueOnce({
+      ok: false,
+      status: 422,
+      json: async () => ({ error: 'Choose another public name.' }),
+    });
+    await state.save();
+    state.anonymous.value = !state.anonymous.value;
+    state.name.value = 'Alina';
+    await state.save();
+    expect(sent()).toEqual({ displayName: 'Alina' });
   });
 });
 
