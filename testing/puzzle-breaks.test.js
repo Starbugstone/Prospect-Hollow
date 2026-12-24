@@ -10,7 +10,7 @@ import {
 } from '../src/services/breakRules';
 import { LOAD_LIMIT, NOTICE_SECONDS, createBreakSession } from '../src/services/breakSession';
 import { ScriptedBreaks } from 'playgama-consent/pretend';
-import { permit, refuse, requestBreak } from '../src/services/breakConsent';
+import { answerOnce, permit, refuse, requestBreak } from '../src/services/breakConsent';
 import { previewBreaks } from '../src/services/breakPreview';
 import { BREAK_NOTICE, breakMessages } from '../src/data/breakNotice';
 import { PRIVACY_SECTIONS, PRIVACY_SUMMARY } from '../src/data/privacy';
@@ -438,6 +438,28 @@ describe('The choice and the consent window', () => {
     const first = rules.propose('ask');
     expect(first).toBe(waiting);
     expect(rules.propose('ask')).not.toBe(first);
+  });
+
+  it('never asks again after a question left open, whatever the clock says', () => {
+    let time = 1e12;
+    rules = createBreakRules({ scope: 'test', storage: () => storage, now: () => time });
+    rules.propose('timed');
+    for (const moved of [-1000, 200 * 24 * 60 * 60 * 1000]) {
+      time = 1e12 + moved;
+      expect(rules.refresh()).toBe('off');
+    }
+  });
+
+  it('asks once, in whichever tab answers first', async () => {
+    const other = createBreakRules({ scope: 'test', storage: () => storage });
+    expect(await answerOnce(other, breaks, 'off')).toBe(false);
+    expect(await answerOnce(rules, breaks, 'timed')).toBe(false);
+    expect([breaks.confirms, rules.choice.value]).toEqual([0, 'off']);
+    await permit(other, breaks, 'ask');
+    expect(await answerOnce(rules, breaks, 'timed')).toBe(true);
+    expect([breaks.confirms, rules.choice.value]).toEqual([1, 'ask']);
+    expect(await answerOnce(rules, breaks, 'off')).toBe(false);
+    expect(other.refresh()).toBe('off');
   });
 
   it('lasts 180 days from the first yes, whatever is changed in between', async () => {

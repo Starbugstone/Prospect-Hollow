@@ -8,7 +8,7 @@
           name="puzzle-breaks"
           :value="option"
           :checked="current === option"
-          @change="choose(option, $event.target)"
+          @click="choose(option, $event.target)"
         /><span>{{ t(OPTIONS[option][0]) }}</span></label
       >
     </div>
@@ -43,7 +43,9 @@ onBeforeUnmount(() => {
 // Not answered yet means no ads, exactly like Off.
 const current = computed(() => (rules.choice.value === 'unset' ? 'off' : rules.choice.value));
 const problem = ref('');
+// On click, because pressing Off again also refuses a consent window open in another tab.
 async function choose(option, input) {
+  if (option !== 'off' && option === current.value) return;
   problem.value = '';
   if (option === 'off') {
     if (!refuse(rules, breaks))

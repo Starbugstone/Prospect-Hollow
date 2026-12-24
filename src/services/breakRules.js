@@ -91,7 +91,8 @@ export function createBreakRules({
       age >= 0 &&
       age < limits.choiceLasts
       ? { ...saved, choice: saved.waiting ? 'off' : saved.choice }
-      : { choice: 'unset', yes: null };
+      : // A question left without an answer was asked all the same.
+        { choice: saved?.waiting ? 'off' : 'unset', yes: null };
   }
   const yes = () => readAnswer().yes;
   const choice = ref('unset');

@@ -34,6 +34,17 @@ export async function permit(rules, breaks, choice, signal) {
   return false;
 }
 
+// The card asks once, in whichever tab is first: a yes on a card left open in another tab
+// cannot reopen the question, while a no always counts.
+export async function answerOnce(rules, breaks, choice, signal) {
+  if (choice === 'off') {
+    refuse(rules, breaks);
+    return false;
+  }
+  const answered = rules.refresh();
+  return answered === 'unset' ? permit(rules, breaks, choice, signal) : answered !== 'off';
+}
+
 // The provider of a break session. A consent the platform no longer holds is a no.
 export async function requestBreak(rules, breaks, { signal }) {
   const ad = await breaks.request({ signal });

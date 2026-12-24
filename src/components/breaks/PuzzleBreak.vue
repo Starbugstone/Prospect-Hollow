@@ -46,7 +46,7 @@ import { Howler } from 'howler';
 import { t } from '../../i18n';
 import { BREAK_NOTICE, PREVIEW_NOTICE } from '../../data/breakNotice';
 import { preview as currentPreview } from '../../services/puzzleBreaks';
-import { permit, refuse, requestBreak } from '../../services/breakConsent';
+import { answerOnce, requestBreak } from '../../services/breakConsent';
 import { previewBreaks } from '../../services/breakPreview';
 import { breakRules, quietResult } from '../../services/breakRules';
 import { NOTICE_SECONDS, createBreakSession } from '../../services/breakSession';
@@ -79,8 +79,7 @@ let observer;
 // Ends the consent window with this screen.
 const leaving = new AbortController();
 async function decide(next) {
-  const allowed = next !== 'off' && (await permit(rules, breaks, next, leaving.signal));
-  if (next === 'off') refuse(rules, breaks);
+  const allowed = await answerOnce(rules, breaks, next, leaving.signal);
   if (leaving.signal.aborted) return;
   answer.value = allowed
     ? 'Ads are on. One may appear after a later puzzle, and you can always skip it.'
@@ -280,5 +279,12 @@ defineExpose({
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+</style>
+<style>
+/* The package's pretend windows are light; the game's dark scheme would darken their buttons. */
+#pretend-consent,
+#pretend-break {
+  color-scheme: light;
 }
 </style>

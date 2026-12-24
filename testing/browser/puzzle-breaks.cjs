@@ -296,14 +296,16 @@ const journeys = {
       await consent.waitFor({ state: 'detached' });
       await page.waitForFunction((input) => input.checked, await off.elementHandle());
       assert.equal(await drawer.count(), 1, 'Escape closed only the window');
-      // A refusal in another tab closes the window here.
+      // Off in another tab's Settings closes the window here.
       await drawer.locator('.choice-options label', { has: on }).click();
       await consent.waitFor();
       const other = await context.newPage();
-      await other.goto(`${origin}/ads.txt`);
-      await other.evaluate(() =>
-        localStorage.setItem('prospect-break-choice-preview', '{"choice":"off"}'),
-      );
+      await other.goto(`${origin}/play`);
+      await other.waitForFunction(() => !!window.stores()?.get('campaign'));
+      await turnPreviewOn(other);
+      assert(await consent.isVisible());
+      // It already shows Off there, and pressing it still counts.
+      await chooseInSettings(other, 'off');
       await other.close();
       await consent.waitFor({ state: 'detached' });
       assert(await off.isChecked());
