@@ -191,7 +191,7 @@ function toggleShowcase() {
   list-style: none;
   text-align: left;
 }
-.honour-detail-ranks li {
+.honour-detail-ranks > li {
   display: grid;
   grid-template-columns: 40px minmax(0, 1fr);
   align-items: center;
@@ -201,10 +201,10 @@ function toggleShowcase() {
   border-radius: 10px;
   background: #f6f4ea;
 }
-.honour-detail-ranks li.is-earned {
+.honour-detail-ranks > li.is-earned {
   background: #fffcf2;
 }
-.honour-detail-ranks li.is-next {
+.honour-detail-ranks > li.is-next {
   border-style: dashed;
   border-color: #c9b278;
 }
