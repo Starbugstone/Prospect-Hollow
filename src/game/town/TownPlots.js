@@ -1107,7 +1107,7 @@ export function rebuildTown(
   }
   timeTown('update-service-drops', () => d.refreshServiceDrops(undefined, prepared?.drops));
   discardDrops(d, prepared);
-  d.navigation = timeTown('update-navigation', () => townNavigation(d.world));
+  d.navigation = timeTown('update-navigation', () => townNavigation(d.world, d.navigation));
   // A new renderer/catalog may restore a completed wing around an accepted
   // runtime position. Revalidate retained residents once against the rebuilt
   // index before its first frame, including station workers with held routes.

@@ -66,16 +66,43 @@ function sameShape(a, b) {
 export function walkObstacle(root, x, z, radius, height = 3) {
   (root.userData.walkObstacles ??= []).push({ x, z, radius, height });
 }
-export function townNavigation(world) {
+// `previous` is the index this one replaces: what it already searched away from every
+// changed footprint is kept (see `TownNavigation.inherit`).
+export function townNavigation(world, previous = null) {
   world.updateMatrixWorld(true);
   const obstacles = [];
-  world.traverse((root) => {
-    for (let node = root; node; node = node.parent)
-      if (node.userData.activation === 'removed' || node.userData.activation === 'pending') return;
-    obstacles.push(...(root.userData.footprints ?? []).filter((o) => o.activation !== 'removed'));
-    obstacles.push(...walkObstacleEntries(root));
-  });
-  return new TownNavigation(obstacles);
+  // A removed or pending root takes everything beneath it out of the index.
+  const collect = (root) => {
+    if (root.userData.activation === 'removed' || root.userData.activation === 'pending') return;
+    for (const o of root.userData.footprints ?? [])
+      if (o.activation !== 'removed') obstacles.push(o);
+    if (root.userData.walkObstacles) obstacles.push(...walkObstacleEntries(root));
+    root.children.forEach(collect);
+  };
+  collect(world);
+  const navigation = new TownNavigation(obstacles);
+  if (previous) navigation.inherit(previous);
+  return navigation;
+}
+// Footprints only one of the two lists holds, compared by shape and owner. Kept plots
+// hand over the same objects, so most matches never compare their outlines.
+function changedFootprints(before, after) {
+  const known = new Map();
+  for (const o of before) {
+    const key = o.x * 8191 + o.z;
+    if (!known.has(key)) known.set(key, []);
+    known.get(key).push(o);
+  }
+  const changed = [];
+  for (const o of after) {
+    const candidates = known.get(o.x * 8191 + o.z);
+    const at =
+      candidates?.findIndex((p) => p === o || (p.owner === o.owner && sameShape(p, o))) ?? -1;
+    if (at < 0) changed.push(o);
+    else candidates.splice(at, 1);
+  }
+  for (const rest of known.values()) changed.push(...rest);
+  return changed;
 }
 function sceneryOwner(root) {
   for (let node = root; node; node = node.parent)
@@ -157,9 +184,35 @@ export class TownNavigation {
     this.revision = (this.revision ?? 0) + 1;
     this.detours = new Map();
     this.detourBounds = new Map();
+    this.inherited = null;
     this.cells.clear();
     this.bounds = new WeakMap();
     for (const o of this.obstacles) this.index(o);
+  }
+  // A layout change builds a new index, but most streets around the town are untouched.
+  // Detours the previous index searched stay available where no changed footprint reaches
+  // the area they examined: the same rule `replaceOwner` applies to one plot. Each is
+  // adopted when first asked for again, so detours no route uses end with this index.
+  inherit(previous) {
+    // Replaced before its own routes were planned again: carry over what it had not adopted.
+    if (!previous.settled)
+      for (const key of previous.inherited?.bounds.keys() ?? []) previous.inheritedDetour(key);
+    const changed = changedFootprints(previous.obstacles, this.obstacles).map(obstacleBounds);
+    this.inherited = { detours: previous.detours, bounds: previous.detourBounds, changed };
+  }
+  // The village has planned its routes on this index: whatever it left behind is unused.
+  settle() {
+    this.settled = true;
+    this.inherited = null;
+  }
+  inheritedDetour(key) {
+    const { detours, bounds, changed } = this.inherited ?? {};
+    const area = bounds?.get(key);
+    if (!area || this.detours.has(key) || changed.some((b) => overlaps(area, b))) return undefined;
+    const path = detours.get(key);
+    this.detours.set(key, path);
+    this.detourBounds.set(key, area);
+    return path;
   }
   index(o) {
     const bounds = obstacleBounds(o);
@@ -231,6 +284,7 @@ export class TownNavigation {
     }
   }
   forgetDetours(changed) {
+    this.inherited?.changed.push(...changed);
     for (const [key, bounds] of this.detourBounds)
       if (changed.some((b) => overlaps(bounds, b))) {
         this.detourBounds.delete(key);
@@ -344,6 +398,8 @@ export class TownNavigation {
   *detourSteps(a, b, margin) {
     const key = JSON.stringify([a, b, margin]);
     if (this.detours.has(key)) return this.detours.get(key);
+    const inherited = this.inheritedDetour(key);
+    if (inherited) return inherited;
     const revision = this.revision;
     const remember = (path) => {
       // Footprints changed while this search was paused: use it once, never cache it.

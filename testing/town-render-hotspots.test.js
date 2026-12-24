@@ -98,6 +98,56 @@ it('re-plans only detours near a changed footprint', () => {
   );
 });
 
+it('keeps detours a layout change cannot reach, with the answers a fresh search gives', () => {
+  let seed = 11;
+  const random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  const spot = () => [random() * 60 - 30, 0.07, random() * 60 - 30];
+  const scatter = (owner) => pole(random() * 60 - 30, random() * 60 - 30, 0.3 + random(), owner);
+  for (let round = 0; round < 12; round++) {
+    const kept = Array.from({ length: 45 }, (_, i) => scatter(`plot:${i % 9}`));
+    const removed = scatter('plot:old'),
+      added = scatter('plot:new');
+    const before = new TownNavigation([...kept, removed]);
+    const routes = Array.from({ length: 40 }, () => [spot(), spot()]);
+    routes.forEach((route) => before.plan(route));
+    // A rebuild hands over some footprints as the same objects and others as equal copies.
+    const world = [...kept.map((o, i) => (i % 2 ? o : { ...o })), added];
+    const next = new TownNavigation(world),
+      fresh = new TownNavigation(world);
+    next.inherit(before);
+    const reused = vi.spyOn(next, 'inheritedDetour');
+    for (const route of routes) expect(next.plan(route).points).toEqual(fresh.plan(route).points);
+    const hits = reused.mock.results.filter(({ value }) => value).length;
+    expect(hits).toBeGreaterThan(0);
+    // Another rebuild before the village settled still knows the detours nobody asked for.
+    const waiting = new TownNavigation(world);
+    waiting.inherit(before);
+    const third = new TownNavigation(world);
+    third.inherit(waiting);
+    const again = vi.spyOn(third, 'inheritedDetour');
+    for (const route of routes) expect(third.plan(route).points).toEqual(fresh.plan(route).points);
+    expect(again.mock.results.filter(({ value }) => value).length).toBe(hits);
+  }
+});
+
+it('drops an inherited detour once a later footprint reaches it, and all of them on settling', () => {
+  const route = [
+    [-4, 0.07, 0],
+    [4, 0.07, 0],
+  ];
+  const before = new TownNavigation([pole(0, 0, 1, 'plot:near')]);
+  before.plan(route);
+  const next = new TownNavigation([pole(0, 0, 1, 'plot:near')]);
+  next.inherit(before);
+  next.replaceOwner('plot:new', [pole(0, 1.6, 0.5)]);
+  const planned = next.plan(route);
+  expect(planned.points.every((p, i) => !i || next.segment(planned.points[i - 1], p))).toBe(true);
+  const settled = new TownNavigation([pole(0, 0, 1, 'plot:near')]);
+  settled.inherit(before);
+  settled.settle();
+  expect(settled.inherited).toBeNull();
+});
+
 it('leaves batched sources out of the per-frame matrix walk', () => {
   const scene = new Scene(),
     root = new Group(),

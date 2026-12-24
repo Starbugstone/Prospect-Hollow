@@ -156,6 +156,7 @@ export function* populateLife(d, town) {
   d.vipArrivals.update();
   for (const actor of d.retainedActors?.values() ?? []) d.clearGroup(actor.root);
   d.retainedActors?.clear();
+  d.navigation?.settle?.();
   d.lifeReady = true;
   d.liveVisitors?.attach();
   d.rebuildActors();
