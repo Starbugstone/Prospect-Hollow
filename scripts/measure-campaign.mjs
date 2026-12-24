@@ -1,6 +1,8 @@
 // Compare deterministic, hint-led playthroughs with another checkout:
 // node scripts/measure-campaign.mjs [path-to-checkout] [seedCount] [levelCount] [ids]
 // Seeds are independent: FIRST_SEED=11 measures seeds 11.. so batches can run in parallel.
+// HINT_SHARE=0.5 models a less skilled player: half the turns follow the best hint and the
+// others play any legal move at random. The default, 1, always plays the best hint.
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createServer } from 'vite';
@@ -11,6 +13,7 @@ const selectedIds = process.argv[5]?.split(',').map(Number);
 const firstSeed = Number(process.env.FIRST_SEED ?? 1);
 // A fixed number of moves defines a diagnostic continuous visit, not a gameplay
 // allowance. Keep resolving after objectives are gone, as the live continuous mode does.
+const hintShare = Number(process.env.HINT_SHARE ?? 1);
 const continuousMoves = Number(process.env.CONTINUOUS_VISIT_MOVES ?? 0);
 const seeds = seedCount ? Array.from({ length: seedCount }, (_, i) => i + firstSeed) : [1, 19, 73];
 const moduleAt = (file) => import(pathToFileURL(resolve(source, file)));
@@ -18,7 +21,7 @@ const { generateLevelConfigs } = await moduleAt('game/engine/LevelGenerator.js')
 const { MatchEngine } = await moduleAt('game/engine/MatchEngine.js');
 const { HintEngine } = await moduleAt('game/engine/HintEngine.js');
 const { TileManager } = await moduleAt('game/engine/TileManager.js');
-const { canSwapGem, layerCount } = await moduleAt('game/engine/TileRules.js');
+const { BOARD_BONUSES, canSwapGem, layerCount } = await moduleAt('game/engine/TileRules.js');
 const { GEM_TYPES } = await moduleAt('game/engine/GemFactory.js');
 const { detectBonusFromMatches } = await moduleAt('game/engine/MatchPatterns.js');
 const { recoverBoard } = await moduleAt('game/engine/BoardRecovery.js').catch((error) => {
@@ -56,6 +59,18 @@ const levelCount = allLevels.length;
 const engine = new MatchEngine(),
   hints = new HintEngine(),
   manager = new TileManager();
+// Any swap the board accepts: one that matches, or one that moves a bonus.
+const randomMove = (board, tiles, cols, rows) => {
+  const swaps = [];
+  for (let a = 0; a < board.length; a++)
+    for (const b of [a % cols < cols - 1 ? a + 1 : -1, a + cols]) {
+      if (b < 0 || !canSwapGem(board[a], tiles[a]) || !canSwapGem(board[b], tiles[b])) continue;
+      const usesBonus = [a, b].some((index) => BOARD_BONUSES.includes(board[index].type));
+      if (usesBonus || engine.evaluateSwap(board, cols, rows, a, b, tiles).matches.length)
+        swaps.push({ swap: { aIndex: a, bIndex: b }, usesBonus });
+    }
+  return swaps[Math.floor(Math.random() * swaps.length)] ?? null;
+};
 const results = [];
 const originalRandom = Math.random;
 try {
@@ -99,10 +114,12 @@ try {
         board.some((gem) => gem?.type === 'relic') ||
         mechanics.remainingOre(oreOrders) > 0;
       while (
-        (continuousMoves ? turns < continuousMoves : remaining() && turns < 400) &&
-        shuffles < 30
+        (continuousMoves ? turns < continuousMoves : remaining() && turns < 400 / hintShare) &&
+        shuffles < 30 / hintShare
       ) {
-        const move = hints.findBestMove(board, tiles, cols, rows, { oreOrders });
+        const move =
+          (hintShare < 1 && Math.random() >= hintShare && randomMove(board, tiles, cols, rows)) ||
+          hints.findBestMove(board, tiles, cols, rows, { oreOrders });
         let evaluation;
         if (move) {
           evaluation = move.activateInPlace
@@ -178,6 +195,7 @@ try {
       results.push({
         id: level.id,
         seed,
+        ...(hintShare < 1 ? { hintShare } : {}),
         turns,
         // Resolved cascade steps: with the turns, a base for modelling a person's time.
         steps,
