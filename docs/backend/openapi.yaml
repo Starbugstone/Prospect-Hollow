@@ -700,7 +700,9 @@
                             {
                               'type': 'object',
                               'additionalProperties': false,
-                              'required': ['baseRevision', 'name', 'isPublic'],
+                              'description': 'Send only the details that change. A detail left out keeps the value the server has.',
+                              'required': ['baseRevision'],
+                              'minProperties': 2,
                               'properties':
                                 {
                                   'baseRevision': { 'type': 'integer' },

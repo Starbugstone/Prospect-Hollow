@@ -279,6 +279,25 @@ try {
         'the export holds the account, activity, towns and visits ' .
             json_encode(array_diff_key($export, ['towns' => 1])),
     );
+    // A name the host chose after unsharing was never shown to this visitor.
+    $db->get()->update(
+        'towns',
+        ['listed' => 0, 'name' => 'Private Valley'],
+        ['id' => $hostTown['townId']],
+    );
+    $unshared = status(200, dataApi('GET', 'account/export', null, $named), 'unshared host export');
+    check(
+        !str_contains(json_encode($unshared), 'Private Valley') &&
+            $unshared['visitsMade'][0]['town'] === null &&
+            $unshared['astronautFinds'][0]['foundIn'] === null &&
+            $unshared['astronautFinds'][0]['rewardedTown'] === 'Copper Ridge',
+        'the export never names a town that is no longer shared',
+    );
+    $db->get()->update(
+        'towns',
+        ['listed' => 1, 'name' => 'Lantern Rest'],
+        ['id' => $hostTown['townId']],
+    );
     $hostExport = status(200, dataApi('GET', 'account/export', null, $host), 'host export');
     $deletedRow = $db
         ->get()

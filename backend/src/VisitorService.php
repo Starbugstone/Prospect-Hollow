@@ -269,6 +269,14 @@ final class VisitorService
                         'SELECT id FROM visitor_visits WHERE town_id=? AND visitor_key=? AND departed_at IS NULL',
                         [$host['id'], $key],
                     );
+                    if ($visit && $session) {
+                        // A visit keeps the identity it started with, except that a visitor
+                        // who chose to visit privately since is told they are not shown.
+                        $db->executeStatement(
+                            "UPDATE visitor_visits SET name='',town_name=NULL WHERE id=? AND EXISTS (SELECT 1 FROM player_profiles WHERE player_id=? AND anonymous_visits=1)",
+                            [$visit, $session['player_id']],
+                        );
+                    }
                     if (!$visit) {
                         $this->auth->limit(
                             'visitor-arrivals:' . ($r->getClientIp() ?? 'unknown'),

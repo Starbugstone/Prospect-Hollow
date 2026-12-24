@@ -1144,6 +1144,40 @@ try {
             'unpublishable town departs',
         );
     }
+    // Choosing private visits while a visit is open hides it from the next tab that joins it.
+    $switcher = account();
+    $named = fn(bool $private) => status(
+        200,
+        visitorApi(
+            'PATCH',
+            'account/profile',
+            ['displayName' => 'Ruth', 'visitingTownId' => null, 'anonymousVisits' => $private],
+            $switcher,
+        ),
+        'switcher profile',
+    );
+    $tabs = [bin2hex(random_bytes(32)), bin2hex(random_bytes(32))];
+    $join = fn(string $tab) => status(
+        200,
+        visitorApi('POST', $presence, ['token' => $tab, 'sequence' => 1], $switcher),
+        'switcher joins',
+    )['visitId'];
+    $shownAs = fn(string $visit) => array_values(
+        array_filter($book()['present'], fn($row) => $row['id'] === $visit),
+    )[0]['name'];
+    $named(false);
+    $open = $join($tabs[0]);
+    check($shownAs($open) === 'Ruth', 'a public visit shows the public name');
+    $named(true);
+    check($join($tabs[1]) === $open, 'a second tab joins the open visit');
+    check($shownAs($open) === '', 'the open visit no longer shows the name');
+    foreach ($tabs as $tab) {
+        status(
+            200,
+            visitorApi('DELETE', $presence, ['token' => $tab, 'sequence' => 2]),
+            'switcher departs',
+        );
+    }
     // A private visit shows no home town, so with no town chosen it travels from the
     // player's first town even when only an older one has a publishable name.
     $traveller = account();
