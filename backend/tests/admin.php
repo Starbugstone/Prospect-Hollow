@@ -1737,6 +1737,24 @@ try {
         adminLogin($raced['username'], $reset['password'])['stage'] === 'change',
         'the reset password still signs in',
     );
+    // The same for a sign-in that had already checked the old password.
+    $signingIn = newAdmin('signing-in-');
+    $signingInId = $adminIds[array_key_last($adminIds)];
+    status(
+        401,
+        interruptedCall(
+            'SELECT * FROM admins WHERE id=? FOR UPDATE',
+            fn() => $admins->resetPassword(AdminAuth::SERVER, $signingInId),
+            ['POST', 'login', $signingIn],
+        ),
+        'sign-in with the password from before a reset',
+    );
+    check(
+        !$db
+            ->get()
+            ->fetchOne('SELECT COUNT(*) FROM admin_sessions WHERE admin_id=?', [$signingInId]),
+        'a reset leaves no session of the old password',
+    );
     // The first required change was sent twice: the second one cannot replace the password.
     $twice = newAdmin('twice-');
     $session = adminLogin($twice['username'], $twice['password']);
@@ -1778,6 +1796,26 @@ try {
                 [$gone['username']],
             ),
         'a reset of a deleted admin is not logged',
+    );
+    $gone = newAdmin('gone-');
+    $goneId = $adminIds[array_key_last($adminIds)];
+    status(
+        404,
+        interruptedCall(
+            'SELECT id FROM admins WHERE id=? FOR UPDATE',
+            fn() => $admins->delete(AdminAuth::SERVER, $goneId),
+            ['POST', "admins/$goneId/reset-authenticator", (object) [], $remover],
+        ),
+        'authenticator reset after a deletion',
+    );
+    check(
+        !$db
+            ->get()
+            ->fetchOne(
+                "SELECT id FROM admin_audit WHERE action='admin_authenticator_reset' AND target=?",
+                [$gone['username']],
+            ),
+        'an authenticator reset of a deleted admin is not logged',
     );
     status(
         404,
