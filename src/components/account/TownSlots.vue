@@ -195,6 +195,7 @@ import {
   syncNow,
   createAccountTown,
   copySelectedTown,
+  selectedTownCheck,
   attachLocal,
   cacheTown,
 } from '../../services/cloudProfile';
@@ -322,16 +323,20 @@ async function submit() {
   creating.value = null;
   name.value = '';
 }
-async function switchTown(town) {
+async function switchTown(town, check = () => {}) {
   if (game.sessionActive) return;
   await cacheTown(town);
   if (props.writable) await syncNow({ pull: false });
+  // The dialog can be closed and a puzzle started meanwhile.
+  if (game.sessionActive)
+    throw new Error('Leave the mine before switching towns or resolving saves.');
+  check();
   townStorage.select(town.townId, cloud.account.id);
   changed();
 }
-async function openTown(town) {
+async function openTown(town, check) {
   if (game.sessionActive) return;
-  await switchTown(town);
+  await switchTown(town, check);
   close();
 }
 async function createTown() {
@@ -339,8 +344,9 @@ async function createTown() {
   await openTown(town);
 }
 async function copyMissingTown() {
-  const town = await copySelectedTown(copyName.value);
-  await openTown(town);
+  const check = selectedTownCheck();
+  const town = await copySelectedTown(copyName.value, check);
+  await openTown(town, check);
   copyName.value = '';
 }
 </script>
