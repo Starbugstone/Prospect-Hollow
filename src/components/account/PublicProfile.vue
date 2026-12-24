@@ -92,15 +92,19 @@ async function save() {
   if (saving.value) return;
   saving.value = true;
   message.value = '';
+  // Sent only when changed here: another device may have changed the choice since it loaded.
+  const chosen = anonymous.value;
+  const changed = chosen !== (profile.value?.anonymousVisits ?? false);
   try {
     const result = await saveVisitorProfile({
       displayName: name.value.trim(),
       visitingTownId: townId.value,
-      anonymousVisits: anonymous.value,
+      ...(changed ? { anonymousVisits: chosen } : {}),
     });
     if (disposed) return;
     profile.value = result.profile;
     name.value = result.profile.displayName;
+    anonymous.value = result.profile.anonymousVisits;
     message.value = 'Public profile saved.';
   } catch (error) {
     if (!disposed) message.value = error.message;

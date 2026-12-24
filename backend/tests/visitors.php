@@ -1144,8 +1144,11 @@ try {
             'unpublishable town departs',
         );
     }
-    // Choosing private visits while a visit is open hides it from the next tab that joins it.
+    // Choosing private visits hides a visit that is still open at once, and only that one.
     $switcher = account();
+    $switcherBody = townBody('Walnut Bend');
+    $switcherBody['profile']->town->era = 'industrial';
+    status(200, visitorApi('POST', 'towns', $switcherBody, $switcher), 'switcher home');
     $named = fn(bool $private) => status(
         200,
         visitorApi(
@@ -1162,15 +1165,27 @@ try {
         visitorApi('POST', $presence, ['token' => $tab, 'sequence' => 1], $switcher),
         'switcher joins',
     )['visitId'];
-    $shownAs = fn(string $visit) => array_values(
-        array_filter($book()['present'], fn($row) => $row['id'] === $visit),
-    )[0]['name'];
+    $shownAs = function (string $list, string $visit) use ($book): array {
+        $rows = array_filter($book()[$list], fn($row) => $row['id'] === $visit);
+        $row = array_values($rows)[0];
+        return [$row['name'], $row['townName'], $row['era']];
+    };
+    $public = ['Ruth', 'Walnut Bend', 'industrial'];
     $named(false);
+    $past = $join($tabs[0]);
+    status(200, visitorApi('DELETE', $presence, ['token' => $tabs[0], 'sequence' => 2]), 'leaves');
+    $tabs[0] = bin2hex(random_bytes(32));
     $open = $join($tabs[0]);
-    check($shownAs($open) === 'Ruth', 'a public visit shows the public name');
+    check($shownAs('present', $open) === $public, 'a public visit shows who is visiting');
     $named(true);
+    check($shownAs('present', $open) === ['', null, null], 'the open visit is hidden at once');
+    check(
+        $shownAs('history', $open) === ['', null, 'frontier'],
+        'its history row shows the era of the host, not of the hidden home town',
+    );
+    check($shownAs('history', $past) === $public, 'a visit that ended keeps its public name');
     check($join($tabs[1]) === $open, 'a second tab joins the open visit');
-    check($shownAs($open) === '', 'the open visit no longer shows the name');
+    check($shownAs('present', $open)[0] === '', 'the open visit stays hidden');
     foreach ($tabs as $tab) {
         status(
             200,

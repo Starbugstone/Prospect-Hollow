@@ -8,6 +8,8 @@ use Symfony\Component\HttpFoundation\Request;
 final class VisitorService
 {
     public const LEASE_SECONDS = 45;
+    // What a visit shows of a visitor who is not named.
+    private const UNNAMED = ['name' => '', 'town_name' => null];
     private const PAGE_SIZE = 20;
 
     public function __construct(
@@ -131,8 +133,32 @@ final class VisitorService
                         ['player_id' => $session['player_id']] + $values,
                     );
                 }
+                if ($private) {
+                    $this->hideOpenVisits($session['player_id']);
+                }
             });
         return $this->profileData($session['player_id']);
+    }
+
+    /** Past visits keep the identity they were made with; the ones still open turn private. */
+    private function hideOpenVisits(string $player): void
+    {
+        $db = $this->database->get();
+        $open = $db->fetchAllAssociative(
+            'SELECT v.id,h.appearance FROM visitor_visits v JOIN towns h ON h.id=v.town_id WHERE v.visitor_key=? AND v.departed_at IS NULL',
+            [$this->auth->visitorKey($player)],
+        );
+        foreach ($open as $visit) {
+            $db->update('visitor_visits', self::UNNAMED + ['era' => $this->hostEra($visit)], [
+                'id' => $visit['id'],
+            ]);
+        }
+    }
+
+    // A visit that names no home town takes the era of the town it is in.
+    private function hostEra(array $host): string
+    {
+        return $this->era(json_decode($host['appearance'] ?? '')->era ?? null);
     }
 
     private function era(mixed $era): string
@@ -269,14 +295,6 @@ final class VisitorService
                         'SELECT id FROM visitor_visits WHERE town_id=? AND visitor_key=? AND departed_at IS NULL',
                         [$host['id'], $key],
                     );
-                    if ($visit && $session) {
-                        // A visit keeps the identity it started with, except that a visitor
-                        // who chose to visit privately since is told they are not shown.
-                        $db->executeStatement(
-                            "UPDATE visitor_visits SET name='',town_name=NULL WHERE id=? AND EXISTS (SELECT 1 FROM player_profiles WHERE player_id=? AND anonymous_visits=1)",
-                            [$visit, $session['player_id']],
-                        );
-                    }
                     if (!$visit) {
                         $this->auth->limit(
                             'visitor-arrivals:' . ($r->getClientIp() ?? 'unknown'),
@@ -345,18 +363,18 @@ final class VisitorService
     private function identity(?array $session, mixed $selected, array $host): array
     {
         $identity = [
-            'name' => '',
+            ...self::UNNAMED,
             'origin_town_id' => null,
-            'town_name' => null,
-            'era' => $this->era(json_decode($host['appearance'])->era ?? null),
+            'era' => $this->hostEra($host),
             'signed_in' => $session ? 1 : 0,
         ];
         if (!$session) {
             return $identity;
         }
         $db = $this->database->get();
+        // Locked, so a visitor turning private meanwhile also hides the visit made here.
         $profile = $db->fetchAssociative(
-            'SELECT display_name,visiting_town_id,anonymous_visits FROM player_profiles WHERE player_id=?',
+            'SELECT display_name,visiting_town_id,anonymous_visits FROM player_profiles WHERE player_id=? FOR UPDATE',
             [$session['player_id']],
         );
         // A private visit still counts for the host and for the visitor's travels, but the
