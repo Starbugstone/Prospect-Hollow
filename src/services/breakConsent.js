@@ -1,3 +1,5 @@
+import { watch } from 'vue';
+
 // The game's own choice is a preference. Consent is the answer the player gives to the
 // consent platform, which is asked only after a yes here. `breaks` is the shared package's
 // `Breaks`; anything but a clear grant turns the choice back to Off.
@@ -11,15 +13,25 @@ export function refuse(rules, breaks) {
   return kept;
 }
 
-// Whether ads are now allowed, by both answers.
+// Whether ads are now allowed, by both answers. The choice stays Off until the consent
+// window has said yes, so closing or reloading the page there leaves it Off.
 export async function permit(rules, breaks, choice, signal) {
-  if (!rules.choose(choice)) return false;
-  const yes = rules.yes();
-  const consent = await breaks.confirm(signal);
-  // Another tab may have answered meanwhile: its answer stands.
+  const yes = rules.propose(choice);
+  if (yes === null) return false;
+  // An answer in another tab stands, and closes the window here.
+  const over = new AbortController();
+  const end = () => over.abort();
+  const unwatch = watch(rules.standing, end, { flush: 'sync' });
+  signal?.addEventListener('abort', end, { once: true });
+  if (signal?.aborted) end();
+  const consent = await breaks.confirm(over.signal);
+  unwatch();
+  signal?.removeEventListener('abort', end);
   if (rules.yes() !== yes) return false;
-  if (consent !== 'granted') refuse(rules, breaks);
-  return consent === 'granted';
+  if (consent === 'granted' && rules.choose(choice)) return true;
+  rules.choose('off');
+  void breaks.forget();
+  return false;
 }
 
 // The provider of a break session. A consent the platform no longer holds is a no.

@@ -414,6 +414,44 @@ describe('The choice and the consent window', () => {
     expect(rules.refresh()).toBe('off');
   });
 
+  it('closes the window as soon as another tab answers', async () => {
+    breaks.reply = null;
+    const asked = permit(rules, breaks, 'timed');
+    createBreakRules({ scope: 'test', storage: () => storage }).choose('off');
+    rules.refresh();
+    expect(breaks.consent).toBe('none');
+    expect(await asked).toBe(false);
+    expect(rules.choice.value).toBe('off');
+  });
+
+  it('is Off while the window is open, and after a reload there', async () => {
+    breaks.reply = null;
+    const asked = permit(rules, breaks, 'timed');
+    const waiting = rules.yes();
+    expect(rules.choice.value).toBe('off');
+    const reloaded = createBreakRules({ scope: 'test', storage: () => storage });
+    expect(reloaded.choice.value).toBe('off');
+    breaks.answer('granted');
+    expect(await asked).toBe(true);
+    expect([rules.choice.value, rules.yes()]).toEqual(['timed', waiting]);
+    // One left unanswered is never continued: the next yes is a new one.
+    const first = rules.propose('ask');
+    expect(first).toBe(waiting);
+    expect(rules.propose('ask')).not.toBe(first);
+  });
+
+  it('lasts 180 days from the first yes, whatever is changed in between', async () => {
+    const day = 24 * 60 * 60 * 1000;
+    let time = 1e12;
+    rules = createBreakRules({ scope: 'test', storage: () => storage, now: () => time });
+    await permit(rules, breaks, 'timed');
+    time += 179 * day;
+    expect(await permit(rules, breaks, 'ask')).toBe(true);
+    expect(rules.refresh()).toBe('ask');
+    time += day;
+    expect(rules.refresh()).toBe('unset');
+  });
+
   it('asks nobody when the browser cannot keep the yes', async () => {
     storage.setItem = () => {
       throw new Error('full');

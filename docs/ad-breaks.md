@@ -19,8 +19,9 @@ a separate release decision, listed under [Before any real ad](#before-any-real-
 - **Ask each time** has no countdown: nothing opens unless the player chooses it.
 - The ad covers the results in its own dialog, with a Close button that is always there.
 - Allowing ads in the game is only a preference. A consent window follows it, and a no there,
-  or leaving it, puts the setting back to Off. Changing between On and Ask each time does not
-  ask again; allowing after a refusal always does.
+  or leaving it, keeps the setting Off. The setting changes only once the window has said yes, and
+  an answer in another tab closes it. Changing between On and Ask each time does not ask again
+  and does not extend the agreement; allowing after a refusal always asks.
 
 Ads are requested only when the notice ends, never in advance, and given up after three
 seconds. Leaving the screen, hiding the tab, withdrawing in another tab or a failure to

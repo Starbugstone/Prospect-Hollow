@@ -268,7 +268,7 @@ const journeys = {
   // leaving it, is Off in the game too.
   consent: [
     {},
-    async ({ page, text, shot }) => {
+    async ({ page, context, text, shot, origin }) => {
       await turnPreviewOn(page);
       await win(page);
       const consent = page.locator('#pretend-consent');
@@ -296,9 +296,20 @@ const journeys = {
       await consent.waitFor({ state: 'detached' });
       await page.waitForFunction((input) => input.checked, await off.elementHandle());
       assert.equal(await drawer.count(), 1, 'Escape closed only the window');
+      // A refusal in another tab closes the window here.
+      await drawer.locator('.choice-options label', { has: on }).click();
+      await consent.waitFor();
+      const other = await context.newPage();
+      await other.goto(`${origin}/ads.txt`);
+      await other.evaluate(() =>
+        localStorage.setItem('prospect-break-choice-preview', '{"choice":"off"}'),
+      );
+      await other.close();
+      await consent.waitFor({ state: 'detached' });
+      assert(await off.isChecked());
       await drawer.locator('.choice-options label', { has: on }).click();
       await consent.getByRole('button', { name: text.accept }).click();
-      assert(await on.isChecked());
+      await page.waitForFunction((input) => input.checked, await on.elementHandle());
       assert.match(await kept(), / granted$/);
       await drawer.locator('.choice-options label', { has: off }).click();
       assert.equal(await kept(), undefined, 'Turning ads off clears the consent');
