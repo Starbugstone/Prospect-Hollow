@@ -301,7 +301,8 @@ function storedTown(key, id) {
 }
 // Until the outcome is known, a retry keeps the original UUID and exact request.
 // `profile` is a save, or a function that reads it once the request's turn has come.
-export async function createAccountTown(name, profile) {
+// `confirm` runs before the creation is forgotten: if it throws, trying again finishes it.
+export async function createAccountTown(name, profile, confirm = () => {}) {
   const owner = cloud.account?.id;
   if (!owner) throw new Error('Sign in to save this town.');
   const checkSession = askedBySession();
@@ -340,6 +341,7 @@ export async function createAccountTown(name, profile) {
     // Cache the accepted snapshot before forgetting a lost-response receipt.
     await cacheTown(result);
     await refreshAccount();
+    confirm();
     townStorage.creation(null);
     return result;
   });
@@ -348,7 +350,9 @@ export async function createAccountTown(name, profile) {
 export function copySelectedTown(name) {
   const key = townStorage.selectedKey(),
     { id } = townStorage.activeMeta();
-  return createAccountTown(name, () => storedTown(key, id).profile);
+  const stored = () => storedTown(key, id);
+  // Opening the copy leaves this town, so its latest progress must be stored by then too.
+  return createAccountTown(name, () => stored().profile, stored);
 }
 export async function attachLocal(name) {
   if (!cloud.account) throw new Error('Sign in to save this town.');
@@ -387,8 +391,12 @@ export async function attachLocal(name) {
         result = await request('towns', body);
       } catch (error) {
         // A newer save of this town replaced the attempt, so repeating it can never work.
-        if (rejectedCreation(error) || error.data?.code === 'town_exists')
-          townStorage.attachment(null);
+        if (rejectedCreation(error) || error.data?.code === 'town_exists') {
+          // Another account's attempt is still that player's to finish.
+          const other = saved ? null : attempt;
+          if (townStorage.selectedKey() === key)
+            townStorage.attachment(other?.body, other?.sequence, other?.owner);
+        }
         throw error;
       }
       // Progress the device could not store during the request must not be left behind. The
