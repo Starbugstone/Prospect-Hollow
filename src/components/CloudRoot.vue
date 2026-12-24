@@ -485,8 +485,12 @@ function dismissRecovery() {
       entry.meta.desyncNotice = false;
     });
 }
+function retrySave() {
+  if (!game.sessionActive && campaign.saveWarning) campaign.save();
+}
 function configureTownSync() {
   configureSync({
+    retrySave,
     targets: (owner) => {
       const meta = townStorage.activeMeta();
       return meta?.owner === owner ? [{ meta }] : [];
@@ -592,8 +596,9 @@ watch(
 );
 // A cloud copy waits for both (storedInFull). The save event of a recovered save comes
 // before its warning clears, so it cannot start that sync itself.
-watch([() => game.sessionActive, () => !!campaign.saveWarning], ([active]) => {
+watch([() => game.sessionActive, () => !!campaign.saveWarning], ([active], [wasActive]) => {
   deferSync();
+  if (wasActive) retrySave();
   if (!active) schedule();
 });
 onMounted(() => {

@@ -838,6 +838,25 @@ it('backs up a clean town before a newer save replaces a restore whose backup fa
   expect(townStorage.active().meta.desyncNotice).toBe(false);
 });
 
+it('does not repeat the notice of a comparison the player already closed', async () => {
+  setupAccount();
+  townStorage.save(profile(5));
+  api.mockResolvedValue(remote(2, 20));
+  await sync.sync();
+  const { id, recovery } = townStorage.active().meta;
+  expect(townStorage.active().meta.desyncNotice).toBe(true);
+  townStorage.mutate(id, owner.id, (r) => {
+    r.meta.desyncNotice = false;
+  });
+  // A restore that could not back up leaves a newer save waiting for a town without changes.
+  recoveryStore.put.mockRejectedValueOnce(new Error('quota'));
+  api.mockResolvedValue(remote(3, 30));
+  await expect(sync.restore(id, profile(30))).rejects.toThrow('quota');
+  await sync.sync();
+  expect(townStorage.active().profile.town.coins).toBe(30);
+  expect(townStorage.active().meta).toMatchObject({ recovery, desyncNotice: false });
+});
+
 it.each(['download', 'conflict'])(
   'keeps a puzzle whose start could not be saved while a %s is being written',
   async (kind) => {

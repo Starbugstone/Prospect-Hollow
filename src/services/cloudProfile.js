@@ -140,8 +140,11 @@ export function rememberDistinctions(distinctions) {
 }
 // Whether the stored save is all there is of a town, as the open game reports it.
 let storedInFull = () => true;
+// Saves again after a failure: nothing else does until the player's next action.
+let retrySave = () => {};
 export function configureSync(options) {
   storedInFull = options.canApply ?? (() => true);
+  retrySave = options.retrySave ?? (() => {});
   const stored = townStorage.auth().account;
   if (stored?.id !== cloud.account?.id || sessionGeneration !== townStorage.auth().generation) {
     resetSession();
@@ -207,6 +210,7 @@ export async function syncNow({ pull = true, retryRejected = false } = {}) {
   cloud.status = 'syncing';
   cloud.error = '';
   try {
+    retrySave();
     if (retryRejected) {
       const meta = townStorage.activeMeta();
       if (meta?.owner === cloud.account.id)
@@ -331,6 +335,7 @@ export async function attachLocal(name) {
   await townCoordinator.run(key, () =>
     townCoordinator.run(townKey(id, owner), async () => {
       checkSession();
+      retrySave();
       // The town may have been played, or another one opened, while the locks were awaited.
       const local = townStorage.active();
       if (townStorage.selectedKey() !== key || local?.meta.id !== id)

@@ -279,13 +279,15 @@ it('never repeats an attachment that names no account', async () => {
 it('attaches a town only once its progress is stored', async () => {
   const { attachLocal } = await import('../src/services/cloudProfile');
   townStorage.account({ id: 'account-a' });
-  let stored = false;
-  configureSync({ canApply: () => stored });
+  let stored = false,
+    full = true;
+  // The game's last save failed; saving again works once the device has room.
+  configureSync({ canApply: () => stored, retrySave: () => (stored = !full) });
   fetch.mockRejectedValue(new Error('Offline'));
   await expect(attachLocal('Acre Hollow')).rejects.toThrow('Your progress is not saving.');
   expect(fetch).not.toHaveBeenCalled();
   expect(townStorage.active().meta.attachment).toBeFalsy();
-  stored = true;
+  full = false;
   await expect(attachLocal('Acre Hollow')).rejects.toThrow();
   expect(fetch).toHaveBeenCalledOnce();
 });

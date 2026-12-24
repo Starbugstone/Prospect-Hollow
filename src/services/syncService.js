@@ -260,7 +260,7 @@ export function createSyncService({
             ? 'support'
             : cloud.correction
               ? 'correction'
-              : r.meta.recovery.reason === 'desync',
+              : recovery.reason === 'desync' || r.meta.desyncNotice === true,
         };
         replaced = true;
         acceptedProfile = r.profile;
