@@ -294,6 +294,10 @@ function hideSources(owner, sources) {
     hidden.visible = false;
     owner.add(hidden);
     hidden.updateMatrixWorld(true);
+    // Nothing under here moves or is drawn, yet three would visit every source on each
+    // frame's matrix update: thousands of nodes in a grown town (issue #54). Their world
+    // matrices are set as they move in (`attach`) and stay right with their frozen root.
+    hidden.updateMatrixWorld = () => {};
     owner.userData.batchedSources = hidden;
   }
   for (const object of sources) if (object.parent !== hidden) hidden.attach(object);

@@ -98,6 +98,31 @@ it('re-plans only detours near a changed footprint', () => {
   );
 });
 
+it('leaves batched sources out of the per-frame matrix walk', () => {
+  const scene = new Scene(),
+    root = new Group(),
+    geometry = new BoxGeometry(),
+    material = new MeshStandardMaterial();
+  root.position.set(3, 0, 1);
+  const wall = new Mesh(geometry, material),
+    fan = new Group(),
+    blade = new Mesh(geometry, material);
+  wall.position.y = 2;
+  fan.userData.animated = true;
+  fan.add(blade);
+  root.add(wall, fan);
+  scene.add(root);
+  new TownStatics(scene).sync([root]);
+  const source = vi.spyOn(wall, 'updateMatrixWorld');
+  fan.position.x = 5;
+  scene.updateMatrixWorld();
+  scene.updateMatrixWorld(true);
+  expect(source).not.toHaveBeenCalled();
+  // Picking and wire probes still find the source where it stands.
+  expect(wall.matrixWorld.elements.slice(12, 15)).toEqual([3, 2, 1]);
+  expect(blade.matrixWorld.elements[12]).toBe(8);
+});
+
 it('completes a reveal without re-indexing unchanged footprints', () => {
   const nav = new TownNavigation();
   const entries = [pole(2, 2, 1)];
