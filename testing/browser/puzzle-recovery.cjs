@@ -28,6 +28,8 @@ function replay(log) {
       '-t',
       'bug report',
       '--no-cache',
+      // Dependencies are mounted read-only here, so Vite cannot bundle its config into them.
+      '--configLoader=runner',
     ],
     { env: { ...process.env, REPLAY_LOG: path }, encoding: 'utf8' },
   );
