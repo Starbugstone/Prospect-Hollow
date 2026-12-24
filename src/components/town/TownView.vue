@@ -1453,7 +1453,7 @@ const { playRaidCue } = useTownAudio(() => ({
   // Village panels pause the diorama, but its music and ambience keep playing.
   paused: !props.active || paused.value || eraPlaying.value || settlement.value !== HOME_SETTLEMENT,
 }));
-const event = computed(() => town.value.events[BANDIT_EVENT]);
+const event = computed(() => eventTown.value.events[BANDIT_EVENT]);
 const readyRaidDefenses = computed(() =>
   activeRaid.value && !event.value?.seen
     ? (civicIncident(eventKind(event.value)) ? ['fireStation'] : ['sheriff', 'bank']).filter((id) =>
@@ -1779,7 +1779,8 @@ function useHammer(stage, keepDirectory = false) {
 function finishRaid() {
   if (!activeRaid.value) return;
   const id = activeRaid.value.id;
-  if (!event.value?.seen && !campaign.markRaidSeen(id)) return;
+  if (!event.value?.seen) campaign.markRaidSeen(id);
+  if (!event.value?.seen) return;
   const receipt = { ...event.value };
   if (receipt.outcome === 'protected' || receipt.loss > 0) raidNotice.value = receipt;
   if (receipt.bounty) game.audioManager?.playArcadeCue?.('jackpot');

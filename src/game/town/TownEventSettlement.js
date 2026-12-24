@@ -1,4 +1,4 @@
-import { BUILDINGS, BUILDING_BY_ID } from '../../data/town';
+import { BANDIT_EVENT, BUILDINGS, BUILDING_BY_ID } from '../../data/town';
 import { AREA_BY_ID } from '../../data/townLandmarks';
 import { HOME_SETTLEMENT, settlementId, shownSettlement } from '../../data/settlements';
 
@@ -45,6 +45,7 @@ export const acknowledgementKey = {
   era: (transition) => `era:${transition?.id}`,
   presentation: (id) => `presentation:${id}`,
   firstLights: 'first-lights',
+  raid: (id) => `raid:${id}`,
 };
 /** The town as the screen presents its saved events, with `held` acknowledgements seen. */
 export function presentedTown(town, held = []) {
@@ -57,8 +58,13 @@ export function presentedTown(town, held = []) {
   );
   const eraHeld =
     town.transition?.pending && held.includes(acknowledgementKey.era(town.transition));
+  const incident = town.events?.[BANDIT_EVENT];
+  const raidHeld = !!incident && held.includes(acknowledgementKey.raid(incident.id));
   return {
     ...town,
+    ...(raidHeld
+      ? { events: { ...town.events, [BANDIT_EVENT]: { ...incident, seen: true } } }
+      : {}),
     presentations,
     transition: eraHeld ? { ...town.transition, pending: false } : town.transition,
     firstLightsSeen: town.firstLightsSeen || held.includes(acknowledgementKey.firstLights),

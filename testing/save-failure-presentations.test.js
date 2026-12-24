@@ -2,8 +2,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { createApp } from 'vue';
 import TownView from '../src/components/town/TownView.vue';
-import { BUILDINGS, createTown } from '../src/data/town';
-import { normalizeTown } from '../src/game/town/TownRules';
+import { BANDIT_EVENT, BUILDINGS, createTown } from '../src/data/town';
+import { banditEncounter, normalizeTown } from '../src/game/town/TownRules';
+import { townEventStage } from '../src/game/town/TownEventSettlement';
 import { pendingPresentation } from '../src/data/townPresentations';
 import { createLocalIntegrityPlugin } from '../src/services/localIntegrity';
 import { SAVE_KEY } from '../src/services/localProfile';
@@ -412,4 +413,62 @@ it('keeps the device copy pending after attaching it, signing out in a second ta
   } finally {
     townStorage.setWriteGuard(() => true);
   }
+});
+
+// A village the sheriff fully protects: its raid pays a bounty and counts for Town Guardian.
+function raidedTown() {
+  const town = createTown();
+  town.coins = 600;
+  Object.assign(town.buildings, { home: 1, well: 1, farm: 1, sheriff: 3, bank: 3 });
+  town.nextRaidRun = 0;
+  return banditEncounter(normalizeTown(town));
+}
+
+it('closes a raid that cannot be saved, then pays it once when saving works', async () => {
+  const town = raidedTown();
+  const { id, outcome } = town.events[BANDIT_EVENT];
+  expect(outcome).toBe('protected');
+  const { store, view } = await village(town);
+  store.reloadLocal();
+  view.enterVillage();
+  expect(view.playingRaid.value?.id).toBe(id);
+  view.finishRaid();
+  expect(view.playingRaid.value).toBeNull();
+  expect(store.saveWarning).toContain('not saving');
+  expect(store.town.events[BANDIT_EVENT].seen).toBe(false);
+  expect(store.town.coins).toBe(town.coins);
+  // Coming back in this session does not play it again.
+  view.enterVillage();
+  expect(view.playingRaid.value).toBeNull();
+  // The next save that works pays the bounty and the Town Guardian credit, once.
+  full = false;
+  expect(store.save()).toBe(true);
+  expect(store.save()).toBe(true);
+  const { bounty, seen } = store.town.events[BANDIT_EVENT];
+  expect(seen).toBe(true);
+  expect(bounty).toBeGreaterThan(0);
+  expect(store.town.coins).toBe(town.coins + bounty);
+  expect(store.honours.counts.guardian).toBe(1);
+  expect(store.integrity.actions.filter((action) => action.kind === 'raid-seen')).toHaveLength(1);
+  expect(nextSession().coins).toBe(town.coins + bounty);
+});
+
+it('replays an unsaved raid in the next session, unpaid until then', async () => {
+  const town = raidedTown();
+  const { view } = await village(town);
+  view.enterVillage();
+  view.finishRaid();
+  const saved = nextSession();
+  expect(saved.events[BANDIT_EVENT].seen).toBe(false);
+  expect(saved.coins).toBe(town.coins);
+});
+
+// Every event the stage can play over the village has a failed-save case above, so a new
+// kind cannot trap the player the way the railway opening, eras and raids each did.
+it('covers every event that can cover the village', () => {
+  const covered = ['era', 'raid', 'presentation'];
+  const waiting = ['waiting'];
+  expect(Object.keys(townEventStage({ town: createTown() })).sort()).toEqual(
+    [...covered, ...waiting].sort(),
+  );
 });
