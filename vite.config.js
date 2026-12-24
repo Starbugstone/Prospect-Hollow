@@ -139,7 +139,7 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    setupFiles: ['testing/setup-locale.js', 'testing/setup-meshes.js'],
+    setupFiles: ['testing/setup-random.js', 'testing/setup-locale.js', 'testing/setup-meshes.js'],
     projects: [
       {
         extends: true,

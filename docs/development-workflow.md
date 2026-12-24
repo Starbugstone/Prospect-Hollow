@@ -65,6 +65,10 @@ While iterating, run the changed test files and `npm run test:quick`, which leav
 the files listed as `HEAVY_TESTS` in `vite.config.js` (`npm run test:heavy` runs only
 those). Before handing over, run `npm test` or `npm run verify`: both run every file, as
 CI does.
+
+`Math.random` gets a new seed on every test run, and a failing test prints it. To repeat
+the failure, run that whole test file with `-e TEST_SEED=<seed>` added to `docker run`.
+
 For level, star-target, scoring or bonus changes, run `npm run test:levels` as
 required there; ordinary `npm test` and CI skip these slow simulations. The
 [campaign simulator](../testing/helpers/campaignSimulation.js) already seeds its
