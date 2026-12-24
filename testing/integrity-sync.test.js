@@ -40,7 +40,13 @@ function advance() {
 function accepted(body) {
   const sequence =
     body.profile.integrity.actions.at(-1)?.sequence ?? body.profile.integrity.baseSequence;
-  const integrity = { ...body.profile.integrity, baseSequence: sequence, actions: [] };
+  // The server seals every save as journal version 1.
+  const integrity = {
+    ...body.profile.integrity,
+    version: 1,
+    baseSequence: sequence,
+    actions: [],
+  };
   return {
     ...remote,
     revision: remote.revision + 1,
@@ -368,6 +374,38 @@ it.each(['save_rules_unsupported', 'save_integrity_unsupported'])(
     expect(storage.active().meta.dirty).toBe(false);
   },
 );
+
+it('keeps a tiered victory through a server rollback and syncs it once the server is current', async () => {
+  const next = storage.active().profile;
+  next.records[37] = { score: 9000, stars: 3 };
+  next.integrity = appendIntegrityAction(next.integrity, 'victory', {
+    levelId: 37,
+    economyVersion: 4,
+    chests: [{ source: 'score', rewardId: 'coins', tier: 'celestial' }],
+  });
+  storage.save(next);
+  let journals = [1]; // What a server from before chest tiers reads.
+  request.mockImplementation(async (_path, body) => {
+    if (!body) return copy(remote);
+    if (journals.includes(body.profile.integrity.version)) return accepted(body);
+    throw Object.assign(new Error('This journal needs a compatible game version.'), {
+      status: 422,
+      data: { code: 'save_integrity_unsupported' },
+    });
+  });
+  await expect(service.sync()).rejects.toThrow('compatible game version');
+  await service.sync();
+  expect(storage.active().profile.records[37].score).toBe(9000);
+  expect(storage.active().profile.integrity.actions).toHaveLength(1);
+  journals = [1, 2];
+  storage.mutate(storage.active().meta.id, owner.id, (record) => {
+    record.meta.uploadError = null; // The player's Retry.
+  });
+  await service.sync();
+  expect(storage.active().profile.records[37].score).toBe(9000);
+  expect(storage.active().profile.integrity).toMatchObject({ version: 1, actions: [] });
+  expect(storage.active().meta.dirty).toBe(false);
+});
 
 it('does not turn receipt acknowledgment bookkeeping into gameplay changes or idle uploads', async () => {
   advance();

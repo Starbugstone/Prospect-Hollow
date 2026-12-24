@@ -184,7 +184,7 @@ it('never refreshes receipts during a victory reveal, so a synced chest is claim
         revision: remote.revision + 1,
         profile: {
           ...body.profile,
-          integrity: { ...integrity, baseSequence: ackSequence, actions: [] },
+          integrity: { ...integrity, version: 1, baseSequence: ackSequence, actions: [] },
         },
         integrity: { version: 1, epoch: integrity.epoch, ackSequence, status: 'tracked' },
       };

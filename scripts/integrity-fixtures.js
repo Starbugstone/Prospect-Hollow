@@ -905,9 +905,9 @@ export function createIntegrityFixtures() {
     };
     fixture(
       'a Celestial pair of powers and a Radiant coin chest, stopped on by the player',
-      lateTown(546),
+      lateTown(120),
       (campaign) => {
-        const level = levelConfig(547);
+        const level = levelConfig(121);
         const [score, speed] = tiers(
           victory(campaign, { ...tierRun(2, 3, level), chooseRewards: true }, level),
           'celestial',
@@ -926,8 +926,8 @@ export function createIntegrityFixtures() {
         tiers(victory(campaign, tierRun(2, 5, level), level), 'celestial', 'celestial');
       },
     );
-    fixture('a reload settles two unopened tiered chests', lateTown(120), (campaign) => {
-      const level = levelConfig(121);
+    fixture('a reload settles two unopened tiered chests', lateTown(36), (campaign) => {
+      const level = levelConfig(37);
       tiers(
         victory(campaign, { ...tierRun(1.5, 5, level), chooseRewards: true }, level),
         'radiant',
@@ -936,8 +936,8 @@ export function createIntegrityFixtures() {
       campaign.reloadLocal();
       if (campaign.pendingChests.length) throw new Error('Reload kept a tiered chest.');
     });
-    fixture('tiered chests still waiting to be opened', lateTown(120), (campaign) => {
-      const level = levelConfig(121);
+    fixture('tiered chests still waiting to be opened', lateTown(36), (campaign) => {
+      const level = levelConfig(37);
       victory(campaign, { ...tierRun(2, 5, level), chooseRewards: true }, level);
       if (campaign.pendingChests.length !== 2) throw new Error('Expected two waiting chests.');
     });

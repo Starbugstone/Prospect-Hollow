@@ -16,6 +16,11 @@ final class SaveIntegrity
     // The replayed state a rejected or corrected upload was compared with, for the admin sync log.
     private ?array $expected = null;
     // reconcile() skips a failing action and takes disputed values from the replay.
+    /**
+     * Uploads that carry tiered chest victories name version 2, so a server from before
+     * tiers refuses them whole instead of dropping the victory. Replies are always 1.
+     */
+    private const JOURNAL_VERSIONS = [1, 2];
     private bool $tolerant = false;
     /** @var list<array<string, mixed>> What reconcile() skipped or corrected, oldest first. */
     private array $findings = [];
@@ -846,7 +851,7 @@ final class SaveIntegrity
         if (
             is_array($value) &&
             self::integer($value['version'] ?? null, 1) &&
-            $value['version'] !== 1
+            !in_array($value['version'], self::JOURNAL_VERSIONS, true)
         ) {
             throw new ApiError(
                 422,
@@ -856,7 +861,7 @@ final class SaveIntegrity
         }
         if (
             !is_array($value) ||
-            ($value['version'] ?? null) !== 1 ||
+            !in_array($value['version'] ?? null, self::JOURNAL_VERSIONS, true) ||
             !is_string($value['epoch'] ?? null) ||
             !preg_match(
                 '/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/D',

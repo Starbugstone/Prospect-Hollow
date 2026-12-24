@@ -19,6 +19,7 @@ import {
   OVERFLOW_COINS,
   pendingChestReward,
 } from '../src/data/rewards';
+import { townStorage } from '../src/services/townStorage';
 import { SAVE_KEY, useCampaignStore } from '../src/stores/campaignStore';
 
 let saves;
@@ -32,6 +33,7 @@ beforeEach(() => {
   vi.spyOn(Math, 'random').mockReturnValue(0.8);
 });
 afterEach(() => {
+  townStorage.setWriteGuard(() => true);
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -431,4 +433,37 @@ it('rejects an imported chest whose tier its version, level or kind cannot have'
     Object.assign(edited.profile.pendingChests[0], change);
     expect(() => campaign.importSave(JSON.stringify(edited))).toThrow();
   }
+});
+
+it('pays a waiting Celestial chest once when the town is open in two tabs', () => {
+  const tab = (writer) => {
+    townStorage.setWriteGuard(() => writer);
+    setActivePinia(createPinia());
+    return useCampaignStore();
+  };
+  const first = tab(true);
+  first.town.era = 'riverlight';
+  const coins = first.town.coins;
+  const chests = lateWin(first, true, CELESTIAL);
+  // Another tab without the writer lock sees the chests but cannot store a claim.
+  const second = tab(false);
+  second.settlePendingChests();
+  expect(second.save()).toBe(false);
+  expect(JSON.parse(saves.get(SAVE_KEY)).pendingChests).toHaveLength(2);
+  townStorage.setWriteGuard(() => true);
+  for (const { id } of chests) expect(first.claimChest(id, 'coins').tierCoins).toBe(2800);
+  const paid = coins + 2 * (7000 + 2800);
+  expect(first.town.coins).toBe(paid);
+  // Taking the town over reloads it, so the claim it showed itself is not added again.
+  second.reloadLocal();
+  expect(second.town.coins).toBe(paid);
+  second.settlePendingChests();
+  second.save();
+  const reopened = tab(true);
+  expect(reopened.town.coins).toBe(paid);
+  expect(
+    reopened.integrity.actions
+      .filter(({ kind }) => kind === 'chest-claim')
+      .map((a) => a.data.source),
+  ).toEqual(['score', 'speed']);
 });

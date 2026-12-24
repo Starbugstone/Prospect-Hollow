@@ -176,6 +176,40 @@ it('stamps the game build on a staged upload so support can tell an older game a
   expect(prepareIntegritySnapshot(profile, 1, null).integrity).not.toHaveProperty('clientBuild');
 });
 
+// A server from before chest tiers skips a victory it cannot check and returns a town
+// without it; it refuses journal version 2 whole, which keeps the progress on this device.
+it('names journal version 2 only on an upload that carries a tiered chest victory', () => {
+  const campaign = useCampaignStore();
+  const upload = () => prepareIntegritySnapshot(campaign.profile(), 5).integrity;
+  const runId = campaign.beginRun('normal', 1);
+  expect(upload().version).toBe(1);
+  campaign.recordVictory({
+    id: 1,
+    runId,
+    score: 100,
+    target: 6000,
+    combo: 1,
+    elapsedMs: 100,
+    speedTargetMs: 60000,
+  });
+  const staged = upload();
+  expect(staged).toMatchObject({ version: 2, clientAt: 5 });
+  expect(staged.actions).toEqual(campaign.integrity.actions);
+  // The local journal keeps its version, and the server's reply still acknowledges it.
+  expect(campaign.integrity.version).toBe(1);
+  const { epoch } = campaign.integrity;
+  const acknowledged = acknowledgeIntegrity(campaign.integrity, {
+    version: 1,
+    epoch,
+    ackSequence: 2,
+  });
+  expect(acknowledged.actions).toEqual([]);
+  expect(prepareIntegritySnapshot({ integrity: acknowledged }).integrity.version).toBe(1);
+  // Receipts queued before chest tiers still suit every server.
+  const older = appendIntegrityAction(createIntegrity(), 'victory', { economyVersion: 3 });
+  expect(prepareIntegritySnapshot({ integrity: older }).integrity.version).toBe(1);
+});
+
 it('journals a long successful puzzle and chest claim with exact existing earnings and no API', () => {
   const fetch = vi.fn();
   vi.stubGlobal('fetch', fetch);

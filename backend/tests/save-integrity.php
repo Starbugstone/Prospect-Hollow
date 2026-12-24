@@ -524,7 +524,7 @@ integrityDenied(
     'diagnostic arbitrary reward API is not a production source',
 );
 $bad = integrityData($baseline);
-$bad['integrity']['version'] = 2;
+$bad['integrity']['version'] = 3;
 integrityDenied(
     fn() => $validator->accept(integrityObject($bad), $baseline, $now),
     'save_integrity_unsupported',
@@ -2343,6 +2343,91 @@ integrityDenied(
     fn() => $validator->accept(integrityObject($raised), $waiting, $waitingFlow->serverNow),
     'save_integrity_mismatch',
     'a waiting chest whose tier was edited',
+);
+// A client names journal version 2 on tiered victories, so a server from before tiers
+// refuses them whole instead of dropping them. It replays and seals exactly like version 1.
+$journalTry = function (int $version) use ($validator, $tierFlow, $tierStart) {
+    $data = integrityData($tierFlow->after);
+    $data['integrity']['version'] = $version;
+    return $validator->accept(integrityObject($data), $tierStart, $tierFlow->serverNow);
+};
+$journalTwo = $journalTry(2);
+assertIntegrity(
+    $journalTwo->integrity->version === 1 &&
+        SaveIntegrity::receipt($journalTwo)['ackSequence'] ===
+            SaveIntegrity::receipt($journalTry(1))['ackSequence'] &&
+        $journalTwo->town->coins === $tierFlow->after->town->coins,
+    'journal version 2 replays and is sealed as version 1',
+);
+integrityDenied(
+    fn() => $journalTry(3),
+    'save_integrity_unsupported',
+    'a journal from a still newer game',
+);
+// Claims of a waiting Celestial chest: `$claims` receipts, and the coins the game shows.
+$claimTry = function (array $claims, int $coins, ?object $cloud = null) use (
+    $validator,
+    $waiting,
+    $waitingFlow,
+) {
+    $data = integrityData($waiting);
+    $chest = $data['pendingChests'][0];
+    $data['pendingChests'] = [$data['pendingChests'][1]];
+    $data['town']['coins'] += $coins;
+    foreach ($claims as $n => $selection) {
+        $data['integrity']['actions'][] = integrityAction(
+            $data['integrity']['baseSequence'] + $n + 1,
+            'chest-claim',
+            [
+                'chestId' => $chest['id'],
+                'runId' => $chest['runId'],
+                'source' => $chest['source'],
+                'levelId' => $chest['levelId'],
+                'economyVersion' => $chest['economyVersion'],
+                'selection' => $selection,
+                'at' => $waitingFlow->serverNow,
+            ],
+        );
+    }
+    return $validator->reconcile(
+        integrityObject($data),
+        $cloud ?? $waiting,
+        $waitingFlow->serverNow,
+    );
+};
+$waitingEra = integrityData($waiting)['town']['era'];
+$waitingCoins = $chestCoins(37, 3, $waitingEra);
+$waitingPurse = (int) floor(
+    $waitingCoins * $rules['rewards']['chestTiers']['tiers'][2]['purse'] + 0.5,
+);
+$waitingPrize = $waitingCoins + $waitingPurse;
+$claimed = $claimTry(['coins'], $waitingPrize);
+assertIntegrity(
+    !$validator->changed() &&
+        !$validator->findings() &&
+        $claimed->town->coins === $waiting->town->coins + $waitingPrize,
+    'a waiting Celestial chest pays its prize and purse',
+);
+$twice = $claimTry(['coins', 'coins'], 2 * $waitingPrize);
+assertIntegrity(
+    $validator->favourable() &&
+        $twice->town->coins === $claimed->town->coins &&
+        count($twice->pendingChests) === 1,
+    'claiming a tiered chest twice pays once',
+);
+$otherDevice = $claimTry(['coins'], $waitingPrize, $claimed);
+assertIntegrity(
+    $otherDevice->town->coins === $claimed->town->coins && count($otherDevice->pendingChests) === 1,
+    'a second device that claimed the same chest offline adds nothing',
+);
+// An older game opens the chest without its purse: the server adds it, and keeps the rest.
+$olderGame = $claimTry(['coins'], $waitingCoins);
+assertIntegrity(
+    $validator->changed() &&
+        !$validator->favourable() &&
+        $olderGame->town->coins === $claimed->town->coins &&
+        integrityData($olderGame)['records'] === integrityData($waiting)['records'],
+    'an older client that opens a tiered chest is corrected up to its full reward',
 );
 $inflatedAfter = $overflowAfter;
 $inflatedAfter['town']['coins'] += $eraChest - $frontierChest;

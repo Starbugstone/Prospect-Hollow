@@ -338,6 +338,13 @@ the tier's purse and power copies always come from the exported rules. A pending
 keeps its tier. A completion chest, and any chest from version 3 or older, has none and is
 refused if it claims one, so old receipts and pending chests settle exactly as before.
 
+An upload whose journal holds a version 4 victory names journal version 2. A server from
+before chest tiers (after a rollback, or behind an app build) would otherwise skip that
+victory as a failed check and return a corrected town without it. It refuses the newer
+journal with `save_integrity_unsupported` instead, and the client keeps its progress and
+receipts until the player retries against a current server. The stored save, the reply and
+the local journal stay at version 1.
+
 The exporter also maintains `backend/content/save-rule-history.json`, retaining
 known score, chest and speed thresholds when content changes. An offline victory
 can use an older threshold tuple only when all three recorded values match a

@@ -3,6 +3,7 @@
 import { markRaw, toRaw } from 'vue';
 import { jsonCopy } from './jsonCopy';
 import { isWholeNumber as sequence } from '../data/saveFormat';
+import { CHEST_TIER_VERSION } from '../data/chestTiers';
 // Replacing a journal is reactive, but historical receipts never change. Keeping
 // their tree raw avoids proxying every old command during existing local saves.
 const plain = (value) => (value && typeof value === 'object' ? markRaw(toRaw(value)) : value);
@@ -111,11 +112,22 @@ export function compactGuestIntegrity(integrity, profile) {
 
 // The build Vite stamps (vite.config.js): version and save-rules digest, or null elsewhere.
 export const CLIENT_BUILD = typeof __CLIENT_BUILD__ === 'string' ? __CLIENT_BUILD__ : null;
+// A server older than chest tiers cannot check a tiered victory. Under journal version 1 it
+// would skip that victory and send back a town without it. It refuses version 2 whole
+// instead, so after a rollback the progress waits on this device. Only the upload says so:
+// the local journal and every server reply stay at version 1.
+const TIERED_JOURNAL = 2;
+const tieredVictory = ({ kind, data }) =>
+  kind === 'victory' && data?.economyVersion >= CHEST_TIER_VERSION;
 // Stamp the upload envelope once, when it enters the existing durable retry queue.
 // The first server baseline uses this to allow for a device clock ahead of the server.
 // The build tells support which game sent a disputed upload; the server stores nothing else.
 export function prepareIntegritySnapshot(profile, now = Date.now(), build = CLIENT_BUILD) {
   if (!journal(profile?.integrity)) return profile;
-  const stamp = build ? { clientAt: now, clientBuild: build } : { clientAt: now };
+  const stamp = {
+    clientAt: now,
+    ...(build ? { clientBuild: build } : {}),
+    ...(profile.integrity.actions.some(tieredVictory) ? { version: TIERED_JOURNAL } : {}),
+  };
   return { ...profile, integrity: plain({ ...toRaw(profile.integrity), ...stamp }) };
 }
