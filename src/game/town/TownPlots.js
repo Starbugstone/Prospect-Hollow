@@ -720,9 +720,9 @@ export function tryActivatePlot(d) {
   group.userData.activation = construction ? 'temporary-reveal' : 'completed';
   if (d.cue) d.cue.visible = false;
   d.targets = d.targets.map((target) => (target === previous.group ? group : target));
-  d.plotCache.set(id, { signature, group, movingPart, parts });
   // The new model can be larger or smaller than the old one: its parcel and glow follow.
   const parcel = valleyParcel(id, group);
+  d.plotCache.set(id, { signature, group, movingPart, parts, parcel });
   d.parcels?.set(id, parcel);
   if (id !== 'mine') d.upgradeGlow?.add(id, parcelBounds(parcel));
   // Its action icon follows the new model's roof and width.
@@ -1091,7 +1091,7 @@ export function rebuildTown(
     let movingPart = cached?.movingPart ?? ready?.movingPart;
     if (!cached && !ready) movingPart = d.buildPlot(id, group, town, labels);
     // The parcel contract: glow, tap fallback and selection outline all read it.
-    const parcel = valleyParcel(id, group);
+    const parcel = cached?.parcel ?? valleyParcel(id, group);
     d.parcels.set(id, parcel);
     if (!cached) {
       const footprint = ready?.footprint ?? d.plotFootprints(id, town, group, false);
@@ -1112,7 +1112,7 @@ export function rebuildTown(
     const parts = cached?.parts ?? constructionParts(group, partKeys);
     if (id === constructionId)
       d.construction = new TownConstruction(d, group, movingPart?.rotor, previousParts, partKeys);
-    d.plotCache.set(id, { signature: signatures.get(id), group, movingPart, parts });
+    d.plotCache.set(id, { signature: signatures.get(id), group, movingPart, parts, parcel });
   }
   syncSiteAnchors(d, town);
   recordTownTiming('update-plots', plotsStarted);
