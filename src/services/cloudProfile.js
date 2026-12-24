@@ -138,7 +138,10 @@ export function rememberDistinctions(distinctions) {
   cloud.account = { ...cloud.account, distinctions };
   townStorage.account(cloud.account);
 }
+// Whether the stored save is all there is of a town, as the open game reports it.
+let storedInFull = () => true;
 export function configureSync(options) {
+  storedInFull = options.canApply ?? (() => true);
   const stored = townStorage.auth().account;
   if (stored?.id !== cloud.account?.id || sessionGeneration !== townStorage.auth().generation) {
     resetSession();
@@ -332,6 +335,8 @@ export async function attachLocal(name) {
       const local = townStorage.active();
       if (townStorage.selectedKey() !== key || local?.meta.id !== id)
         throw new Error('The selected town changed.');
+      if (!storedInFull(id))
+        throw new Error('Your progress is not saving. Keep this page open to continue.');
       const known = cloud.towns.find((t) => t.townId === id);
       if (known)
         throw new Error(
@@ -339,8 +344,9 @@ export async function attachLocal(name) {
         );
       // This save-level retry is durable, including an acknowledgment lost during attachment.
       // Another account never repeats it: the name and the progress were that player's choice.
+      // An attempt stored by an older game names no account, so nobody repeats it.
       const attempt = local.meta.attachment;
-      const saved = attempt && (attempt.owner ?? owner) === owner ? attempt : null;
+      const saved = attempt?.owner === owner ? attempt : null;
       const body = saved
         ? saved.body
         : {

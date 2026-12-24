@@ -590,13 +590,12 @@ watch(
       });
   },
 );
-watch(
-  () => game.sessionActive,
-  (active) => {
-    deferSync();
-    if (!active) schedule();
-  },
-);
+// A cloud copy waits for both (storedInFull). The save event of a recovered save comes
+// before its warning clears, so it cannot start that sync itself.
+watch([() => game.sessionActive, () => !!campaign.saveWarning], ([active]) => {
+  deferSync();
+  if (!active) schedule();
+});
 onMounted(() => {
   stopMetadataObserver = townStorage.observeMetadata();
   if (typeof BroadcastChannel === 'function')

@@ -262,6 +262,33 @@ it('repeats an uncertain attachment for its own account only', async () => {
   expect(second.name).toBe('Brook River');
   expect(second.uploadId).not.toBe(first.uploadId);
 });
+it('never repeats an attachment that names no account', async () => {
+  const { attachLocal } = await import('../src/services/cloudProfile');
+  townStorage.account({ id: 'account-b' });
+  configureSync({});
+  const { profile, meta } = townStorage.active();
+  const first = { townId: meta.id, name: 'Acre Hollow', uploadId: crypto.randomUUID(), profile };
+  townStorage.attachment(first, meta.sequence);
+  fetch.mockRejectedValue(new Error('Offline'));
+  await expect(attachLocal('Brook River')).rejects.toThrow();
+  const posted = JSON.parse(fetch.mock.calls[0][1].body);
+  expect(posted.name).toBe('Brook River');
+  expect(posted.uploadId).not.toBe(first.uploadId);
+  expect(townStorage.active().meta.attachment.owner).toBe('account-b');
+});
+it('attaches a town only once its progress is stored', async () => {
+  const { attachLocal } = await import('../src/services/cloudProfile');
+  townStorage.account({ id: 'account-a' });
+  let stored = false;
+  configureSync({ canApply: () => stored });
+  fetch.mockRejectedValue(new Error('Offline'));
+  await expect(attachLocal('Acre Hollow')).rejects.toThrow('Your progress is not saving.');
+  expect(fetch).not.toHaveBeenCalled();
+  expect(townStorage.active().meta.attachment).toBeFalsy();
+  stored = true;
+  await expect(attachLocal('Acre Hollow')).rejects.toThrow();
+  expect(fetch).toHaveBeenCalledOnce();
+});
 it.each(['attachment', 'creation'])(
   'drops an %s that waited while another account signed in',
   async (kind) => {
