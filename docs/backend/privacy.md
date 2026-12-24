@@ -73,6 +73,11 @@ saves) or when a notice or Mayor's Office string has no French text. When you ad
 data, add a row to `PRIVACY_DATA`, include it in the export and overview, make sure
 erasure removes it, and raise `PRIVACY_UPDATED`.
 
+The Ads section and the "No ads" line of the summary are true only while no real ad can be
+shown; `testing/puzzle-breaks.test.js` ties them to the page security policy and the
+absence of any ad network address. Their replacement is drafted in
+[Privacy text for real ads](../ad-privacy.md).
+
 Operator settings:
 
 - The **privacy contact** is set in the admin panel (Settings), stored in `admin_settings`

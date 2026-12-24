@@ -223,8 +223,12 @@ onMounted(async () => {
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
-/* On phones each row becomes a card with its column names as labels. */
+/* On phones the heading wraps, so linked sections stop lower, and each row becomes a card
+   with its column names as labels. */
 @media (max-width: 640px) {
+  .privacy-content section {
+    scroll-margin-top: 9rem;
+  }
   .privacy-table thead {
     display: none;
   }

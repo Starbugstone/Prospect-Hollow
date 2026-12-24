@@ -11,7 +11,7 @@ import {
 import { LOAD_LIMIT, NOTICE_SECONDS, createBreakSession } from '../src/services/breakSession';
 import { previewProvider } from '../src/services/breakPreview';
 import { BREAK_NOTICE, breakMessages } from '../src/data/breakNotice';
-import { PRIVACY_SUMMARY } from '../src/data/privacy';
+import { PRIVACY_SECTIONS, PRIVACY_SUMMARY } from '../src/data/privacy';
 import { BANDIT_EVENT } from '../src/data/town';
 import { useCampaignStore } from '../src/stores/campaignStore';
 import { createSaveFile } from '../src/services/saveTransfer';
@@ -70,8 +70,10 @@ describe('Where ad breaks can run', () => {
     expect(policy).toContain("default-src 'self'; script-src 'self';");
     expect(policy).toContain("connect-src 'self';");
     expect(policy).not.toContain('frame-src');
-    // Both must change in the release that turns real ads on.
+    // All must change in the release that turns real ads on (docs/ad-privacy.md).
     expect(PRIVACY_SUMMARY.join(' ')).toContain('No ads');
+    const ads = PRIVACY_SECTIONS.find((section) => section.id === 'ads');
+    expect(ads.paragraphs[0]).toContain('no real ads today');
   });
 
   it('declares exactly the reviewed seller', () => {
