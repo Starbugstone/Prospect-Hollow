@@ -200,6 +200,7 @@ import {
   cacheTown,
 } from '../../services/cloudProfile';
 import { townStorage, townKey } from '../../services/townStorage';
+import { attachmentAttempt } from '../../services/attachmentAttempts';
 import { cardSummary, profileSummary } from '../../services/townSummary';
 import { receivedDistinctions } from '../../data/playerDistinctions';
 import { timeAgo } from '../../services/saveStatus';
@@ -234,7 +235,7 @@ const localTown = computed(() =>
 // The account has this town, but the device could not finish attaching it: it can try again.
 const unfinishedLocal = computed(
   () =>
-    localTown.value?.meta.attachment?.owner === cloud.account?.id &&
+    !!attachmentAttempt(localTown.value?.meta, cloud.account?.id) &&
     !townStorage.get(localTown.value.meta.id, cloud.account.id),
 );
 const registeredLocal = computed(() =>

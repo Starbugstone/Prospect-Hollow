@@ -287,6 +287,33 @@ it.each(['a puzzle started', 'the copied town is no longer stored in full'])(
   },
 );
 
+it('offers an account to finish its own attachment behind another account’s', async () => {
+  state.active = {
+    meta: {
+      id: 'local',
+      name: 'Acre Hollow',
+      attachment: { owner: 'someone-else', others: [{ owner: 'owner' }] },
+    },
+    profile: { town: { era: 'frontier' } },
+  };
+  cloud.towns = [{ townId: 'local', name: 'Acre Hollow', revision: 1 }];
+  const root = mount({
+    setup() {
+      provideAccountContext({ changed() {}, close() {}, community() {} });
+      return () => h(TownSlots, { writable: true });
+    },
+  });
+  expect(text(root)).toContain('Put it in an empty slot so it is backed up.');
+  expect(button(root, 'Open my account town')).toBeUndefined();
+  state.active = {
+    ...state.active,
+    meta: { ...state.active.meta, attachment: { owner: 'someone-else' } },
+  };
+  cloud.storageVersion++;
+  await settle();
+  expect(button(root, 'Open my account town')).toBeTruthy();
+});
+
 it('syncs the town being played after a conflict so a retry uses its latest revision', async () => {
   cloud.towns = [{ townId: 'playing', name: 'Playing Town', revision: 1 }];
   deleteAccountTown.mockRejectedValueOnce(Object.assign(new Error('conflict'), { status: 409 }));

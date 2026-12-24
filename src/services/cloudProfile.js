@@ -1,3 +1,4 @@
+import { attachmentAttempt, attachmentAttempts } from './attachmentAttempts';
 import { reactive } from 'vue';
 import { Capacitor } from '@capacitor/core';
 import { townStorage, townKey } from './townStorage';
@@ -274,9 +275,12 @@ export async function logout(all = false) {
 // have signed in since, here or in another tab.
 function askedBySession() {
   const asked = epoch,
+    owner = cloud.account?.id,
     generation = townStorage.auth().generation;
   return () => {
-    if (asked !== epoch || generation !== townStorage.auth().generation)
+    // This tab may not know yet that another one signed in to a different account.
+    const { account, generation: current } = townStorage.auth();
+    if (asked !== epoch || generation !== current || account?.id !== owner)
       throw new Error('The account changed. Sign in again.');
   };
 }
@@ -318,7 +322,7 @@ export async function createAccountTown(name, profile) {
             uploadId: crypto.randomUUID(),
             profile: prepareIntegritySnapshot(typeof profile === 'function' ? profile() : profile),
           };
-    townStorage.creation({ owner, body });
+    townStorage.creation({ owner, body }, owner);
     let result;
     try {
       result = await request('towns', body);
@@ -329,11 +333,11 @@ export async function createAccountTown(name, profile) {
         try {
           result = await request(`towns/${body.townId}`);
         } catch (lookup) {
-          if (lookup.status === 404) townStorage.creation(null);
+          if (lookup.status === 404) townStorage.creation(null, owner);
           throw lookup;
         }
       } else {
-        if (rejectedCreation(error)) townStorage.creation(null);
+        if (rejectedCreation(error)) townStorage.creation(null, owner);
         throw error;
       }
     }
@@ -342,7 +346,7 @@ export async function createAccountTown(name, profile) {
     await refreshAccount();
     // The creation is kept per account: another one's must not be forgotten instead.
     checkSession();
-    townStorage.creation(null);
+    townStorage.creation(null, owner);
     return result;
   });
 }
@@ -372,11 +376,8 @@ export async function attachLocal(name) {
       const local = storedTown(key, id);
       // This save-level retry is durable, including an acknowledgment lost during attachment.
       // Another account never repeats it: the name and the progress were that player's choice.
-      // An attempt stored by an older game names no account, so nobody repeats it.
-      const { others = [], ...latest } = local.meta.attachment ?? {};
-      const attempts = [latest, ...others].filter((attempt) => attempt.owner);
-      const saved = attempts.find((attempt) => attempt.owner === owner);
-      const unfinished = attempts.filter((attempt) => attempt !== saved);
+      const saved = attachmentAttempt(local.meta, owner);
+      const unfinished = attachmentAttempts(local.meta).filter((other) => other.owner !== owner);
       const known = cloud.towns.find((t) => t.townId === id);
       if (known && (!saved || townStorage.get(id, owner)))
         throw new Error(
@@ -393,6 +394,10 @@ export async function attachLocal(name) {
           };
       const sequence = saved?.body === body ? saved.sequence : local.meta.sequence;
       townStorage.attachment(body, sequence, owner, unfinished);
+      // A reset or an import drops the attempt, even when it brings back the same town.
+      const pending = () =>
+        townStorage.selectedKey() === key &&
+        townStorage.active()?.meta.attachment?.body.uploadId === body.uploadId;
       let result;
       try {
         result = await request('towns', body);
@@ -400,15 +405,14 @@ export async function attachLocal(name) {
         // A newer save of this town replaced the attempt, so repeating it can never work.
         // Another account's attempt is still that player's to finish.
         const refused = rejectedCreation(error) || error.data?.code === 'town_exists';
-        // A reset or an import can have put another town in the same local slot.
-        const same = townStorage.selectedKey() === key && townStorage.active()?.meta.id === id;
-        if (refused && same) townStorage.attachment(null, null, null, unfinished);
+        if (refused && pending()) townStorage.attachment(null, null, null, unfinished);
         throw error;
       }
       // Progress the device could not store during the request must not be left behind. The
       // stored attempt stays, so trying again finishes it.
       checkSession();
       storedTown(key, id);
+      if (!pending()) throw new Error('The selected town changed.');
       townStorage.attach(result, owner, sequence);
     }),
   );
