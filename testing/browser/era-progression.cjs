@@ -25,6 +25,7 @@ const OUTPUT = 'output/playwright/era-progression';
     await context.addInitScript(preparePage);
     const page = await context.newPage();
     const errors = pageErrors(page);
+    page.on('pageerror', (error) => console.error(error.stack));
     const town = () =>
       page.evaluate(() => {
         const { town, builderHammers } = window.stores().get('campaign');

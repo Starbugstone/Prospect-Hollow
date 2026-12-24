@@ -12,7 +12,9 @@ const {
   preparePage,
 } = require('./helpers.cjs');
 
-const OUTPUT = 'output/playwright/cloud-save';
+// The cloud-restore journey: the same two devices, then Save history instead of the rest.
+const RESTORE = process.env.PH_CLOUD_RESTORE === '1';
+const OUTPUT = `output/playwright/cloud-${RESTORE ? 'restore' : 'save'}`;
 const ORIGIN = process.env.PH_BACKEND_ORIGIN;
 const TOWN = 'Juniper Bend';
 const EMAIL = 'mayor@example.test';
@@ -93,6 +95,7 @@ async function until(what, read, timeout = 90000) {
   const mailbox = await openMailbox();
   const browser = await chromium.launch();
   const problems = [];
+  const devices = [];
   async function device(name) {
     const context = await browser.newContext({
       locale: 'en-US',
@@ -114,7 +117,8 @@ async function until(what, read, timeout = 90000) {
       api.push(`${response.request().method()} ${pathname} ${response.status()}`);
       if (response.status() >= 500) problems.push(`${name}: ${api.at(-1)}`);
     });
-    return { name, context, page, errors, api };
+    devices.push({ name, context, page, errors, api });
+    return devices.at(-1);
   }
   // The town as the server returns it to this device's own session.
   const account = async ({ page }) => {
@@ -191,6 +195,7 @@ async function until(what, read, timeout = 90000) {
     await freeBuild(phone).click();
     await closeTownPanel(phone.page);
     const built = await cloudWell(phone, 1);
+    const revisions = { first: first.revision, built: built.revision };
     assert.ok(built.revision > first.revision, 'The upload creates a new revision');
     await saved(phone);
     await phone.page.screenshot({ path: `${OUTPUT}/phone-saved.png` });
@@ -212,93 +217,94 @@ async function until(what, read, timeout = 90000) {
     await closeTownPanel(laptop.page);
     await laptop.page.screenshot({ path: `${OUTPUT}/laptop-reloaded.png` });
 
-    console.log('Laptop: restore the earlier save; the phone follows after a reload');
-    await manage(laptop, 'Save history');
-    await laptop.page.getByRole('button', { name: 'Restore', exact: true }).last().click();
-    await laptop.page.getByRole('button', { name: 'Restore this save', exact: true }).click();
-    const restored = await cloudWell(laptop, 0);
-    assert.ok(restored.revision > built.revision, 'A restore is a new revision');
-    await phone.page.reload();
-    await saved(phone);
-    await until('the phone to load the restored save', async () => {
-      await openNextStep(phone.page, 1);
-      const offered = await freeBuild(phone).count();
-      if (!offered) await closeTownPanel(phone.page);
-      return offered;
-    });
-    await freeBuild(phone).click();
-    await closeTownPanel(phone.page);
-    await cloudWell(phone, 1);
-    await saved(phone);
+    if (RESTORE) {
+      console.log('Laptop: restore the earlier save; the phone follows after a reload');
+      await manage(laptop, 'Save history');
+      await laptop.page.getByRole('button', { name: 'Restore', exact: true }).last().click();
+      await laptop.page.getByRole('button', { name: 'Restore this save', exact: true }).click();
+      revisions.restored = (await cloudWell(laptop, 0)).revision;
+      assert.ok(revisions.restored > built.revision, 'A restore is a new revision');
+      await phone.page.reload();
+      await saved(phone);
+      await until('the phone to load the restored save', async () => {
+        await openNextStep(phone.page, 1);
+        const offered = await freeBuild(phone).count();
+        if (!offered) await closeTownPanel(phone.page);
+        return offered;
+      });
+      await freeBuild(phone).click();
+      await closeTownPanel(phone.page);
+      await cloudWell(phone, 1);
+      await saved(phone);
+    } else {
+      console.log('Phone: save a backup file and share the town');
+      await manage(phone, 'Share & rename');
+      const download = phone.page.waitForEvent('download');
+      await phone.page.getByRole('button', { name: 'Save a backup file', exact: true }).click();
+      const file = await download;
+      assert.match(file.suggestedFilename(), /^prospect-hollow-Juniper-Bend-.+\.json$/);
+      const backup = `${OUTPUT}/backup.json`;
+      await file.saveAs(backup);
+      await phone.page.getByRole('switch', { name: /Let other players visit/ }).click();
+      const shareUrl = await phone.page.locator('.account-share code').innerText();
+      assert.ok(shareUrl.startsWith(`${ORIGIN}/visit#town=`), shareUrl);
 
-    console.log('Phone: save a backup file and share the town');
-    await manage(phone, 'Share & rename');
-    const download = phone.page.waitForEvent('download');
-    await phone.page.getByRole('button', { name: 'Save a backup file', exact: true }).click();
-    const file = await download;
-    assert.match(file.suggestedFilename(), /^prospect-hollow-Juniper-Bend-.+\.json$/);
-    const backup = `${OUTPUT}/backup.json`;
-    await file.saveAs(backup);
-    await phone.page.getByRole('switch', { name: /Let other players visit/ }).click();
-    const shareUrl = await phone.page.locator('.account-share code').innerText();
-    assert.ok(shareUrl.startsWith(`${ORIGIN}/visit#town=`), shareUrl);
+      console.log('Visitor: open the share link without an account');
+      const visitor = await device('visitor');
+      const reply = visitor.page.waitForResponse(/\/api\/v1\/villages\/[a-f0-9]{32}$/);
+      await visitor.page.goto(shareUrl);
+      await visitor.page.getByRole('heading', { name: TOWN, exact: true }).waitFor();
+      const village = await (await reply).text();
+      assert.equal(JSON.parse(village).appearance.buildings.well, 1);
+      for (const secret of [EMAIL, built.townId])
+        assert.ok(!village.includes(secret), 'A public town must not expose its owner');
+      await visitor.page.screenshot({ path: `${OUTPUT}/visitor.png` });
+      await phone.page.getByRole('switch', { name: /Let other players visit/ }).click();
+      await phone.page.locator('.account-share').waitFor({ state: 'detached' });
+      await visitor.page.reload();
+      await visitor.page.getByText('This town is no longer shared.').waitFor();
+      await closeAccount(phone);
 
-    console.log('Visitor: open the share link without an account');
-    const visitor = await device('visitor');
-    const reply = visitor.page.waitForResponse(/\/api\/v1\/villages\/[a-f0-9]{32}$/);
-    await visitor.page.goto(shareUrl);
-    await visitor.page.getByRole('heading', { name: TOWN, exact: true }).waitFor();
-    const village = await (await reply).text();
-    assert.equal(JSON.parse(village).appearance.buildings.well, 1);
-    for (const secret of [EMAIL, built.townId])
-      assert.ok(!village.includes(secret), 'A public town must not expose its owner');
-    await visitor.page.screenshot({ path: `${OUTPUT}/visitor.png` });
-    await phone.page.getByRole('switch', { name: /Let other players visit/ }).click();
-    await phone.page.locator('.account-share').waitFor({ state: 'detached' });
-    await visitor.page.reload();
-    await visitor.page.getByText('This town is no longer shared.').waitFor();
-    await closeAccount(phone);
+      console.log('Tablet: load the backup file signed out');
+      const tablet = await device('tablet');
+      await tablet.page.goto(`${ORIGIN}/play`);
+      await play(tablet, 1);
+      await closeTownPanel(tablet.page);
+      await tablet.page.locator('.town-tab-more').click();
+      await tablet.page.getByRole('button', { name: 'Settings', exact: true }).last().click();
+      const settings = tablet.page.locator('dialog[open].settings-drawer');
+      await settings.locator('.settings-more > summary').click();
+      const input = settings.locator('.save-transfer input[type="file"]');
+      await input.setInputFiles({
+        name: 'broken.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from('{"format":"something-else"}'),
+      });
+      await settings.getByText('That file is not a Prospect Hollow backup.').waitFor();
+      await input.setInputFiles(backup);
+      await settings.getByRole('button', { name: 'Replace and continue', exact: true }).click();
+      await tablet.page.locator('.save-pill-town', { hasText: TOWN }).waitFor();
+      await tablet.page.reload();
+      await play(tablet, 0);
+      assert.deepEqual(tablet.api, [], 'Loading a backup signed out must stay local');
 
-    console.log('Tablet: load the backup file signed out');
-    const tablet = await device('tablet');
-    await tablet.page.goto(`${ORIGIN}/play`);
-    await play(tablet, 1);
-    await closeTownPanel(tablet.page);
-    await tablet.page.locator('.town-tab-more').click();
-    await tablet.page.getByRole('button', { name: 'Settings', exact: true }).last().click();
-    const settings = tablet.page.locator('dialog[open].settings-drawer');
-    await settings.locator('.settings-more > summary').click();
-    const input = settings.locator('.save-transfer input[type="file"]');
-    await input.setInputFiles({
-      name: 'broken.json',
-      mimeType: 'application/json',
-      buffer: Buffer.from('{"format":"something-else"}'),
-    });
-    await settings.getByText('That file is not a Prospect Hollow backup.').waitFor();
-    await input.setInputFiles(backup);
-    await settings.getByRole('button', { name: 'Replace and continue', exact: true }).click();
-    await tablet.page.locator('.save-pill-town', { hasText: TOWN }).waitFor();
-    await tablet.page.reload();
-    await play(tablet, 0);
-    assert.deepEqual(tablet.api, [], 'Loading a backup signed out must stay local');
+      console.log('Phone: sign out');
+      await (await townMenu(phone)).getByRole('button', { name: /^My towns/ }).click();
+      await phone.page.getByRole('button', { name: 'Mayor’s Office', exact: true }).click();
+      await phone.page.getByRole('tab', { name: 'Devices', exact: true }).click();
+      await phone.page.getByRole('button', { name: 'Sign out', exact: true }).click();
+      await phone.page.getByRole('heading', { name: 'Create an account / Sign in' }).waitFor();
+      assert.equal(await account(phone), null, 'Signing out ends the server session');
+      assert.ok(await account(laptop), 'Signing out one device keeps the other');
+    }
 
-    console.log('Phone: sign out');
-    await (await townMenu(phone)).getByRole('button', { name: /^My towns/ }).click();
-    await phone.page.getByRole('button', { name: 'Mayor’s Office', exact: true }).click();
-    await phone.page.getByRole('tab', { name: 'Devices', exact: true }).click();
-    await phone.page.getByRole('button', { name: 'Sign out', exact: true }).click();
-    await phone.page.getByRole('heading', { name: 'Create an account / Sign in' }).waitFor();
-    assert.equal(await account(phone), null, 'Signing out ends the server session');
-    assert.ok(await account(laptop), 'Signing out one device keeps the other');
-
-    const devices = [phone, laptop, visitor, tablet];
     for (const { name, errors } of devices) problems.push(...errors.map((e) => `${name}: ${e}`));
     assert.deepEqual(problems, []);
     fs.writeFileSync(
       `${OUTPUT}/result.json`,
       JSON.stringify(
         {
-          revisions: { first: first.revision, built: built.revision, restored: restored.revision },
+          revisions,
           api: Object.fromEntries(devices.map(({ name, api }) => [name, api])),
         },
         null,
@@ -306,7 +312,9 @@ async function until(what, read, timeout = 90000) {
       ),
     );
     console.log(
-      'PASS: register, upload, second device, restore, backup file, share link and sign-out on the real local API.',
+      RESTORE
+        ? 'PASS: an earlier save from Save history became the current town on both devices.'
+        : 'PASS: register, upload, second device, backup file, share link and sign-out on the real local API.',
     );
   } catch (error) {
     for (const context of browser.contexts())

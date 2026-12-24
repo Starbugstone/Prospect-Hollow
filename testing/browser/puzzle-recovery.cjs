@@ -107,13 +107,16 @@ function replay(log) {
 
     console.log('Bug report: copy the running puzzle from Settings and replay it');
     for (let move = 1; move <= 3; move++) assert.equal((await playMove()).moves, move);
-    await page.getByRole('button', { name: 'Settings', exact: true }).first().click();
+    const controls = page.locator('.mine-menu');
+    await controls.locator('summary').click();
+    await controls.getByRole('button', { name: 'Settings', exact: true }).click();
     const settings = page.locator('dialog[open].settings-drawer');
     await settings.locator('.settings-more > summary').click();
     await settings.getByRole('button', { name: 'Copy this puzzle for a bug report' }).click();
     await settings.getByText('Puzzle copied. Paste it into your bug report.').waitFor();
     const log = JSON.parse(await page.evaluate(() => navigator.clipboard.readText()));
     await settings.getByRole('button', { name: 'Close settings', exact: true }).click();
+    await controls.getByRole('button', { name: 'Resume', exact: true }).click();
     assert.equal(log.level, 1);
     assert.equal(log.actions.filter(({ type }) => type === 'swap').length, 3);
     const replayed = replay(log);

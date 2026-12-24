@@ -3,7 +3,7 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 COMPOSE="$ROOT/testing/verification/compose.yaml"
-JOURNEYS=(valley mine puzzle continuous-navigation eras moon-input moon-labels moonstones cinematics cloud-save public-pages)
+JOURNEYS=(valley mine puzzle continuous-navigation eras moon-input moon-labels moonstones cinematics cloud-save cloud-restore public-pages)
 usage() {
   cat <<USAGE
 Usage: bash scripts/verify-gameplay.sh all
@@ -89,7 +89,7 @@ start() {
   # sourcing a generated shell file or silently pointing at a different checkout.
   [[ "$ROOT" != *"'"* && "$ROOT" != *$'\n'* ]] || die 'Checkout path cannot contain a single quote or newline.'
   printf "PH_CHECKOUT='%s'\nPH_RUN='%s'\nPH_UID=%s\nPH_GID=%s\n" "$ROOT" "$PH_RUN" "$(id -u)" "$(id -g)" >"$PH_RUN/compose.env"
-  # Mail stays in the stack: only the cloud-save journey listens here, in the browser
+  # Mail stays in the stack: only the cloud-* journeys listen here, in the browser
   # container, which shares the web service's network address.
   printf 'services:\n  app:\n    environment:\n      MAILER_DSN: smtp://web:2525\n' >"$PH_RUN/mail.yaml"
   echo "Run directory: $PH_RUN"
@@ -132,6 +132,10 @@ run_journeys() {
       cloud-save)
         script=cloud-save.cjs
         browser_options=(-e "PH_CLOUD_SAVE_DROP_UPLOADS=${PH_CLOUD_SAVE_DROP_UPLOADS:-0}")
+        ;;
+      cloud-restore)
+        script=cloud-save.cjs
+        browser_options=(-e PH_CLOUD_RESTORE=1)
         ;;
       public-pages) script=public-pages.cjs ;;
     esac
