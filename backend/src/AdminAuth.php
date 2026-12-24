@@ -372,6 +372,14 @@ final class AdminAuth
             $admin = $db->fetchAssociative('SELECT * FROM admins WHERE id=? FOR UPDATE', [
                 $s['admin_id'],
             ]);
+            // A reset by another admin meanwhile ended this session with its old password.
+            $s['stage'] = $db->fetchOne(
+                'SELECT stage FROM admin_sessions WHERE token_hash=? FOR UPDATE',
+                [$s['token_hash']],
+            );
+            if (!$admin || !$s['stage']) {
+                throw new ApiError(401, 'Please sign in.');
+            }
             if (
                 $s['stage'] === 'full' &&
                 !self::verifyPassword(
@@ -479,14 +487,12 @@ final class AdminAuth
     {
         $admin = $this->other($actor, $id);
         $password = self::temporaryPassword();
-        $db = $this->database->get();
-        $db->update(
-            'admins',
-            ['password_hash' => self::hashPassword($password), 'must_change' => 1],
-            ['id' => $id],
-        );
-        $db->delete('admin_sessions', ['admin_id' => $id]);
-        $this->audit($actor, 'admin_password_reset', $admin['username']);
+        $hash = self::hashPassword($password);
+        $this->database->get()->transactional(function ($db) use ($actor, $id, $admin, $hash) {
+            $db->update('admins', ['password_hash' => $hash, 'must_change' => 1], ['id' => $id]);
+            $db->delete('admin_sessions', ['admin_id' => $id]);
+            $this->audit($actor, 'admin_password_reset', $admin['username']);
+        });
         return ['username' => $admin['username'], 'password' => $password];
     }
     public function resetAuthenticator(string $actor, string $id): array
@@ -510,6 +516,9 @@ final class AdminAuth
             $ids = $db->fetchFirstColumn('SELECT id FROM admins ORDER BY id FOR UPDATE');
             if (count($ids) < 2 && $actor !== self::SERVER) {
                 throw new ApiError(409, 'Keep at least one admin.');
+            }
+            if (!in_array($admin['id'], $ids, true)) {
+                throw new ApiError(404, 'No admin has that ID.');
             }
             $db->delete('admins', ['id' => $admin['id']]);
             $this->audit($actor, 'admin_deleted', $admin['username']);
