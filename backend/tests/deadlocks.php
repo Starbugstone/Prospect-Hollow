@@ -1,6 +1,6 @@
 <?php
 require __DIR__ . '/support.php';
-use App\{ApiController, ApiError, Auth, Database, PublicTown, SaveService};
+use App\{ApiController, ApiError, Auth, Database, PublicTown, RetryingConnection, SaveService};
 use Doctrine\DBAL\Configuration;
 use Doctrine\DBAL\Driver;
 use Doctrine\DBAL\Driver\Middleware\{AbstractConnectionMiddleware, AbstractDriverMiddleware};
@@ -98,11 +98,7 @@ try {
         $marker = bin2hex(random_bytes(32));
         $started = hrtime(true);
         try {
-            Database::retryOnDeadlock($db->get(), function ($connection) use (
-                $marker,
-                $failure,
-                &$attempts,
-            ) {
+            $db->get()->transactional(function ($connection) use ($marker, $failure, &$attempts) {
                 $attempts++;
                 $connection->insert('identities', ['email_hash' => $marker]);
                 throw $failure;
@@ -115,13 +111,13 @@ try {
             );
         }
         check(
-            $attempts === ($failure === $deadlock ? Database::DEADLOCK_ATTEMPTS : 1),
+            $attempts === ($failure === $deadlock ? RetryingConnection::DEADLOCK_ATTEMPTS : 1),
             'only deadlocks retry, up to the attempt limit',
         );
         // Each replay first waits at least 5 ms, so the winner can commit.
         check(
             $failure !== $deadlock ||
-                hrtime(true) - $started >= (Database::DEADLOCK_ATTEMPTS - 1) * 5000000,
+                hrtime(true) - $started >= (RetryingConnection::DEADLOCK_ATTEMPTS - 1) * 5000000,
             'replays pause before running again',
         );
         check(
@@ -135,20 +131,18 @@ try {
     // Deadlocks on every attempt but the last still commit the work once.
     $attempts = 0;
     $marker = bin2hex(random_bytes(32));
-    $result = Database::retryOnDeadlock($db->get(), function ($connection) use (
-        $marker,
-        $deadlock,
-        &$attempts,
-    ) {
-        $attempts++;
-        $connection->insert('identities', ['email_hash' => $marker]);
-        if ($attempts < Database::DEADLOCK_ATTEMPTS) {
-            throw $deadlock;
-        }
-        return 'committed';
-    });
+    $result = $db
+        ->get()
+        ->transactional(function ($connection) use ($marker, $deadlock, &$attempts) {
+            $attempts++;
+            $connection->insert('identities', ['email_hash' => $marker]);
+            if ($attempts < RetryingConnection::DEADLOCK_ATTEMPTS) {
+                throw $deadlock;
+            }
+            return 'committed';
+        });
     check(
-        $result === 'committed' && $attempts === Database::DEADLOCK_ATTEMPTS,
+        $result === 'committed' && $attempts === RetryingConnection::DEADLOCK_ATTEMPTS,
         'repeated deadlocks are replayed until the work commits',
     );
     check(
@@ -161,7 +155,7 @@ try {
     $db->get()->beginTransaction();
     $attempts = 0;
     try {
-        Database::retryOnDeadlock($db->get(), function () use ($deadlock, &$attempts) {
+        $db->get()->transactional(function () use ($deadlock, &$attempts) {
             $attempts++;
             throw $deadlock;
         });
@@ -198,7 +192,7 @@ try {
                 exit(20);
             }
             try {
-                Database::retryOnDeadlock($connection, function () use (
+                $connection->transactional(function () use (
                     $connection,
                     $login,
                     $player,
@@ -244,7 +238,7 @@ try {
         fclose($child);
         $attempts = 0;
         $changedEmail = 'changed-' . bin2hex(random_bytes(6)) . '@example.test';
-        Database::retryOnDeadlock($db->get(), function ($connection) use (
+        $db->get()->transactional(function ($connection) use (
             $player,
             $auth,
             $parent,
@@ -348,28 +342,71 @@ try {
 
         // Deadlocks in a row are replayed while attempts remain; then the request fails
         // without storing anything, and the player's local progress waits for a retry.
-        $faults->arm('INSERT INTO towns', Database::DEADLOCK_ATTEMPTS - 1);
+        $faults->arm('INSERT INTO towns', RetryingConnection::DEADLOCK_ATTEMPTS - 1);
         status(
             200,
             callApi('POST', 'towns', townBody('Deadlock Again'), $owner),
             'save after repeated deadlocks',
         );
         check(
-            $faults->thrown === 1 + Database::DEADLOCK_ATTEMPTS,
+            $faults->thrown === 1 + RetryingConnection::DEADLOCK_ATTEMPTS,
             'the save met a deadlock on every attempt but the last',
         );
         check($towns() === 2, 'the repeatedly replayed save stores one town');
-        $faults->arm('INSERT INTO towns', Database::DEADLOCK_ATTEMPTS);
+        $faults->arm('INSERT INTO towns', RetryingConnection::DEADLOCK_ATTEMPTS);
         status(
             500,
             callApi('POST', 'towns', townBody('Deadlock Exhausted'), $owner),
             'save after a deadlock on every attempt',
         );
         check(
-            $faults->thrown === 1 + 2 * Database::DEADLOCK_ATTEMPTS && $faults->armed === null,
+            $faults->thrown === 1 + 2 * RetryingConnection::DEADLOCK_ATTEMPTS &&
+                $faults->armed === null,
             'the save stops after the attempt limit',
         );
         check($towns() === 2, 'the exhausted save stores nothing');
+        // Public routes replay too: a visitor never sees another request's deadlock.
+        $hostBody = townBody('Deadlock Harbor');
+        $hostBody['profile']->town->buildings->saloon = 1;
+        $host = account($signInIp);
+        $hostId = status(200, callApi('POST', 'towns', $hostBody, $host), 'host town')['townId'];
+        $village =
+            'villages/' .
+            status(
+                200,
+                callApi(
+                    'PATCH',
+                    'towns/' . $hostId . '/settings',
+                    ['baseRevision' => 1, 'name' => 'Deadlock Harbor', 'isPublic' => true],
+                    $host,
+                ),
+                'share host',
+            )['publicId'];
+        $visit = ['token' => bin2hex(random_bytes(32)), 'sequence' => 1];
+        foreach (
+            [
+                ['visitor_leases', 'POST', '/presence', $visit, []],
+                ['saloon_collections', 'POST', '/saloon', new stdClass(), []],
+                ['town_favourites', 'PUT', '/favourite', new stdClass(), $owner],
+            ]
+            as [$table, $method, $route, $body, $session]
+        ) {
+            $thrown = $faults->thrown;
+            $faults->arm('INSERT INTO ' . $table);
+            status(
+                200,
+                callApi($method, $village . $route, $body, $session, $signInIp),
+                $route . ' after a deadlock',
+            );
+            check($faults->thrown === $thrown + 1, $route . ' met a deadlock');
+            check(
+                (int) $db
+                    ->get()
+                    ->fetchOne('SELECT COUNT(*) FROM ' . $table . ' WHERE town_id=?', [$hostId]) ===
+                    1,
+                $route . ' stores its row once',
+            );
+        }
         $thrown = $faults->thrown;
 
         $token = bin2hex(random_bytes(32));
