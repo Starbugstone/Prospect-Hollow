@@ -1,7 +1,9 @@
 // Chest tiers check: enters the mine from the village, plays a puzzle, then opens chests
-// of each tier through the reel and reads the results, at desktop and phone width and in
-// French. It fails when a tier's name or purse is missing from the text, when the coins
-// paid differ from what the screen says, when text is cut off, or on a page error.
+// of each tier through the reel and reads the results, at desktop and phone width, in
+// English and French, with and without reduced motion. It fails when a tier's name or purse
+// is missing from the text, when the coins paid differ from what the screen says, when text
+// is cut off or covers the board, when a missed tier reads as a failure, when a reload pays
+// unopened chests other than once, or on a page error.
 // Run it with the Docker browser setup of the board motion check
 // (docs/deep-mine-levels.md#board-motion-check). ONLY=desktop-celestial runs one case.
 // Captures go to output/playwright/chest-tiers/ (or CAPTURES).
@@ -19,28 +21,56 @@ const {
 const OUTPUT = process.env.CAPTURES || 'output/playwright/chest-tiers';
 const LEVEL = 151;
 const desktop = { width: 1280, height: 800 };
-const phone = { width: 375, height: 667 };
+const phone = { width: 412, height: 732 };
+const still = { reducedMotion: 'reduce' };
+const french = { locale: 'fr-FR' };
 // `run`: score as a share of the target, and the time target divided by this.
 const CASES = [
   { name: 'desktop-played', size: desktop, level: 37, play: true },
   { name: 'desktop-crystal', size: desktop, run: [1, 1], tiers: ['Crystal', 'Crystal'] },
   { name: 'desktop-radiant', size: desktop, run: [1.5, 3], tiers: ['Radiant', 'Radiant'] },
   { name: 'desktop-celestial', size: desktop, run: [2, 5], tiers: ['Celestial', 'Celestial'] },
+  {
+    name: 'desktop-fr-reduced',
+    size: desktop,
+    run: [2, 3],
+    tiers: ['Céleste', 'Radieux'],
+    ...french,
+    ...still,
+  },
+  { name: 'phone-played', size: phone, level: 37, play: true, ...still },
   { name: 'phone-radiant', size: phone, run: [1.5, 5], tiers: ['Radiant', 'Celestial'] },
-  { name: 'phone-celestial', size: phone, run: [2, 3], tiers: ['Celestial', 'Radiant'] },
-  { name: 'phone-fr', size: phone, run: [2, 3], tiers: ['Céleste', 'Radieux'], locale: 'fr-FR' },
+  { name: 'phone-fr', size: phone, run: [2, 3], tiers: ['Céleste', 'Radieux'], ...french },
+  {
+    name: 'phone-fr-reduced',
+    size: phone,
+    run: [1.5, 5],
+    tiers: ['Radieux', 'Céleste'],
+    ...french,
+    ...still,
+  },
   {
     name: 'phone-reduced',
     size: phone,
     run: [2, 5],
     tiers: ['Celestial', 'Celestial'],
-    reducedMotion: 'reduce',
+    ...still,
+  },
+  // Both optional targets missed: one plain completion chest, and no word of failure.
+  { name: 'phone-missed', size: phone, run: [0.5, 0.5], tiers: [], ...still },
+  { name: 'phone-fr-missed', size: phone, run: [0.5, 0.5], tiers: [], ...french, ...still },
+  {
+    name: 'phone-reload',
+    size: phone,
+    run: [2, 5],
+    tiers: ['Celestial', 'Celestial'],
+    reload: true,
   },
 ].filter(({ name }) => !process.env.ONLY || process.env.ONLY.split(',').includes(name));
 
 async function check(
   browser,
-  { name, size, level = LEVEL, run, tiers, play, locale, reducedMotion },
+  { name, size, level = LEVEL, run, tiers, play, reload, locale, reducedMotion },
 ) {
   const context = await browser.newContext({
     viewport: size,
@@ -50,7 +80,13 @@ async function check(
   context.setDefaultTimeout(30000);
   const profile = playedProfile(level);
   profile.town = { tourSeen: true, constructionTipSeen: true, coins: 100 };
-  await context.addInitScript(preparePage, { profile });
+  await context.addInitScript(preparePage, {});
+  // Written once, so a reload finds the game's own save.
+  await context.addInitScript((save) => {
+    if (sessionStorage.getItem('seeded')) return;
+    sessionStorage.setItem('seeded', '1');
+    localStorage.setItem('crystal-cascade-profile-v3', JSON.stringify(save));
+  }, profile);
   const page = await context.newPage();
   // The API is absent on a bare Vite server, so only page errors count.
   const errors = pageErrors(page, { consoleErrors: false });
@@ -87,6 +123,13 @@ async function check(
           return left < -1 || right > innerWidth + 1 || node.scrollWidth > node.clientWidth + 1;
         })
         .map((node) => `${node.className}: ${node.textContent.trim()}`),
+    );
+
+  const readsKindly = async (selector) =>
+    assert.doesNotMatch(
+      await page.locator(selector).innerText(),
+      /\b(fail|failed|failure|lost|lose|échec|échoué|perdu|raté)/i,
+      `${name}: a missed tier reads as a failure`,
     );
 
   if (play) {
@@ -143,6 +186,22 @@ async function check(
     }, run);
     await page.waitForTimeout(400);
     assert.deepEqual(await cutOff('.mine-score-meter *'), [], `${name}: meter text cut off`);
+    // Nothing but the board itself is drawn where the board is.
+    const covering = await page.evaluate(() => {
+      const canvas = document.querySelector('.board-frame canvas');
+      const box = canvas.getBoundingClientRect();
+      const over = new Set();
+      for (let x = 1; x < 12; x++)
+        for (let y = 1; y < 12; y++) {
+          const at = document.elementFromPoint(
+            box.x + (box.width * x) / 12,
+            box.y + (box.height * y) / 12,
+          );
+          if (at !== canvas && !canvas.contains(at)) over.add(at?.className || at?.tagName);
+        }
+      return [...over];
+    });
+    assert.deepEqual(covering, [], `${name}: something covers the board`);
     const label = await page.locator('.meter-chest').getAttribute('aria-label');
     for (const tier of tiers) assert(label.includes(tier), `${name}: the meter names ${tier}`);
     await shot('meter-tier');
@@ -151,10 +210,13 @@ async function check(
     await page.waitForTimeout(200);
     await shot('paused');
     assert.equal(await page.locator('.chest-tiers tbody tr').count(), 3);
+    assert.deepEqual(await cutOff('.chest-tiers *'), [], `${name}: goal text cut off`);
+    if (!tiers.length) await readsKindly('.hud-panel');
     await page.locator('.mine-menu-actions .mine-play-button').click();
     await page.evaluate(() => {
       const game = window.stores().get('game');
-      game.remainingLayers = game.remainingRelics = 0;
+      game.board = game.board.map((gem) => (gem?.type === 'relic' ? null : gem));
+      game.remainingLayers = 0;
       game.oreOrders = [];
       game.completeLevel();
     });
@@ -165,12 +227,50 @@ async function check(
   );
   const coinsAt = () => page.evaluate(() => window.stores().get('campaign').town.coins);
   await page.locator('.chest-trigger').waitFor({ timeout: 30000 });
+  if (tiers && !tiers.length)
+    assert.deepEqual(
+      earned.map(({ source, tier }) => [source, tier]),
+      [['completion', undefined]],
+    );
+  if (reload) {
+    const saved = () =>
+      page.evaluate(() => {
+        const { town, powers, builderHammers, pendingChests } = JSON.parse(
+          localStorage.getItem('crystal-cascade-profile-v3'),
+        );
+        return {
+          coins: town.coins,
+          items: powers.reduce((sum, { quantity }) => sum + quantity, builderHammers),
+          waiting: pendingChests.length,
+        };
+      });
+    const before = await saved();
+    assert.equal(before.waiting, 2, `${name}: both chests wait in the save`);
+    const states = [];
+    for (let n = 0; n < 2; n++) {
+      await page.reload({ timeout: 90000 });
+      await page.waitForFunction(() => window.stores?.()?.get('campaign'), null, {
+        timeout: 90000,
+      });
+      await page.waitForTimeout(1500);
+      states.push(await saved());
+    }
+    await shot('after-reload');
+    // Each Celestial chest of this level holds a 4,000-coin prize or an item, plus its purse.
+    const won = states[0].coins - before.coins;
+    assert.equal(states[0].waiting, 0, `${name}: the reload settles the chests`);
+    assert(won >= 2 * 1600 && won <= 2 * 5600, `${name}: the reload paid ${won} coins`);
+    assert.deepEqual(states[1], states[0], `${name}: a second reload pays nothing more`);
+    assert.deepEqual(errors, [], `${name}: page errors`);
+    await context.close();
+    return { name, before, states };
+  }
   const paid = [];
   for (const [index, chest] of earned.entries()) {
     await page.waitForTimeout(500);
     const purse = chest.tier === 'radiant' ? 0.2 : chest.tier === 'celestial' ? 0.4 : 0;
     const counter = await page.locator('.chest-counter').textContent();
-    if (tiers) assert(counter.includes(tiers[index]), `${name}: ${counter}`);
+    if (tiers?.length) assert(counter.includes(tiers[index]), `${name}: ${counter}`);
     assert.equal(await page.locator('.chest-perk').count(), purse ? 1 : 0);
     assert.deepEqual(await cutOff('.chest-announcement *'), [], `${name}: chest text cut off`);
     await shot(`chest-${index + 1}-closed`);
@@ -221,6 +321,7 @@ async function check(
   if (tiers) {
     const goals = (await page.locator('.result-goals').textContent()).toLowerCase();
     for (const tier of tiers) assert(goals.includes(tier.toLowerCase()), `${name}: ${goals}`);
+    if (!tiers.length) await readsKindly('.arcade-results');
   }
   assert.deepEqual(errors, [], `${name}: page errors`);
   await context.close();
