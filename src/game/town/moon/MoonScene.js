@@ -548,8 +548,6 @@ export class MoonScene extends TownPrimitives {
     // The valley's renderer and measured drawing-buffer tier, so the Moon costs no more
     // to fill and adapts the same way.
     Object.assign(this, createTownRenderer(canvas, { exposure: 1.05 }));
-    // render() decides which frames redraw the sun's shadows.
-    this.renderer.shadowMap.autoUpdate = false;
     this.scene.add(new THREE.HemisphereLight('#d6e0ff', '#5f5b53', 1.25));
     const sun = new THREE.DirectionalLight('#fff4de', 3.1);
     sun.position.set(...SUN_OFFSET);
@@ -1188,7 +1186,7 @@ export class MoonScene extends TownPrimitives {
     if (updateEventCamera(this)) this.viewChanged = true;
     // A presentation draws its own frames, so the Moon is drawn once a frame, as in the
     // valley (TownDiorama.tick).
-    if (!this.presentation) this.render(true);
+    if (!this.presentation) this.render();
   }
   // Camera, resize and lot changes come through here; only they move the lot labels.
   requestFrame() {
@@ -1196,15 +1194,8 @@ export class MoonScene extends TownPrimitives {
     // A running animation draws the latest pose on its next frame anyway.
     if (!this.animating) requestTownFrame(this);
   }
-  /**
-   * Shadows of settlers and rovers move less than a shadow-map texel per frame, so the
-   * running animation (`ticking`) redraws the shadow map every other frame. Any other
-   * frame redraws it at once. The map and its matrix change together, so they always match.
-   */
-  render(ticking = false) {
+  render() {
     if (this.contextUnavailable) return;
-    this.shadowsDrawn = !(ticking && this.shadowsDrawn);
-    if (this.shadowsDrawn) this.renderer.shadowMap.needsUpdate = true;
     try {
       this.renderer.render(this.scene, this.camera);
     } catch (error) {

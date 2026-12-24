@@ -164,31 +164,10 @@ it.each([
   expect(view.renderer.render).not.toHaveBeenCalled();
 });
 
-it("redraws the Moon's shadows on alternate animation frames and on every other draw", () => {
-  const drawn = [];
-  const view = Object.assign(Object.create(MoonScene.prototype), {
-    renderer: {
-      shadowMap: { autoUpdate: false, needsUpdate: false },
-      // three clears the flag once it has drawn the shadow map.
-      render() {
-        drawn.push(this.shadowMap.needsUpdate);
-        this.shadowMap.needsUpdate = false;
-      },
-    },
-  });
-  for (let frame = 0; frame < 4; frame++) view.render(true);
-  expect(drawn.splice(0)).toEqual([true, false, true, false]);
-  // Camera, resize and town changes draw through a plain render() and never wait.
-  view.render();
-  view.render();
-  expect(drawn.splice(0)).toEqual([true, true]);
-});
-
 it('stops the Moon and requests its SVG map when drawing fails', () => {
   const error = new Error('Moon framebuffer unavailable');
   const view = Object.assign(Object.create(MoonScene.prototype), {
     renderer: {
-      shadowMap: {},
       render: () => {
         throw error;
       },
