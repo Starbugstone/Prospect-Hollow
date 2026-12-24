@@ -531,7 +531,9 @@ async function attachDuringRead(accepted, stopped = () => {}) {
   await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
   let town;
   fetch.mockImplementation(async (url, options) => {
-    if (options.method !== 'POST') return reply({ account, towns: [town], csrf: 'test' });
+    // The server answers for the account that is signed in now, in any tab.
+    if (options.method !== 'POST')
+      return reply({ account: townStorage.auth().account, towns: [town], csrf: 'test' });
     town = { ...JSON.parse(options.body), revision: 1, updatedAt: 10 };
     accepted();
     return reply(town);
@@ -570,6 +572,135 @@ it('does not read the account again when another one signed in during the older 
   );
   await expect(attaching).rejects.toThrow('The selected town changed.');
   expect(fetch).toHaveBeenCalledTimes(2);
+});
+it.each(['creation', 'deletion', 'refused deletion'])(
+  'shows the town list as it is after a %s while an older read was under way',
+  async (change) => {
+    const { createAccountTown, deleteAccountTown, refreshAccount } =
+      await import('../src/services/cloudProfile');
+    const account = { id: 'account-a' };
+    townStorage.account(account);
+    configureSync({});
+    const reply = (data, status = 200) => ({
+      ok: status === 200,
+      status,
+      json: async () => data,
+    });
+    let answer,
+      towns = [{ townId: 'old', name: 'Old Town', revision: 1 }];
+    const before = towns;
+    fetch.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const earlier = refreshAccount();
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+    fetch.mockImplementation(async (_url, { method, body }) => {
+      if (method === 'GET') return reply({ account, towns });
+      if (method === 'POST') {
+        const town = { ...JSON.parse(body), revision: 1, updatedAt: 10 };
+        towns = [...before, town];
+        return reply(town);
+      }
+      // A refused deletion met a newer save from another device.
+      towns = change === 'deletion' ? [] : [{ ...before[0], revision: 2 }];
+      return change === 'deletion' ? reply({ ok: true }) : reply({ error: 'It changed.' }, 409);
+    });
+    const task =
+      change === 'creation'
+        ? createAccountTown('New Town', townStorage.active().profile)
+        : deleteAccountTown(before[0], 'Old Town');
+    const settled = task.catch(() => {});
+    await vi.waitFor(() => {
+      expect(towns).not.toBe(before);
+      if (change === 'creation') expect(townStorage.records(account.id)).toHaveLength(1);
+    });
+    // The reply has been handled by the next task; only the older read is left to wait for.
+    await new Promise((resolve) => setTimeout(resolve));
+    answer(reply({ account, towns: before }));
+    await earlier;
+    await settled;
+    expect(cloud.towns).toEqual(towns);
+  },
+);
+// Another tab signs in to account B and opens its town; this one has not heard of it.
+function otherTabSignsIn() {
+  const town = {
+    townId: crypto.randomUUID(),
+    name: 'Second Hollow',
+    revision: 1,
+    profile: townStorage.active().profile,
+  };
+  townStorage.account({ id: 'account-b' }, true);
+  townStorage.remember(town, 'account-b');
+  townStorage.select(town.townId, 'account-b');
+  return () => {
+    expect(townStorage.auth().account?.id).toBe('account-b');
+    expect(townStorage.active().meta).toMatchObject({ id: town.townId, owner: 'account-b' });
+  };
+}
+it('keeps another account signed in that arrived while an attached town was listed', async () => {
+  let stillSignedIn;
+  const { attaching } = await attachDuringRead(
+    () => {},
+    () => (stillSignedIn = otherTabSignsIn()),
+  );
+  await expect(attaching).rejects.toThrow('The account changed.');
+  stillSignedIn();
+});
+it.each([
+  ['accepted', 200],
+  ['refused', 409],
+])('keeps another account signed in that arrived after a deletion was %s', async (_, status) => {
+  const { deleteAccountTown, refreshAccount } = await import('../src/services/cloudProfile');
+  const account = { id: 'account-a' },
+    townId = crypto.randomUUID();
+  townStorage.account(account);
+  configureSync({});
+  let answer, deleted;
+  fetch.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+  const earlier = refreshAccount().catch(() => {});
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+  const reply = (data) => ({ ok: true, json: async () => data });
+  fetch.mockImplementation(async (_url, options) => {
+    if (options.method !== 'DELETE')
+      return reply({ account: townStorage.auth().account, towns: [] });
+    return {
+      ok: status === 200,
+      status,
+      json: async () => {
+        // Once this answer has been handled, the older read is all that is left to wait for.
+        setTimeout(() => (deleted = true));
+        return { error: 'This town changed.' };
+      },
+    };
+  });
+  const deleting = deleteAccountTown({ townId, name: 'Old Town', revision: 1 }, 'Old Town');
+  deleting.catch(() => {});
+  await vi.waitFor(() => expect(deleted).toBe(true));
+  const stillSignedIn = otherTabSignsIn();
+  answer(reply({ account, towns: [], csrf: 'test' }));
+  await earlier;
+  await expect(deleting).rejects.toThrow(
+    status === 200 ? 'The account changed.' : 'This town changed.',
+  );
+  stillSignedIn();
+});
+it('refreshes the account from an outdated tab only while it is still the same one', async () => {
+  const { refreshAccount } = await import('../src/services/cloudProfile');
+  const account = { id: 'account-a' };
+  townStorage.account(account);
+  configureSync({});
+  fetch.mockImplementation(async () => ({
+    ok: true,
+    json: async () => ({ account: townStorage.auth().account, towns: [{ townId: 'one' }] }),
+  }));
+  // Another tab renewed the session of this account.
+  townStorage.account(account, true);
+  await refreshAccount();
+  expect(cloud.towns).toHaveLength(1);
+  const stillSignedIn = otherTabSignsIn();
+  fetch.mockClear();
+  await expect(refreshAccount()).rejects.toThrow('The account changed.');
+  expect(fetch).not.toHaveBeenCalled();
+  stillSignedIn();
 });
 it('keeps the reason an attachment stopped when the town list cannot be refreshed', async () => {
   const { attachLocal } = await import('../src/services/cloudProfile');
