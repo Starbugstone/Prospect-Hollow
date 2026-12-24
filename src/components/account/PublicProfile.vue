@@ -71,17 +71,24 @@ const previewTown = computed(
     (towns.value.find((town) => town.townId === (townId.value || activeTownId())) ?? towns.value[0])
       ?.name,
 );
+function show(stored) {
+  profile.value = stored && {
+    displayName: stored.displayName ?? '',
+    visitingTownId: stored.visitingTownId ?? null,
+    anonymousVisits: stored.anonymousVisits ?? false,
+  };
+  name.value = profile.value?.displayName ?? '';
+  townId.value = profile.value?.visitingTownId ?? null;
+  anonymous.value = profile.value?.anonymousVisits ?? false;
+}
 async function load() {
   loading.value = true;
   message.value = '';
   try {
     const result = await loadVisitorProfile();
     if (disposed) return;
-    profile.value = result.profile;
     towns.value = result.towns;
-    name.value = result.profile?.displayName ?? '';
-    townId.value = result.profile?.visitingTownId ?? null;
-    anonymous.value = result.profile?.anonymousVisits ?? false;
+    show(result.profile);
   } catch (error) {
     if (!disposed) message.value = error.message;
   } finally {
@@ -92,19 +99,17 @@ async function save() {
   if (saving.value) return;
   saving.value = true;
   message.value = '';
-  // Sent only when changed here: another device may have changed the choice since it loaded.
-  const chosen = anonymous.value;
-  const changed = chosen !== (profile.value?.anonymousVisits ?? false);
+  // Sent only when changed here: another device may have changed a choice since it loaded.
+  const choices = {
+    displayName: name.value.trim(),
+    visitingTownId: townId.value,
+    anonymousVisits: anonymous.value,
+  };
+  const changed = Object.entries(choices).filter(([key, value]) => value !== profile.value[key]);
   try {
-    const result = await saveVisitorProfile({
-      displayName: name.value.trim(),
-      visitingTownId: townId.value,
-      ...(changed ? { anonymousVisits: chosen } : {}),
-    });
+    const result = await saveVisitorProfile(Object.fromEntries(changed));
     if (disposed) return;
-    profile.value = result.profile;
-    name.value = result.profile.displayName;
-    anonymous.value = result.profile.anonymousVisits;
+    show(result.profile);
     message.value = 'Public profile saved.';
   } catch (error) {
     if (!disposed) message.value = error.message;

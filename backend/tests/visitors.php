@@ -107,6 +107,17 @@ try {
         ],
         'profile is normalized and persisted',
     );
+    foreach (
+        [(object) [], ['displayName' => 'Camille Rose'], ['visitingTownId' => $originId]]
+        as $only
+    ) {
+        check(
+            status(200, visitorApi('PATCH', 'account/profile', $only, $guest), 'one choice')[
+                'profile'
+            ] === $saved['profile'],
+            'a choice that is not sent keeps its value',
+        );
+    }
     $token = bin2hex(random_bytes(32));
     $browser = bin2hex(random_bytes(32));
     $body = ['token' => $token, 'browserToken' => $browser, 'sequence' => 1];

@@ -112,22 +112,29 @@ describe('a first-time visitor on a share link', () => {
     expect(nodeText(root)).toContain('Mayor of Silver Creek');
   });
 
-  it('sends the private visits choice only when it was changed here', async () => {
-    visitor = { profile: { displayName: 'Alice', visitingTownId: null }, towns: [home] };
+  it('sends only the choices changed here', async () => {
+    visitor = {
+      profile: { displayName: 'Alice', visitingTownId: home.townId, anonymousVisits: false },
+      towns: [home],
+    };
     let state;
     const Profile = clientComponent(PublicProfile, PROFILE, '<p></p>', (setup) => (state = setup));
     mounted.push(mountComponent(Profile).unmount);
     await settle();
     const sent = () => JSON.parse(fetch.mock.calls.at(-1)[1].body);
-    // Another device turned private visits on after this page loaded.
-    visitor = { profile: { displayName: 'Alicia', anonymousVisits: true, visitingTownId: null } };
-    state.name.value = 'Alicia';
+    // Another device cleared the name and turned private visits on after this page loaded.
+    visitor = { profile: { displayName: '', anonymousVisits: true, visitingTownId: null } };
+    state.townId.value = null;
     await state.save();
-    expect(sent()).toEqual({ displayName: 'Alicia', visitingTownId: null });
+    expect(sent()).toEqual({ visitingTownId: null });
+    expect(state.name.value).toBe('');
     expect(state.anonymous.value).toBe(true);
     state.anonymous.value = false;
     await state.save();
-    expect(sent()).toMatchObject({ anonymousVisits: false });
+    expect(sent()).toEqual({ anonymousVisits: false });
+    state.name.value = 'Alicia ';
+    await state.save();
+    expect(sent()).toMatchObject({ displayName: 'Alicia' });
   });
 });
 

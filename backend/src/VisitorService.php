@@ -78,33 +78,46 @@ final class VisitorService
     {
         SaveService::keys($body, ['displayName', 'visitingTownId', 'anonymousVisits']);
         $session = $this->auth->session($r, true);
-        if (!is_string($body['displayName'] ?? null)) {
-            throw new ApiError(422, 'Enter a public display name.');
-        }
-        $name = \Normalizer::normalize(trim($body['displayName']), \Normalizer::FORM_KC);
-        $name = preg_replace('/ +/u', ' ', $name);
-        if (
-            $name !== '' &&
-            (!preg_match("/^[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N} '\x{2019}-]{2,23}$/uD", $name) ||
-                !$this->public->guestName($name))
-        ) {
-            throw new ApiError(
-                422,
-                'Use a public name with 3–24 letters, numbers, spaces, apostrophes or hyphens.',
-            );
+        // Only the choices sent are changed: another device may have changed the others.
+        $values = [];
+        if (array_key_exists('displayName', $body)) {
+            if (!is_string($body['displayName'])) {
+                throw new ApiError(422, 'Enter a public display name.');
+            }
+            $name = \Normalizer::normalize(trim($body['displayName']), \Normalizer::FORM_KC);
+            $name = preg_replace('/ +/u', ' ', $name);
+            if (
+                $name !== '' &&
+                (!preg_match("/^[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N} '\x{2019}-]{2,23}$/uD", $name) ||
+                    !$this->public->guestName($name))
+            ) {
+                throw new ApiError(
+                    422,
+                    'Use a public name with 3–24 letters, numbers, spaces, apostrophes or hyphens.',
+                );
+            }
+            $values['display_name'] = $name;
         }
         $town = $body['visitingTownId'] ?? null;
         if ($town !== null && (!is_string($town) || !preg_match('/^[a-f0-9-]{36}$/D', $town))) {
             throw new ApiError(422, 'Choose one of your towns.');
         }
-        // Optional, so an older game that only sends the name keeps the player's choice.
+        if (array_key_exists('visitingTownId', $body)) {
+            $values['visiting_town_id'] = $town;
+        }
         $private = $body['anonymousVisits'] ?? null;
         if ($private !== null && !is_bool($private)) {
             throw new ApiError(422, 'Choose whether to visit privately.');
         }
+        if ($private !== null) {
+            $values['anonymous_visits'] = (int) $private;
+        }
+        if (!$values) {
+            return $this->profileData($session['player_id']);
+        }
         $this->database
             ->get()
-            ->transactional(function ($db) use ($session, $name, $town, $private) {
+            ->transactional(function ($db) use ($session, $values, $town, $private) {
                 $db->fetchOne('SELECT id FROM players WHERE id=? FOR UPDATE', [
                     $session['player_id'],
                 ]);
@@ -118,9 +131,6 @@ final class VisitorService
                 ) {
                     throw new ApiError(422, 'Choose one of your towns.');
                 }
-                $values =
-                    ['display_name' => $name, 'visiting_town_id' => $town] +
-                    ($private === null ? [] : ['anonymous_visits' => (int) $private]);
                 if (
                     $db->fetchOne('SELECT player_id FROM player_profiles WHERE player_id=?', [
                         $session['player_id'],
@@ -208,6 +218,16 @@ final class VisitorService
                 $leaving,
                 $r,
             ) {
+                // The player first, as every account change does: a visitor turning private
+                // meanwhile waits for this visit, then hides it.
+                if (
+                    $session &&
+                    !$db->fetchOne('SELECT id FROM players WHERE id=? FOR UPDATE', [
+                        $session['player_id'],
+                    ])
+                ) {
+                    throw new ApiError(401, 'Please sign in again.');
+                }
                 // Same lock as sharing/deletion and saloon: serializes joins, heartbeats,
                 // departures and owner reads without competing with unrelated towns.
                 $host = $db->fetchAssociative(
@@ -372,9 +392,8 @@ final class VisitorService
             return $identity;
         }
         $db = $this->database->get();
-        // Locked, so a visitor turning private meanwhile also hides the visit made here.
         $profile = $db->fetchAssociative(
-            'SELECT display_name,visiting_town_id,anonymous_visits FROM player_profiles WHERE player_id=? FOR UPDATE',
+            'SELECT display_name,visiting_town_id,anonymous_visits FROM player_profiles WHERE player_id=?',
             [$session['player_id']],
         );
         // A private visit still counts for the host and for the visitor's travels, but the

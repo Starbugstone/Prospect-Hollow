@@ -1,5 +1,42 @@
 <?php
 require __DIR__ . '/support.php';
+use Doctrine\DBAL\{Configuration, Driver};
+use Doctrine\DBAL\Driver\Middleware\{AbstractConnectionMiddleware, AbstractDriverMiddleware};
+
+// Calls `$pause` right before a visit is written, as a request that stalls there would.
+final class BeforeVisit implements Driver\Middleware
+{
+    public function __construct(private Closure $pause) {}
+    public function wrap(Driver $driver): Driver
+    {
+        return new class ($driver, $this->pause) extends AbstractDriverMiddleware {
+            public function __construct(Driver $driver, private Closure $pause)
+            {
+                parent::__construct($driver);
+            }
+            public function connect(array $params): Driver\Connection
+            {
+                return new class (parent::connect($params), $this->pause) extends
+                    AbstractConnectionMiddleware
+                {
+                    public function __construct(
+                        Driver\Connection $connection,
+                        private Closure $pause,
+                    ) {
+                        parent::__construct($connection);
+                    }
+                    public function prepare(string $sql): Driver\Statement
+                    {
+                        if (str_starts_with($sql, 'INSERT INTO visitor_visits')) {
+                            ($this->pause)();
+                        }
+                        return parent::prepare($sql);
+                    }
+                };
+            }
+        };
+    }
+}
 if (!function_exists('pcntl_fork')) {
     throw new RuntimeException('pcntl is required');
 }
@@ -260,6 +297,70 @@ try {
         ) === $result,
         'winning receipt retries without a second charge or grant',
     );
+    // A visitor chooses private visits while a visit of theirs is being created: the visit
+    // must end up hidden, also for a player who never saved a public profile.
+    foreach (['Juniper', ''] as $publicName) {
+        $visitor = account();
+        status(200, callApi('POST', 'towns', townBody('Cedar Fork'), $visitor), 'visitor home');
+        if ($publicName !== '') {
+            status(
+                200,
+                callApi('PATCH', 'account/profile', ['displayName' => $publicName], $visitor),
+                'public name',
+            );
+        }
+        $db->get()->close();
+        [$reached, $reach] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, 0);
+        $pid = pcntl_fork();
+        if ($pid === 0) {
+            // Holds its open visit while the choice is saved, or until that waits for it.
+            $stall = function () use ($reach) {
+                fwrite($reach, '.');
+                usleep(600000);
+            };
+            $database = new App\Database(
+                (new Configuration())->setMiddlewares([new BeforeVisit($stall)]),
+            );
+            $auth2 = new App\Auth($database);
+            $pub = new App\PublicTown($database, $auth2);
+            $api = new App\ApiController(
+                $auth2,
+                new App\SaveService($database, $auth2, $pub),
+                $pub,
+                $database,
+            );
+            $result = callApi(
+                'POST',
+                "villages/$shared/presence",
+                ['token' => bin2hex(random_bytes(32)), 'sequence' => 1],
+                $visitor,
+            );
+            exit($result['status'] === 200 ? 0 : 20);
+        }
+        fclose($reach);
+        check(fread($reached, 1) === '.', 'the visit is being created');
+        status(
+            200,
+            callApi(
+                'PATCH',
+                'account/profile',
+                ['displayName' => $publicName, 'anonymousVisits' => true],
+                $visitor,
+            ),
+            'private choice',
+        );
+        pcntl_waitpid($pid, $exit);
+        check(pcntl_wexitstatus($exit) === 0, 'the visit is created');
+        $visits = $db
+            ->get()
+            ->fetchAllAssociative('SELECT name,town_name FROM visitor_visits WHERE visitor_key=?', [
+                $auth->visitorKey($visitor['id']),
+            ]);
+        check(
+            $visits === [['name' => '', 'town_name' => null]],
+            'a visit created during the private choice is hidden: ' . json_encode($visits),
+        );
+    }
     echo "Concurrent town-slot and revision checks passed.\n";
 } finally {
     cleanup();
