@@ -1,5 +1,5 @@
 import { createApp, watch } from 'vue';
-import { locale, browserLocale, t } from './i18n';
+import { locale, browserLocale, problemFrench, problemFrenchSoon, t } from './i18n';
 import { createPinia } from 'pinia';
 import { createLocalIntegrityPlugin } from './services/localIntegrity';
 import { createDebugTools, debugToolsAllowed } from './services/debugTools';
@@ -46,6 +46,7 @@ async function start() {
   // version), so they mount before the save migration.
   if (page) {
     app.mount('#app');
+    problemFrench();
     return;
   }
   try {
@@ -58,11 +59,13 @@ async function start() {
       throw new Error('Safe saving requires a browser with Web Locks support.');
     }
     app.mount('#app');
+    problemFrench();
     if (isPlayRoute() || useCampaignStore(pinia).hasVisitedVillage) {
       import('./components/town/TownView.vue');
       import('./game/town/TownDiorama');
     }
   } catch (error) {
+    await problemFrenchSoon();
     showStartupError(error);
   }
 }

@@ -17,11 +17,30 @@ export function loadFrench() {
   return frenchLoad;
 }
 
-// A view that few players download brings its own French text along with it.
+// Text outside the first download: a rarely opened view brings its own along.
 const extraFrench = shallowRef({});
 export function addFrench(messages) {
   extraFrench.value = { ...extraFrench.value, ...messages };
 }
+// What the game and its server say when something fails. It loads after the first screen,
+// so a message already showing turns French when it arrives. A failed download is tried
+// again with the next cloud request and when the connection returns.
+let problemLoad = null;
+export function loadProblemFrench() {
+  problemLoad ??= import('./problems.fr.json').then(
+    (module) => addFrench(module.default),
+    () => {
+      problemLoad = null;
+      globalThis.addEventListener?.('online', problemFrench, { once: true });
+    },
+  );
+  return problemLoad;
+}
+/** Loads the failure messages for a French player, unless they are here already. */
+export const problemFrench = () => (locale.value === 'fr' ? loadProblemFrench() : null);
+/** Waits for them, but a stalled download never holds back the screen that shows one. */
+export const problemFrenchSoon = (limit = 1000) =>
+  Promise.race([problemFrench(), new Promise((resolve) => setTimeout(resolve, limit))]);
 
 export function browserLocale(
   languages = globalThis.navigator?.languages ?? [globalThis.navigator?.language],
@@ -40,7 +59,9 @@ if (locale.value === 'fr') await loadFrench();
 watch(
   locale,
   (language) => {
-    if (language === 'fr') loadFrench();
+    if (language !== 'fr') return;
+    loadFrench();
+    problemFrench();
   },
   { flush: 'sync' },
 );
