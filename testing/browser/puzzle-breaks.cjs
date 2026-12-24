@@ -34,7 +34,7 @@ const FR = {
   notice: /Pause publicitaire dans \d s/,
   skip: 'Passer',
   close: 'Fermer',
-  stage: 'Pause publicitaire',
+  accept: 'Accepter',
 };
 const EN = {
   allow: 'Allow ads',
@@ -42,7 +42,7 @@ const EN = {
   notice: /Ad break in \d s/,
   skip: 'Skip',
   close: 'Close',
-  stage: 'Ad break',
+  accept: 'Accept',
 };
 
 async function journey(
@@ -110,7 +110,7 @@ async function openSettings(page) {
   await page.locator('.settings-drawer[open]').waitFor();
 }
 // Settings → More options → the preview, as a tester turns it on.
-async function turnPreviewOn(page, { outcome = 'shown', every = true } = {}) {
+async function turnPreviewOn(page, { outcome = 'fill', every = true } = {}) {
   await openSettings(page);
   const drawer = page.locator('.settings-drawer[open]');
   if (!(await drawer.locator('.settings-more[open]').count()))
@@ -126,6 +126,10 @@ async function chooseInSettings(page, option) {
     has: page.locator(`input[name="puzzle-breaks"][value="${option}"]`),
   });
   await choice.click();
+  // A new yes is confirmed in the consent window; an earlier one still stands.
+  await page.waitForTimeout(150);
+  const accept = page.locator('#pretend-consent').getByRole('button', { name: /^Accept/ });
+  if (await accept.count()) await accept.click();
   assert(await choice.locator('input').isChecked());
   await drawer.locator('header .icon-button').click();
 }
@@ -188,7 +192,10 @@ const journeys = {
     async ({ page, scripts, shot }) => {
       await win(page);
       await page.waitForTimeout(2500);
-      assert.equal(await page.locator('.break-card, .break-notice, .break-stage').count(), 0);
+      assert.equal(
+        await page.locator('.break-card, .break-notice, #pretend-break, #pretend-consent').count(),
+        0,
+      );
       await shot('results');
       await toTown(page).click();
       await openSettings(page);
@@ -203,7 +210,10 @@ const journeys = {
       assert(scripts.length > 0);
       for (const url of scripts) {
         const source = (await read(url)).body;
-        assert(!/break-card|playgama/i.test(source), `Public player downloaded ${url}`);
+        assert(
+          !/break-card|playgama|pretend-(break|consent)/i.test(source),
+          `Public player downloaded ${url}`,
+        );
       }
       // The page policy refuses a third-party script even if one were added.
       const blocked = await page.evaluate(
@@ -254,6 +264,89 @@ const journeys = {
       assert.equal((await session(page)).active, false);
     },
   ],
+  // A yes in the game is only a preference: the consent window decides, and a no there, or
+  // leaving it, is Off in the game too.
+  consent: [
+    {},
+    async ({ page, context, text, shot, origin }) => {
+      await turnPreviewOn(page);
+      await win(page);
+      const consent = page.locator('#pretend-consent');
+      const card = page.locator('.break-card');
+      await card.getByRole('button', { name: text.allow }).click();
+      await consent.waitFor();
+      await shot('window');
+      await consent.getByRole('button', { name: 'Refuse' }).click();
+      await card.getByText('Ads stay off.').waitFor();
+      const kept = () => page.evaluate(() => localStorage['prospect-break-consent-preview']);
+      assert.equal(await kept(), undefined, 'A refusal leaves nothing with the platform');
+      await next(page).click();
+      await lastSwap(page);
+      await page.waitForTimeout(2500);
+      assert.equal(await page.locator('.break-card, .break-notice').count(), 0);
+      await toTown(page).click();
+      await openSettings(page);
+      const on = page.locator('input[name="puzzle-breaks"][value="timed"]');
+      const off = page.locator('input[name="puzzle-breaks"][value="off"]');
+      assert(await off.isChecked(), 'Settings show the refusal');
+      const drawer = page.locator('.settings-drawer[open]');
+      await drawer.locator('.choice-options label', { has: on }).click();
+      await consent.waitFor();
+      await page.keyboard.press('Escape');
+      await consent.waitFor({ state: 'detached' });
+      await page.waitForFunction((input) => input.checked, await off.elementHandle());
+      assert.equal(await drawer.count(), 1, 'Escape closed only the window');
+      // One tab plays a town at a time, so another tab can only answer from another town.
+      const other = await context.newPage();
+      await other.goto(`${origin}/privacy`);
+      const answer = (value) =>
+        other.evaluate((next) => {
+          localStorage['prospect-break-choice-preview'] = JSON.stringify(next);
+        }, value);
+      const asked = () =>
+        page.evaluate(() => JSON.parse(localStorage['prospect-break-choice-preview']));
+      await drawer.locator('.choice-options label', { has: on }).click();
+      await consent.waitFor();
+      const waiting = await asked();
+      assert(waiting.waiting, 'Off until the window has said yes');
+      await answer({ choice: 'off' });
+      await consent.waitFor({ state: 'detached' });
+      await page.waitForFunction((input) => input.checked, await off.elementHandle());
+      // Off refuses a question open there although it already shows here, by tap or by key.
+      for (const press of [() => off.click({ force: true }), () => off.press('Space')]) {
+        await answer(waiting);
+        await press();
+        assert.deepEqual(await asked(), { choice: 'off' });
+      }
+      // An answer from there replaces the message of the refusal here.
+      const hint = drawer.locator('#break-choice-hint');
+      await drawer.locator('.choice-options label', { has: on }).click();
+      await page.keyboard.press('Escape');
+      await hint.getByText('Ads stay off').waitFor();
+      await answer({ ...waiting, waiting: undefined });
+      await hint.getByText('A short notice comes first').waitFor();
+      await answer({ choice: 'off' });
+      await page.waitForFunction((input) => input.checked, await off.elementHandle());
+      await other.close();
+      await drawer.locator('.choice-options label', { has: on }).click();
+      await consent.getByRole('button', { name: text.accept }).click();
+      // The window answers once it has closed; the press alone already marks the option.
+      await page.waitForFunction(() => localStorage['prospect-break-consent-preview']);
+      assert(await on.isChecked());
+      assert.match(await kept(), / granted$/);
+      await drawer.locator('.choice-options label', { has: off }).click();
+      assert.equal(await kept(), undefined, 'Turning ads off clears the consent');
+      // Taking the town over in a new tab closes the window here, unanswered: Off.
+      await drawer.locator('.choice-options label', { has: on }).click();
+      await consent.waitFor();
+      const taking = await context.newPage();
+      await taking.goto(`${origin}/play`);
+      await taking.getByRole('button', { name: 'Play here instead' }).click();
+      await consent.waitFor({ state: 'detached' });
+      await taking.locator('.town-tab-more').waitFor();
+      assert.deepEqual(await asked(), { choice: 'off' });
+    },
+  ],
   // The timed notice never holds back the next puzzle, a tap skips it, then an ad is
   // closed by the player and the save is untouched. In French, on a phone.
   allowed: [
@@ -276,10 +369,10 @@ const journeys = {
         return game.sessionActive && !game.levelCleared && game.currentLevelId !== id;
       }, level);
       await page.waitForTimeout(6000);
-      assert.equal(await page.locator('.break-stage[open]').count(), 0, 'No late ad in a puzzle');
+      assert.equal(await page.locator('#pretend-break').count(), 0, 'No late ad in a puzzle');
       await lastSwap(page);
       const saved = await progress(page);
-      const stage = page.locator('dialog[open].break-stage');
+      const stage = page.locator('#pretend-break');
       await stage.waitFor();
       await shot('ad');
       await stage.getByRole('button', { name: text.close }).tap();
@@ -309,7 +402,7 @@ const journeys = {
       const go = page.getByRole('button', { name: 'Continue to the ad' });
       await go.waitFor();
       await page.waitForTimeout(6000);
-      assert.equal(await page.locator('.break-stage[open]').count(), 0, 'It waits to be asked');
+      assert.equal(await page.locator('#pretend-break').count(), 0, 'It waits to be asked');
       await shot('ask');
       for (const [width, height] of [
         [320, 568],
@@ -329,7 +422,7 @@ const journeys = {
       await page.setViewportSize({ width: 1280, height: 800 });
       await go.focus();
       await page.keyboard.press('Enter');
-      const stage = page.locator('dialog[open].break-stage');
+      const stage = page.locator('#pretend-break');
       await stage.waitFor();
       await page.keyboard.press('Escape');
       await stage.waitFor({ state: 'hidden' });
@@ -401,7 +494,7 @@ const journeys = {
       const notice = page.locator('.break-notice');
       assert.equal(await notice.getByText(EN.notice).count(), 0, 'No countdown while reading');
       await page.waitForTimeout(4000);
-      assert.equal(await page.locator('.break-stage[open]').count(), 0, 'And no ad after it');
+      assert.equal(await page.locator('#pretend-break').count(), 0, 'And no ad after it');
       await page.locator('.victory-actions button').tap();
       await lastSwap(page);
       await page.waitForTimeout(3000);
@@ -432,18 +525,18 @@ const journeys = {
       }
     },
   ],
-  // An ad that is missing, broken or slow leaves the results as they were.
+  // An ad that is missing or slow leaves the results as they were.
   failures: [
     {},
     async ({ page, shot }) => {
-      for (const outcome of ['empty', 'error', 'slow']) {
+      for (const outcome of ['none', 'slow']) {
         await turnPreviewOn(page, { outcome });
         await chooseInSettings(page, 'ask');
         await win(page);
         await page.getByRole('button', { name: 'Continue to the ad' }).focus();
         await page.keyboard.press('Enter');
         await page.locator('.break-notice.is-idle').waitFor({ state: 'attached', timeout: 5000 });
-        assert.equal(await page.locator('.break-stage[open]').count(), 0, outcome);
+        assert.equal(await page.locator('#pretend-break').count(), 0, outcome);
         assert.equal(
           await page.evaluate(() => document.activeElement.id),
           'victory-title',
@@ -462,7 +555,7 @@ const journeys = {
       await turnPreviewOn(page);
       await chooseInSettings(page, 'timed');
       await win(page);
-      const stage = page.locator('dialog[open].break-stage');
+      const stage = page.locator('#pretend-break');
       await stage.waitFor();
       const other = await context.newPage();
       await other.goto(`${origin}/privacy`);
@@ -489,7 +582,7 @@ const journeys = {
         document.dispatchEvent(new Event('visibilitychange'));
       });
       await page.waitForTimeout(6500);
-      assert.equal(await page.locator('.break-stage[open]').count(), 0, 'Coming back opens no ad');
+      assert.equal(await page.locator('#pretend-break').count(), 0, 'Coming back opens no ad');
     },
   ],
 };
@@ -552,7 +645,7 @@ if (MAIL)
       await chooseInSettings(page, 'timed');
       const revision = (await cloudTown()).revision;
       await win(page);
-      const stage = page.locator('dialog[open].break-stage');
+      const stage = page.locator('#pretend-break');
       await stage.waitFor();
       await stage.getByRole('button', { name: text.close }).click();
       const saved = JSON.parse(await progress(page));

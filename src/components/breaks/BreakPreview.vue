@@ -31,10 +31,9 @@ import { t } from '../../i18n';
 import { PREVIEW_OUTCOMES, preview, setPreview } from '../../services/puzzleBreaks';
 
 const LABELS = {
-  shown: 'Shows until closed',
+  fill: 'Shows until closed',
   slow: 'Too slow, so skipped',
-  empty: 'No ad available',
-  error: 'Fails to load',
+  none: 'No ad available',
 };
 const change = (outcome, everyPuzzle = preview.value?.everyPuzzle ?? false) =>
   setPreview(outcome ? { outcome, everyPuzzle } : null);

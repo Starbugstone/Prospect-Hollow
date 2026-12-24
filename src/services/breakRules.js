@@ -77,19 +77,53 @@ export function createBreakRules({
   // must not come back.
   let blocked = false;
 
-  // 'unset' may be asked once; a refusal is never asked again.
-  function readChoice() {
-    if (blocked) return 'off';
+  // 'unset' may be asked once; a refusal is never asked again. `yes` names a permission
+  // still in force: the same for On and Ask each time, and new after every refusal. One that
+  // still waits for the consent window has its name but counts as Off, even after a reload.
+  function readAnswer() {
+    if (blocked) return { choice: 'off', yes: null };
     const saved = read(storage, choiceKey);
-    if (!BREAK_CHOICES.includes(saved?.choice)) return 'unset';
-    if (saved.choice === 'off') return 'off';
-    const age = now() - saved.at;
-    return saved.notice === NOTICE_VERSION && age >= 0 && age < limits.choiceLasts
-      ? saved.choice
-      : 'unset';
+    if (saved?.choice === 'off') return { choice: 'off', yes: null };
+    const age = now() - saved?.at;
+    return BREAK_CHOICES.includes(saved?.choice) &&
+      typeof saved.yes === 'string' &&
+      saved.notice === NOTICE_VERSION &&
+      age >= 0 &&
+      age < limits.choiceLasts
+      ? { ...saved, choice: saved.waiting ? 'off' : saved.choice }
+      : // A question left without an answer was asked all the same.
+        { choice: saved?.waiting ? 'off' : 'unset', yes: null };
   }
-  const choice = ref(readChoice());
-  const refresh = () => (choice.value = readChoice());
+  const yes = () => readAnswer().yes;
+  const choice = ref('unset');
+  // The permission as last read here, to follow a withdrawal made in another tab.
+  const standing = ref(null);
+  function refresh() {
+    const answer = readAnswer();
+    standing.value = answer.yes;
+    return (choice.value = answer.choice);
+  }
+  refresh();
+
+  function save(answer) {
+    blocked = !write(storage, choiceKey, answer);
+    if (blocked)
+      try {
+        storage().removeItem(choiceKey);
+      } catch {
+        // Then only this page can hold the refusal, and the caller says so.
+      }
+    refresh();
+    return !blocked;
+  }
+  // A permission keeps its first date, so changing between On and Ask each time never
+  // makes it last longer.
+  const allowed = (next, { yes: id, at } = {}) => ({
+    choice: next,
+    at: id ? at : now(),
+    notice: NOTICE_VERSION,
+    yes: id ?? crypto.randomUUID(),
+  });
 
   // Times from a clock set ahead are stored again as now, so they always run out.
   function readPace() {
@@ -108,20 +142,20 @@ export function createBreakRules({
   return {
     choice,
     refresh,
+    yes,
+    standing,
     // Reports whether the choice will last. One that cannot be kept means no ads, and
     // takes any earlier agreement with it.
     choose(next) {
       if (!BREAK_CHOICES.includes(next)) return false;
-      const kept = write(storage, choiceKey, { choice: next, at: now(), notice: NOTICE_VERSION });
-      blocked = !kept;
-      if (blocked)
-        try {
-          storage().removeItem(choiceKey);
-        } catch {
-          // Then only this page can hold the refusal, and the caller says so.
-        }
-      refresh();
-      return kept;
+      return save(next === 'off' ? { choice: next } : allowed(next, readAnswer()));
+    },
+    // Names the permission the consent window is about to be asked for, or null when it
+    // cannot be kept. It counts as Off until `choose` confirms it.
+    propose(next) {
+      const answer = readAnswer();
+      const inForce = answer.waiting ? undefined : answer;
+      return save({ ...allowed(next, inForce), waiting: true }) ? yes() : null;
     },
     // Counts a quiet result and says whether it is this one's turn.
     countResult() {

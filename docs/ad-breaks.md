@@ -18,6 +18,10 @@ a separate release decision, listed under [Before any real ad](#before-any-real-
   Touching the results before the notice appears cancels it.
 - **Ask each time** has no countdown: nothing opens unless the player chooses it.
 - The ad covers the results in its own dialog, with a Close button that is always there.
+- Allowing ads in the game is only a preference. A consent window follows it, and a no there,
+  or leaving it, keeps the setting Off. The setting changes only once the window has said yes, and
+  an answer in another tab closes it. Changing between On and Ask each time does not ask again
+  and does not extend the agreement; allowing after a refusal always asks.
 
 Ads are requested only when the notice ends, never in advance, and given up after three
 seconds. Leaving the screen, hiding the tab, withdrawing in another tab or a failure to
@@ -49,19 +53,34 @@ offline play never qualify. The rules are `quietResult` and `wonHere` in `src/Ap
 | `src/services/puzzleBreaks.js` | Where the preview may run, its tab settings, and loading its chunk      |
 | `src/services/breakRules.js`   | Quiet results, choice, limits and other tabs                            |
 | `src/services/breakSession.js` | One break: notice, loading, showing, done. Its invariants head the file |
-| `src/services/breakPreview.js` | The pretend provider; it has no address                                 |
-| `src/components/breaks/`       | Card, notice, ad dialog, Settings rows and their French text, one chunk |
-| `src/data/breakNotice.js`      | The disclosure text                                                     |
+| `src/services/breakConsent.js` | Joins the game's choice with the consent window's answer                |
+| `src/services/breakPreview.js` | The pretend consent window and ad, from the shared package              |
+| `src/components/breaks/`       | Card, notice, Settings rows and their French text, one chunk            |
+| `src/data/breakNotice.js`      | The disclosure text and the words of the pretend windows                |
 | `public/ads.txt`               | The seller declaration served at the site root                          |
+| `deploy/ad-host-preprod/`      | The whole content of preprod's ad host, for now without any script      |
 
 Names say "break" because ad blockers hide elements and files named after ads. Only an
 exact preprod host or a development server downloads the chunk.
 
-The choice and the count live in `prospect-break-choice-preview` and
-`prospect-break-pace-preview` in local storage, and the preview settings in
+### The shared package
+
+[`playgama-consent`](https://github.com/Starbugstone/playgama-consent) holds what this game and
+Night Shift have in common: the consent rules, the frame on another origin with its messages, and
+a pretend version of both. Night Shift leads it. The rules on when a break may appear, its
+wording and everything about saves stay here.
+
+The game uses only `playgama-consent/pretend`, which has no address. `BreakFrame`, for real ads,
+answers the same four calls, so `breakConsent.js` and the session work with either. It is not
+in the build. `package.json` names one release file and the lock file its hash. To update, read
+the changes between the two tags, install the new release file with `npm install --save-exact`,
+and run the checks below.
+
+The choice, the pretend consent and the count live in `prospect-break-choice-preview`,
+`prospect-break-consent-preview` and `prospect-break-pace-preview` in local storage, and the preview settings in
 `prospect-break-preview` in session storage. None of them is ever part of a save, its
 backup file or cloud sync. The player's own "This device only" data download lists the
-choice and the count, like everything else in local storage. `preview` in the names
+choice, the consent and the count, like everything else in local storage. `preview` in the names
 keeps a tester's agreement from ever counting as agreement to real ads.
 
 ## Try it on preprod
@@ -69,7 +88,8 @@ keeps a tester's agreement from ever counting as agreement to real ads.
 1. Open `https://preprod.prospecthollow.starbugstone.com/play` in a town past level 12.
 2. More → Settings → More options → **Ad break preview**: choose what the pretend ad does,
    and tick "After every puzzle, without waiting" to ignore the limits.
-3. Win a puzzle. The first quiet result shows the card. Then change the choice in Settings.
+3. Win a puzzle. The first quiet result shows the card. **Allow ads** opens the test consent
+   window: try both answers. Then change the choice in Settings.
 
 The preview lasts for that tab. The public site has neither the option nor its code.
 
@@ -102,7 +122,8 @@ docker stop breaks-app breaks-mail breaks-db && docker network rm breaks-net
 ```
 
 Name journeys after the script to run some of them: `public`, `refuse`, `allowed`,
-`keyboard`, `narrow`, `calm`, `paced`, `failures`, `withdrawal`, `account`. Screenshots go to
+`keyboard`, `narrow`, `calm`, `paced`, `failures`, `withdrawal`, `consent`,
+`account`. Screenshots go to
 `output/playwright/puzzle-breaks/`. Automated checks never contact an ad network.
 
 ## Why this design
@@ -145,10 +166,10 @@ the API trusts no other website. It remains the same site, so an ad could still 
 all of `starbugstone.com`, including the blog. Only a separate domain name prevents that, so the
 owner accepts this risk or chooses such a name.
 
-Nothing of this is built. Three reviewers looked at it again in December 2026. All
-three kept the separate origin and advised against writing the frame before the answers
-below: a pretend SDK would prove our own messages, not whether a real ad fills, how long it
-takes or what consent it needs.
+Three reviewers looked at this again in December 2026 and all kept the separate origin. The
+shared package now has both halves of the frame, tested with stand-ins on two origins. The
+game does not use them yet: stand-ins prove our own messages, not whether a real ad fills,
+how long it takes or which consent it needs.
 
 ## Before any real ad
 
@@ -160,7 +181,7 @@ that automatic interstitials exist only once Playgama enables them: they must st
 1. **The ad host exists.** Proposed: `breaks.preprod.prospecthollow.starbugstone.com`, then
    `breaks.prospecthollow.starbugstone.com`. Each needs its own empty folder outside the
    game's, a certificate, its own Playgama registration and `/ads.txt`, and no login, API or
-   other content. Playgama says to register every host that requests ads, and does not say
+   other content. [Set up the ad host](#set-up-the-ad-host) has the steps for preprod. Playgama says to register every host that requests ads, and does not say
    whether that is the frame's host or the page around it.
 2. **Consent has a mechanism.** See below.
 3. **The disclosure is complete.** [Privacy text for real ads](ad-privacy.md) lists the blanks.
@@ -180,7 +201,9 @@ trackers. Consent must come before the first request to Playgama, which is what 
 documented SDK methods take no consent argument.
 
 - **IAB consent tools (TCF).** Playgama is not in the vendor list (version 190, 17 December 2026) and [Prebid's page](https://docs.prebid.org/dev-docs/bidders/playgama.html) says it has
-  no number there. Such a tool can therefore not record a choice about Playgama as a listed vendor.
+  no number there. Such a tool can therefore not record a choice about Playgama as a listed vendor. The shared package
+  needs both: the tool's normal signal, and its own answer about Playgama as a vendor we add.
+  It gives no ad when either is missing or unclear.
 - **Complianz**, used by the blog, [does not cover](https://complianz.io/cross-domain-cookie-consent)
   subdomains outside its WordPress installation. Other tools need a new account or site.
 - **A consent screen in the game.** The publisher terms (5.4) accept "equivalent mechanisms
@@ -196,27 +219,43 @@ The question for Playgama: _for players in the EEA on the Starter tier, do you a
 recorded opt-in, without a TCF string, as the "equivalent mechanism" of 5.4? If so, how must
 we pass it to SDK v0.3, and which recipients, cookies and retention periods must we name?_
 
-### What the frame must do
+### What is left to build for the frame
 
-- Game side: create the frame only after consent and the existing limits; `sandbox` with
-  `allow-scripts`, `allow-same-origin` and, for clicks on an ad, `allow-popups` and
-  `allow-popups-to-escape-sandbox`, never top navigation; `referrerpolicy="origin"`, because
-  the game otherwise hides its address from the frame; accept messages only from that window and
-  exact origin, for that request.
-- Rework the loading step first. Today the ad's dialog opens only when an ad is ready, which
-  leaves a frame inside it without a size, while Playgama wants it visible and focused; and
-  moving a frame reloads it. `LOAD_LIMIT` is three seconds, for the frame,
-  the SDK, `init()` and the ad together. Measure it, and do not load
-  anything before the notice ends to save time.
-- Ready and show are separate: the game rechecks consent, limits and visibility, counts the
-  ad, then lets it show. Every ending of today's break still removes the frame.
-- The game's Close button stays outside the frame. Escape cannot be caught while the ad has
-  focus.
-- The ad host allows only the game to frame it. Withdrawal removes the frame, then opens the
-  host's own page to clear that host's storage and the cookies scripts can reach. The game's
-  storage is never touched. `Clear-Site-Data: "cookies"` is not usable: it would clear every
-  `starbugstone.com` cookie. What was already sent cannot be recalled.
-- Tests use a pretend SDK on two local origins, without network.
+The package creates the frame only after a yes, checks the origin and window of each message,
+keeps the ad host's address as the only one it knows, and clears that host's own storage on
+withdrawal. What was already sent cannot be recalled. This game still has to:
+
+- Replace `PretendBreaks` with `BreakFrame`, and give the frame a place on the page. The ad's
+  dialog must open at its final size before the ad is asked for, because Playgama wants the
+  frame visible and focused, and moving a frame reloads it.
+- Keep the Close button outside the frame, in that dialog. Escape cannot be caught while the ad
+  has focus.
+- Measure `LOAD_LIMIT`. Three seconds cover the frame, the consent platform, the SDK and the ad
+  together. Do not load anything before the notice ends to save time.
+- Retry a failed clearing of the ad host on a later visit. A new yes is asked in full either way.
+- Add the exact ad host as `frame-src` in `backend/public/.htaccess`, and keep `script-src 'self'`.
+
+The ad host's page then calls `serveFrame` with the chosen platform, and its policy allows only
+that platform's and the ad's sources.
+
+### Set up the ad host
+
+For `breaks.preprod.prospecthollow.starbugstone.com`, which can exist before any decision on
+consent because it runs nothing:
+
+1. Create the subdomain with a new empty folder of its own, not inside the folder of the game,
+   the blog or another site, and without PHP application, database or password access.
+2. Issue its certificate and redirect `http` to `https`, except that `/ads.txt` must not end
+   on another host.
+3. Copy the three files of `deploy/ad-host-preprod/`, `.htaccess` included. Game deployments
+   do not copy them.
+4. Check that `/ads.txt` is `text/plain` with the Playgama line, that `/` shows "Nothing runs here
+   yet", and that `/` answers with the `Content-Security-Policy` of the `.htaccess` and without
+   `X-Frame-Options`.
+5. Add its `subdomain=` line to the root file, below. Register the host with Playgama only once
+   Playgama has said which host it wants.
+
+`breaks.prospecthollow.starbugstone.com` waits for the decision to release real ads.
 
 ### Domains and ads.txt
 

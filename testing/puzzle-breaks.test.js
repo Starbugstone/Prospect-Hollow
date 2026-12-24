@@ -9,7 +9,9 @@ import {
   quietResult,
 } from '../src/services/breakRules';
 import { LOAD_LIMIT, NOTICE_SECONDS, createBreakSession } from '../src/services/breakSession';
-import { previewProvider } from '../src/services/breakPreview';
+import { ScriptedBreaks } from 'playgama-consent/pretend';
+import { answerOnce, permit, refuse, requestBreak } from '../src/services/breakConsent';
+import { previewBreaks } from '../src/services/breakPreview';
 import { BREAK_NOTICE, breakMessages } from '../src/data/breakNotice';
 import { PRIVACY_SECTIONS, PRIVACY_SUMMARY } from '../src/data/privacy';
 import { BANDIT_EVENT } from '../src/data/town';
@@ -49,8 +51,8 @@ describe('Where ad breaks can run', () => {
   it('is off until a tester turns the preview on, and off where it is not allowed', () => {
     const storage = memory();
     expect(previewSettings(storage, true)).toBe(null);
-    setPreview({ outcome: 'empty', everyPuzzle: true }, storage);
-    expect(previewSettings(storage, true)).toEqual({ outcome: 'empty', everyPuzzle: true });
+    setPreview({ outcome: 'none', everyPuzzle: true }, storage);
+    expect(previewSettings(storage, true)).toEqual({ outcome: 'none', everyPuzzle: true });
     expect(previewSettings(storage, false)).toBe(null);
     expect(previewSettings(memory({ 'prospect-break-preview': '{"outcome":"live"}' }), true)).toBe(
       null,
@@ -76,11 +78,26 @@ describe('Where ad breaks can run', () => {
     expect(ads.paragraphs[0]).toContain('no real ads today');
   });
 
+  it('prepares an ad host that runs nothing and that only the preprod game may frame', () => {
+    const folder = 'deploy/ad-host-preprod';
+    expect(readdirSync(new URL(`../${folder}`, import.meta.url)).sort()).toEqual([
+      '.htaccess',
+      'ads.txt',
+      'index.html',
+    ]);
+    const rules = read(`${folder}/.htaccess`);
+    expect(rules).toContain("default-src 'none';");
+    expect(rules).toContain('frame-ancestors https://preprod.prospecthollow.starbugstone.com"');
+    expect(rules).not.toMatch(/script-src|X-Frame-Options/);
+    expect(read(`${folder}/index.html`)).not.toMatch(/<script|src=|href=/);
+  });
+
   it('declares exactly the reviewed seller', () => {
     const lines = read('public/ads.txt')
       .split('\n')
       .filter((line) => line && !line.startsWith('#'));
     expect(lines).toEqual(['playgama.com, p_ec3f24d8-b7b1-4f3d-940e-56b2b819d71d, DIRECT']);
+    expect(read('deploy/ad-host-preprod/ads.txt')).toBe(read('public/ads.txt'));
   });
 
   it('is written in both languages, without asking anyone to watch', () => {
@@ -337,6 +354,182 @@ describe('Choice and pacing', () => {
   });
 });
 
+describe('The choice and the consent window', () => {
+  let storage, rules, breaks;
+  beforeEach(() => {
+    storage = memory();
+    rules = createBreakRules({ scope: 'test', storage: () => storage });
+    breaks = new ScriptedBreaks();
+  });
+
+  it('names one permission: the same for On and Ask each time, new after every refusal', () => {
+    expect(rules.yes()).toBe(null);
+    rules.choose('timed');
+    const first = rules.yes();
+    rules.choose('ask');
+    expect(rules.yes()).toBe(first);
+    rules.choose('off');
+    expect(rules.yes()).toBe(null);
+    rules.choose('timed');
+    expect(rules.yes()).not.toBe(first);
+    storage.values['prospect-break-choice-test'] = JSON.stringify({
+      ...JSON.parse(storage.values['prospect-break-choice-test']),
+      yes: undefined,
+    });
+    expect(rules.refresh()).toBe('unset');
+  });
+
+  it('asks the platform only after a yes, and never contacts it for a first refusal', () => {
+    refuse(rules, breaks);
+    expect([breaks.confirms, breaks.forgets]).toEqual([0, 0]);
+    expect(rules.choice.value).toBe('off');
+  });
+
+  it('allows ads only on a clear grant, and clears the platform after anything else', async () => {
+    expect(await permit(rules, breaks, 'timed')).toBe(true);
+    expect(rules.choice.value).toBe('timed');
+    refuse(rules, breaks);
+    expect(breaks.forgets).toBe(1);
+    for (const reply of ['refused', 'none', 'asking', 'pending']) {
+      breaks.reply = reply;
+      expect(await permit(rules, breaks, 'ask'), reply).toBe(false);
+      expect(rules.choice.value, reply).toBe('off');
+    }
+    expect(breaks.forgets).toBe(5);
+  });
+
+  it('leaves the answer of another tab alone, and is Off when the screen goes', async () => {
+    breaks.reply = null;
+    const other = createBreakRules({ scope: 'test', storage: () => storage });
+    const asked = permit(rules, breaks, 'timed');
+    other.choose('off');
+    other.choose('ask');
+    breaks.answer('refused');
+    expect(await asked).toBe(false);
+    expect(rules.refresh()).toBe('ask');
+    const leaving = new AbortController();
+    const left = permit(rules, breaks, 'timed', leaving.signal);
+    leaving.abort();
+    expect(await left).toBe(false);
+    expect(rules.refresh()).toBe('off');
+  });
+
+  it('closes the window as soon as another tab answers', async () => {
+    breaks.reply = null;
+    const asked = permit(rules, breaks, 'timed');
+    createBreakRules({ scope: 'test', storage: () => storage }).choose('off');
+    rules.refresh();
+    expect(breaks.consent).toBe('none');
+    expect(await asked).toBe(false);
+    expect(rules.choice.value).toBe('off');
+  });
+
+  it('is Off while the window is open, and after a reload there', async () => {
+    breaks.reply = null;
+    const asked = permit(rules, breaks, 'timed');
+    const waiting = rules.yes();
+    expect(rules.choice.value).toBe('off');
+    const reloaded = createBreakRules({ scope: 'test', storage: () => storage });
+    expect(reloaded.choice.value).toBe('off');
+    breaks.answer('granted');
+    expect(await asked).toBe(true);
+    expect([rules.choice.value, rules.yes()]).toEqual(['timed', waiting]);
+    // One left unanswered is never continued: the next yes is a new one.
+    const first = rules.propose('ask');
+    expect(first).toBe(waiting);
+    expect(rules.propose('ask')).not.toBe(first);
+  });
+
+  it('never asks again after a question left open, whatever the clock says', () => {
+    let time = 1e12;
+    rules = createBreakRules({ scope: 'test', storage: () => storage, now: () => time });
+    rules.propose('timed');
+    for (const moved of [-1000, 200 * 24 * 60 * 60 * 1000]) {
+      time = 1e12 + moved;
+      expect(rules.refresh()).toBe('off');
+    }
+  });
+
+  it('asks once, in whichever tab answers first', async () => {
+    const other = createBreakRules({ scope: 'test', storage: () => storage });
+    expect(await answerOnce(other, breaks, 'off')).toBe(false);
+    expect(await answerOnce(rules, breaks, 'timed')).toBe(false);
+    expect([breaks.confirms, rules.choice.value]).toEqual([0, 'off']);
+    await permit(other, breaks, 'ask');
+    expect(await answerOnce(rules, breaks, 'timed')).toBe(true);
+    expect([breaks.confirms, rules.choice.value]).toEqual([1, 'ask']);
+    expect(await answerOnce(rules, breaks, 'off')).toBe(false);
+    expect(other.refresh()).toBe('off');
+  });
+
+  it('lasts 180 days from the first yes, whatever is changed in between', async () => {
+    const day = 24 * 60 * 60 * 1000;
+    let time = 1e12;
+    rules = createBreakRules({ scope: 'test', storage: () => storage, now: () => time });
+    await permit(rules, breaks, 'timed');
+    time += 179 * day;
+    expect(await permit(rules, breaks, 'ask')).toBe(true);
+    expect(rules.refresh()).toBe('ask');
+    time += day;
+    expect(rules.refresh()).toBe('unset');
+  });
+
+  it('asks nobody when the browser cannot keep the yes', async () => {
+    storage.setItem = () => {
+      throw new Error('full');
+    };
+    expect(await permit(rules, breaks, 'timed')).toBe(false);
+    expect(breaks.confirms).toBe(0);
+  });
+
+  it('turns itself off when the platform no longer holds the consent, not for lack of an ad', async () => {
+    const ask = async (consent, end = 'none', signal = new AbortController().signal) => {
+      const answer = requestBreak(rules, breaks, { signal });
+      breaks.consent = consent;
+      breaks.requests.at(-1)[end]();
+      return answer;
+    };
+    await permit(rules, breaks, 'timed');
+    expect(await ask('granted')).toBe(null);
+    expect(await ask('granted', 'fill')).toHaveProperty('show');
+    expect(await ask('asking', 'none', AbortSignal.abort())).toBe(null);
+    expect(rules.choice.value).toBe('timed');
+    expect(await ask('asking')).toBe(null);
+    expect(rules.choice.value).toBe('off');
+  });
+
+  it('gives the preview no ad without its own consent', async () => {
+    vi.stubGlobal('localStorage', storage);
+    try {
+      rules.choose('timed');
+      const pretend = previewBreaks('fill', rules);
+      const { signal } = new AbortController();
+      expect(await pretend.request({ signal })).toBe(null);
+      expect(pretend.consent).toBe('asking');
+      storage.setItem('prospect-break-consent-preview', `${rules.yes()} granted`);
+      expect(await pretend.request({ signal })).toHaveProperty('show');
+      refuse(rules, pretend);
+      expect(storage.getItem('prospect-break-consent-preview')).toBe(null);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+// Ends of a request: an ad that stays until aborted, none, a failure, and one far too late.
+const DELAYS = { shown: 400, slow: 60_000, empty: 400, error: 400 };
+const provider =
+  (outcome) =>
+  ({ signal }) =>
+    new Promise((resolve, reject) => {
+      const aborted = new Promise((done) => signal.addEventListener('abort', () => done(null)));
+      aborted.then(resolve);
+      setTimeout(() => {
+        if (outcome === 'error') reject(new Error('Failed'));
+        else resolve(outcome === 'empty' ? null : { show: () => aborted });
+      }, DELAYS[outcome]);
+    });
+
 describe('One break', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
@@ -344,13 +537,13 @@ describe('One break', () => {
   function setup({ timed = true, allowed = () => true, outcome = 'shown', opens = true } = {}) {
     const log = [];
     let signal;
-    const provider = previewProvider(outcome);
+    const request = provider(outcome);
     const session = createBreakSession({
       timed,
       request: (options) => {
         log.push('request');
         signal = options.signal;
-        return provider(options);
+        return request(options);
       },
       mayOpen: allowed,
       onState: (state) => log.push(state),
