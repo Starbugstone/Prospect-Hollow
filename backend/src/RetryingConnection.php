@@ -7,6 +7,8 @@ use Doctrine\DBAL\Exception\DeadlockException;
 /**
  * Every transaction of the app replays when the database aborts it as a deadlock, so work
  * passed to transactional() reads its rows again and keeps side effects (mail, files) outside.
+ * Nested work joins the outer transaction, without a savepoint: a deadlock discards the
+ * savepoints too, and failing to roll back to one would hide the deadlock from the retry.
  */
 final class RetryingConnection extends Connection
 {
@@ -15,9 +17,14 @@ final class RetryingConnection extends Connection
 
     public function transactional(\Closure $func): mixed
     {
-        // Nested work cannot be replayed alone: its outer transaction was aborted with it.
         if ($this->getTransactionNestingLevel() > 0) {
-            return parent::transactional($func);
+            try {
+                return $func($this);
+            } catch (\Throwable $error) {
+                // Half of the nested work may be written: the outer transaction must not commit.
+                $this->setRollbackOnly();
+                throw $error;
+            }
         }
         for ($attempt = 1; ; $attempt++) {
             try {

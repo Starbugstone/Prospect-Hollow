@@ -164,6 +164,112 @@ try {
     } finally {
         $db->get()->rollBack();
     }
+    // A failure in nested work never lets the outer transaction commit the rest.
+    $marker = bin2hex(random_bytes(32));
+    $error = null;
+    try {
+        $db->get()->transactional(function ($connection) use ($marker) {
+            try {
+                $connection->transactional(function ($connection) use ($marker) {
+                    $connection->insert('identities', ['email_hash' => $marker]);
+                    throw new ApiError(422, 'Nested failure.');
+                });
+            } catch (ApiError) {
+            }
+        });
+    } catch (Throwable $error) {
+    }
+    check($error !== null, 'swallowed nested failures cannot commit');
+    check(
+        $db->get()->getTransactionNestingLevel() === 0 &&
+            $db
+                ->get()
+                ->fetchOne('SELECT email_hash FROM identities WHERE email_hash=?', [$marker]) ===
+                false,
+        'a failed nested write is rolled back with its transaction',
+    );
+    // A real deadlock inside nested work, as when a corrected save records its event: the
+    // database has already discarded every savepoint when it reports the deadlock.
+    $ours = bin2hex(random_bytes(32));
+    $theirs = bin2hex(random_bytes(32));
+    $written = bin2hex(random_bytes(32));
+    foreach ([$ours, $theirs] as $hash) {
+        $db->get()->insert('identities', ['email_hash' => $hash]);
+    }
+    $lock = 'SELECT email_hash FROM identities WHERE email_hash=? FOR UPDATE';
+    $db->get()->close();
+    [$parent, $child] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, 0);
+    stream_set_timeout($parent, 15);
+    stream_set_timeout($child, 15);
+    $pid = pcntl_fork();
+    if ($pid < 0) {
+        throw new RuntimeException('Could not fork the nested deadlock.');
+    }
+    if ($pid === 0) {
+        fclose($parent);
+        try {
+            (new Database())
+                ->get()
+                ->transactional(function ($connection) use ($child, $ours, $theirs, $lock) {
+                    $connection->fetchOne($lock, [$theirs]);
+                    // MySQL aborts the transaction that wrote less.
+                    for ($n = 0; $n < 20; $n++) {
+                        $row = ['email_hash' => bin2hex(random_bytes(32))];
+                        $connection->insert('identities', $row);
+                        $connection->delete('identities', $row);
+                    }
+                    fwrite($child, "theirs locked\n");
+                    if (fgets($child) !== "ours locked\n") {
+                        throw new RuntimeException('Missing nested barrier.');
+                    }
+                    // PostgreSQL aborts the transaction that waited first.
+                    usleep(300000);
+                    $connection->fetchOne($lock, [$ours]);
+                });
+            exit(0);
+        } catch (Throwable $error) {
+            fwrite(STDERR, get_class($error) . ': ' . $error->getMessage() . "\n");
+            exit(21);
+        }
+    }
+    fclose($child);
+    $attempts = 0;
+    $db->get()->transactional(function ($connection) use (
+        $parent,
+        $ours,
+        $theirs,
+        $written,
+        $lock,
+        &$attempts,
+    ) {
+        $attempts++;
+        $connection->fetchOne($lock, [$ours]);
+        $connection->insert('identities', ['email_hash' => $written]);
+        if ($attempts === 1) {
+            if (fgets($parent) !== "theirs locked\n") {
+                throw new RuntimeException('Missing nested barrier.');
+            }
+            fwrite($parent, "ours locked\n");
+        }
+        $connection->transactional(fn($connection) => $connection->fetchOne($lock, [$theirs]));
+    });
+    fclose($parent);
+    pcntl_waitpid($pid, $exit);
+    check(
+        pcntl_wifexited($exit) && pcntl_wexitstatus($exit) === 0,
+        'the other transaction of the nested deadlock commits',
+    );
+    check($attempts === 2, 'a real nested deadlock replays the outer transaction once');
+    check(
+        $db->get()->getTransactionNestingLevel() === 0 &&
+            (int) $db
+                ->get()
+                ->fetchOne('SELECT COUNT(*) FROM identities WHERE email_hash=?', [$written]) === 1,
+        'the replayed transaction commits its write once',
+    );
+    foreach ([$ours, $theirs, $written] as $hash) {
+        $db->get()->delete('identities', ['email_hash' => $hash]);
+    }
     foreach (['email change', 'account erasure', 'sign-out'] as $operation) {
         $owner = account($signInIp);
         $player = $db->get()->fetchAssociative('SELECT * FROM players WHERE id=?', [$owner['id']]);
