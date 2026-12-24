@@ -494,7 +494,7 @@ try {
         [
             'town_favourites' => [
                 'player_id' => $named['id'],
-                'town_id' => $hostTown['townId'],
+                'town_id' => $privateHome['townId'],
                 'created_at' => time(),
             ],
             'town_history' => [
