@@ -1,6 +1,7 @@
 import js from '@eslint/js';
 import vue from 'eslint-plugin-vue';
 import globals from 'globals';
+import frenchText from './scripts/eslint-french-text.js';
 
 // Everything drawn over a settlement map (AGENTS.md, settlement maps): the maps, every
 // component TownView mounts inside `.town-map-frame` and every component those draw.
@@ -102,6 +103,13 @@ export default [
         },
       ],
     },
+  },
+  {
+    // Players read the game in English or French. The admin panel is English only.
+    files: ['src/**/*.{js,vue}'],
+    ignores: ['src/admin/**'],
+    plugins: { hollow: { rules: { 'french-text': frenchText } } },
+    rules: { 'hollow/french-text': 'error' },
   },
   {
     // The maps stay uncluttered (AGENTS.md, settlement maps): lists, dropdowns and
