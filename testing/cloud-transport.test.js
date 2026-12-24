@@ -205,7 +205,11 @@ it('words a lost connection the same in every browser, with French text', async 
   expect(firstDownload).toHaveProperty([
     'The server could not be reached. Check your connection and try again.',
   ]);
-  for (const cause of [new TypeError('Failed to fetch'), new DOMException('', 'TimeoutError')]) {
+  for (const cause of [
+    new TypeError('Failed to fetch'),
+    new DOMException('', 'TimeoutError'),
+    null,
+  ]) {
     fetch.mockRejectedValueOnce(cause);
     const error = await request('villages/abc', undefined, 'GET', true).catch((e) => e);
     expect(error.message).toBe(
@@ -311,7 +315,7 @@ it('attaches a town only once its progress is stored', async () => {
   expect(fetch).not.toHaveBeenCalled();
   expect(townStorage.active().meta.attachment).toBeFalsy();
   full = false;
-  await expect(attachLocal('Acre Hollow')).rejects.toThrow();
+  await expect(attachLocal('Acre Hollow')).rejects.toThrow('could not be reached');
   expect(fetch).toHaveBeenCalledOnce();
 });
 it.each(['attachment', 'creation'])(

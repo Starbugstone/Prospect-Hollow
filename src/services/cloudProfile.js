@@ -89,7 +89,7 @@ export async function request(
   const response = await backgroundJson
     .run('fetchText', { url, options }, () => fetchCloudReply({ url, options }))
     .catch((cause) => {
-      if (cause.workerStopped) throw cause;
+      if (cause?.workerStopped) throw cause;
       // Offline or timed out: each browser words this differently, in its own language.
       throw new Error('The server could not be reached. Check your connection and try again.', {
         cause,
