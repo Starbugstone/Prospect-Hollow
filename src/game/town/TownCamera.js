@@ -18,6 +18,12 @@ const point = (x, y, z) => new THREE.Vector3(x, y, z);
 export { CAMERA_FOCUS_HEIGHT };
 export const CAMERA_MIN_DISTANCE = 7;
 
+// The part of the map a framed town fills, from its middle (0) to its edges (±1). On a
+// newcomer's phone Ada's bubble covers the foot of the map and names hide there
+// (projectLabelPositions), so the first plots stand above it.
+const FRAME = { top: 0.92, bottom: -0.92 };
+const NEWCOMER_FRAME = { top: 0.92, bottom: -0.42 };
+
 export function frameTown(d) {
   if (d.eventCamera) return;
   if (!d.anchors?.length) return;
@@ -84,8 +90,10 @@ export function frameTown(d) {
   const direction = point(0.28, 0.72, 0.64).normalize();
   const right = point(0, 1, 0).cross(direction).normalize();
   const up = direction.clone().cross(right).normalize();
-  const vertical = Math.tan(THREE.MathUtils.degToRad(d.camera.fov / 2)) * 0.92;
-  const horizontal = vertical * d.camera.aspect;
+  const frame = intimate ? NEWCOMER_FRAME : FRAME;
+  const view = Math.tan(THREE.MathUtils.degToRad(d.camera.fov / 2));
+  const vertical = (view * (frame.top - frame.bottom)) / 2;
+  const horizontal = view * frame.top * d.camera.aspect;
   let distance = d.controls.minDistance;
   for (const corner of corners) {
     const offset = corner.sub(target),
@@ -96,6 +104,7 @@ export function frameTown(d) {
       depth + Math.abs(offset.dot(up)) / vertical,
     );
   }
+  target.addScaledVector(up, (-view * distance * (frame.top + frame.bottom)) / 2);
   // Taller garden parcels and the airport lift the framed box's centre off the
   // ground, and zoom stopped short of that floating point. Orbit the ground point
   // on the same sight line instead: the framed view is unchanged.
