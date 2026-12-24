@@ -564,7 +564,7 @@ export function createSyncService({
           sequence: local.meta.sequence,
           body: {
             baseRevision: local.meta.baseRevision,
-            profile: keepHonours(profile, local.profile),
+            profile: keepHonours(jsonCopy(profile), local.profile),
             uploadId: crypto.randomUUID(),
           },
         };

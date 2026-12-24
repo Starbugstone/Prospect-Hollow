@@ -4,6 +4,7 @@ import { createSyncService, storedInFull, uploadBlocked } from '../src/services/
 import { backgroundJson } from '../src/services/backgroundJson';
 import { recoveryStore } from '../src/services/recoveryStore';
 import { createPinia, setActivePinia } from 'pinia';
+import { ref } from 'vue';
 import { useCampaignStore } from '../src/stores/campaignStore';
 const { backups, outbox } = vi.hoisted(() => ({ backups: new Map(), outbox: new Map() }));
 vi.mock('../src/services/recoveryStore', () => ({
@@ -610,6 +611,18 @@ it('archives consecutive conflicts and history replacements without erasing any 
   await sync.overwriteRecovery(townStorage.active().meta.id, review);
   expect(townStorage.active().profile.town.coins).toBe(10);
   expect(backups.get(second).profile.town.coins).toBe(21);
+});
+it('restores a save a screen kept in reactive state, which IndexedDB cannot clone', async () => {
+  setupAccount();
+  townStorage.save(profile(10));
+  api.mockResolvedValue(remote(2, 10));
+  await sync.sync();
+  const { id } = townStorage.active().meta;
+  const choice = ref({ revision: 1, profile: profile(5) });
+  api.mockResolvedValue(remote(3, 5));
+  await sync.restore(id, choice.value.profile);
+  expect(townStorage.active().profile.town.coins).toBe(5);
+  expect(townStorage.active().meta).toMatchObject({ baseRevision: 3, pending: null });
 });
 it('preserves gameplay accepted while an archive transaction is still committing', async () => {
   const { recoveryStore } = await import('../src/services/recoveryStore');
