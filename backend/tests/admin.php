@@ -93,10 +93,16 @@ final class Interruption implements Driver\Middleware
 function interruptedCall(string $sql, Closure $action, array $call): array
 {
     global $adminApi, $auth, $saves, $public;
-    $database = new Database(
-        (new Configuration())->setMiddlewares([new Interruption($sql, $action)]),
-    );
     $usual = $adminApi;
+    // Requests made by the interruption are others: they use their own connection.
+    $meanwhile = function () use ($usual, $action) {
+        global $adminApi;
+        $adminApi = $usual;
+        $action();
+    };
+    $database = new Database(
+        (new Configuration())->setMiddlewares([new Interruption($sql, $meanwhile)]),
+    );
     $admins = new AdminAuth($database, $auth);
     $adminApi = new AdminController(
         $auth,
@@ -1731,7 +1737,48 @@ try {
         adminLogin($raced['username'], $reset['password'])['stage'] === 'change',
         'the reset password still signs in',
     );
+    // The first required change was sent twice: the second one cannot replace the password.
+    $twice = newAdmin('twice-');
+    $session = adminLogin($twice['username'], $twice['password']);
+    $first = 'the first password that was sent';
+    status(
+        403,
+        interruptedCall(
+            'SELECT * FROM admins WHERE id=? FOR UPDATE',
+            fn() => status(
+                200,
+                adminCall('POST', 'password', ['password' => $first], $session),
+                'first of two changes',
+            ),
+            ['POST', 'password', ['password' => 'the second password that was sent'], $session],
+        ),
+        'second of two changes',
+    );
+    check(
+        adminLogin($twice['username'], $first)['stage'] === 'enroll',
+        'the first of two changes keeps its password',
+    );
     [, $remover] = fullAdmin('remover-', 'correct horse battery staple');
+    $gone = newAdmin('gone-');
+    $goneId = $adminIds[array_key_last($adminIds)];
+    status(
+        404,
+        interruptedCall(
+            'UPDATE admins SET password_hash',
+            fn() => $admins->delete(AdminAuth::SERVER, $goneId),
+            ['POST', "admins/$goneId/reset-password", (object) [], $remover],
+        ),
+        'password reset after a deletion',
+    );
+    check(
+        !$db
+            ->get()
+            ->fetchOne(
+                "SELECT id FROM admin_audit WHERE action='admin_password_reset' AND target=?",
+                [$gone['username']],
+            ),
+        'a reset of a deleted admin is not logged',
+    );
     status(
         404,
         interruptedCall(

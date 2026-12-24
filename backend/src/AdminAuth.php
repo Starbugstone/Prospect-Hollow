@@ -195,6 +195,12 @@ final class AdminAuth
         }
         return ['stage' => $stage];
     }
+    private static function requireStage(array $session, array $stages): void
+    {
+        if (!in_array($session['stage'], $stages, true)) {
+            throw new ApiError(403, 'Finish signing in first.', ['stage' => $session['stage']]);
+        }
+    }
     public function session(Request $r, bool $mutation = false, array $stages = ['full']): array
     {
         $token = $r->cookies->get($this->cookieName(), '');
@@ -219,9 +225,7 @@ final class AdminAuth
         ) {
             throw new ApiError(403, 'Refresh this page before trying again.');
         }
-        if (!in_array($session['stage'], $stages, true)) {
-            throw new ApiError(403, 'Finish signing in first.', ['stage' => $session['stage']]);
-        }
+        self::requireStage($session, $stages);
         if ((int) $session['used_at'] < $now - 60) {
             $db->update(
                 'admin_sessions',
@@ -367,12 +371,14 @@ final class AdminAuth
     public function changePassword(Request $r, array $body): array
     {
         SaveService::keys($body, ['current', 'password']);
-        $s = $this->session($r, true, ['change', 'full']);
-        return $this->database->get()->transactional(function ($db) use ($s, $body) {
+        $stages = ['change', 'full'];
+        $s = $this->session($r, true, $stages);
+        return $this->database->get()->transactional(function ($db) use ($s, $body, $stages) {
             $admin = $db->fetchAssociative('SELECT * FROM admins WHERE id=? FOR UPDATE', [
                 $s['admin_id'],
             ]);
-            // A reset by another admin meanwhile ended this session with its old password.
+            // Meanwhile a reset by another admin may have ended this session, or a second
+            // request of the same one may have made the required change already.
             $s['stage'] = $db->fetchOne(
                 'SELECT stage FROM admin_sessions WHERE token_hash=? FOR UPDATE',
                 [$s['token_hash']],
@@ -380,6 +386,7 @@ final class AdminAuth
             if (!$admin || !$s['stage']) {
                 throw new ApiError(401, 'Please sign in.');
             }
+            self::requireStage($s, $stages);
             if (
                 $s['stage'] === 'full' &&
                 !self::verifyPassword(
@@ -489,7 +496,10 @@ final class AdminAuth
         $password = self::temporaryPassword();
         $hash = self::hashPassword($password);
         $this->database->get()->transactional(function ($db) use ($actor, $id, $admin, $hash) {
-            $db->update('admins', ['password_hash' => $hash, 'must_change' => 1], ['id' => $id]);
+            $change = ['password_hash' => $hash, 'must_change' => 1];
+            if (!$db->update('admins', $change, ['id' => $id])) {
+                throw new ApiError(404, 'No admin has that ID.');
+            }
             $db->delete('admin_sessions', ['admin_id' => $id]);
             $this->audit($actor, 'admin_password_reset', $admin['username']);
         });
