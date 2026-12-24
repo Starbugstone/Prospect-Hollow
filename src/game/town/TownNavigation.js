@@ -13,7 +13,21 @@ const CELL = 4,
   SIDES = 12,
   EPS = 1e-6,
   BOUNDS_SLACK = 1e-9;
+// Kept plots hand the same footprint objects to every new index: measure each once.
+const measuredBounds = new WeakMap();
 function obstacleBounds(o) {
+  let bounds = measuredBounds.get(o);
+  if (!bounds) {
+    bounds = measureBounds(o);
+    // The circle around those bounds, to clear a slanted line their box still touches.
+    bounds.x = (bounds.minX + bounds.maxX) / 2;
+    bounds.z = (bounds.minZ + bounds.maxZ) / 2;
+    bounds.reach = Math.hypot(bounds.maxX - bounds.x, bounds.maxZ - bounds.z);
+    measuredBounds.set(o, bounds);
+  }
+  return bounds;
+}
+function measureBounds(o) {
   return o.polygon
     ? {
         minX: Math.min(...o.polygon.map((p) => p[0])),
@@ -252,27 +266,47 @@ export class TownNavigation {
   }
   // Visits footprints near the swept segment at the walker's height until `visit`
   // returns false. A footprint spanning several cells may be visited more than once.
+  // Only the cells along the segment are read, not its whole bounding box: a street leg
+  // crossing the town diagonally would otherwise scan every building in it.
   eachNearSegment(a, b, margin, visit) {
     const minX = Math.min(a[0], b[0]) - margin - EPS,
       maxX = Math.max(a[0], b[0]) + margin + EPS,
       minZ = Math.min(a[2], b[2]) - margin - EPS,
       maxZ = Math.max(a[2], b[2]) + margin + EPS;
-    for (
-      let x = Math.floor((Math.min(a[0], b[0]) - margin) / CELL);
-      x <= Math.floor((Math.max(a[0], b[0]) + margin) / CELL);
-      x++
-    )
-      for (
-        let z = Math.floor((Math.min(a[2], b[2]) - margin) / CELL);
-        z <= Math.floor((Math.max(a[2], b[2]) + margin) / CELL);
-        z++
-      )
-        for (const o of this.cells.get(cellKey(x, z)) ?? []) {
+    const dx = b[0] - a[0],
+      dz = b[2] - a[2],
+      lengthSquared = dx * dx + dz * dz;
+    for (let x = Math.floor(minX / CELL); x <= Math.floor(maxX / CELL); x++) {
+      // The stretch of the segment within reach of this column of cells.
+      let from = 0,
+        to = 1;
+      if (Math.abs(dx) > EPS) {
+        const enter = (x * CELL - margin - EPS - a[0]) / dx,
+          leave = ((x + 1) * CELL + margin + EPS - a[0]) / dx;
+        from = Math.min(1, Math.max(0, Math.min(enter, leave)));
+        to = Math.max(0, Math.min(1, Math.max(enter, leave)));
+      }
+      const z1 = a[2] + dz * from,
+        z2 = a[2] + dz * to;
+      const last = Math.floor((Math.max(z1, z2) + margin + EPS) / CELL);
+      for (let z = Math.floor((Math.min(z1, z2) - margin - EPS) / CELL); z <= last; z++) {
+        const cell = this.cells.get(cellKey(x, z));
+        if (!cell) continue;
+        for (const o of cell) {
           const bounds = this.bounds.get(o);
           if (bounds.maxX < minX || bounds.minX > maxX || bounds.maxZ < minZ || bounds.minZ > maxZ)
             continue;
+          // Farther from the line than the circle around the footprint: clear.
+          const t = Math.max(
+            0,
+            Math.min(1, ((bounds.x - a[0]) * dx + (bounds.z - a[2]) * dz) / (lengthSquared || 1)),
+          );
+          const gap = Math.hypot(bounds.x - a[0] - t * dx, bounds.z - a[2] - t * dz);
+          if (gap > bounds.reach + margin + BOUNDS_SLACK) continue;
           if ((sameHeight(o, a) || sameHeight(o, b)) && !visit(o)) return false;
         }
+      }
+    }
     return true;
   }
   clear(p, margin = NPC_MARGIN) {
