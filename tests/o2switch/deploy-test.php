@@ -194,6 +194,42 @@ try {
     verify($exit === 0, "An overlapping poll must exit 0: $exit $output");
     flock($lock, LOCK_UN);
     fclose($lock);
+    // Root ignores directory permissions, so only an ordinary user can meet this failure.
+    if (posix_geteuid() !== 0) {
+        chmod("$root/state", 0500);
+        [$exit, $output] = $run('disable');
+        chmod("$root/state", 0700);
+        verify(
+            $exit !== 0 &&
+                is_file("$root/state/enabled") &&
+                !str_contains($output, 'polling disabled'),
+            "A disable that cannot remove state/enabled must exit nonzero: $exit $output",
+        );
+    }
+    // The wrapper the runbook and cron call, while another command holds its lock.
+    mkdir("$root/control");
+    copy(__DIR__ . '/../../scripts/o2switch/run.sh', "$root/control/run.sh");
+    $busy = fopen("$root/poll.lock", 'c');
+    flock($busy, LOCK_EX);
+    foreach (['deploy' => 1, 'disable' => 1, 'poll' => 0] as $command => $expected) {
+        $lines = [];
+        exec(
+            'bash ' .
+                escapeshellarg("$root/control/run.sh") .
+                ' ' .
+                escapeshellarg(PHP_BINARY) .
+                " $command 2>&1",
+            $lines,
+            $exit,
+        );
+        $output = implode("\n", $lines);
+        verify(
+            $exit === $expected && ($expected === 0) === ($output === ''),
+            "run.sh $command under the wrapper lock: $exit $output",
+        );
+    }
+    flock($busy, LOCK_UN);
+    fclose($busy);
     [$exit, $output] = $run('disable');
     verify(
         $exit === 0 && !is_file("$root/state/enabled"),
