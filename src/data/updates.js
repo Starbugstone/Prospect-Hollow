@@ -2,6 +2,11 @@
 // text are English keys for t(); add the French text to src/i18n/fr.json.
 const UPDATES = [
   {
+    date: '2026-12-24',
+    title: 'Chest tiers that really pay more',
+    text: 'From level 37, a high score or a quick finish makes its chest Radiant or Celestial. A Radiant chest adds coins to whatever prize you win; a Celestial chest adds twice as many and gives mine powers in pairs. Crystal chests pay exactly what they did before, moves stay unlimited, and a slower finish only misses the bonus.',
+  },
+  {
     date: '2026-11-17',
     title: 'Beyond New Hollow: two new eras on the Moon',
     text: 'New Hollow outgrows its first ring in New Hollow Rising: the crater widens, twelve new buildings rise on an outer ring, a little tram circles the new streets and the first Moon-born children walk to the Crater School. Five Moon buildings modernize, and Hollowborn Square adds a moonstone monument. Then, in The Quiet Signal, a black stone beyond the far rim starts to pulse, and a new neighbourhood grows round it to listen, understand and answer.',

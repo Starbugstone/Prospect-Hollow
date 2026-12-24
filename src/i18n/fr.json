@@ -4369,5 +4369,7 @@
   "Chest tiers": "Rangs des coffres",
   "NO ROOM FOR ONE · +{coins} COINS": "PLUS DE PLACE POUR UN · +{coins} PIÈCES",
   "{tier} bonus: +{coins} coins": "Bonus {tier} : +{coins} pièces",
-  "A higher score or a faster finish makes a chest Radiant or Celestial, which adds coins to its prize.": "Un meilleur score ou un temps plus rapide rend un coffre Radieux ou Céleste, ce qui ajoute des pièces à son lot."
+  "A higher score or a faster finish makes a chest Radiant or Celestial, which adds coins to its prize.": "Un meilleur score ou un temps plus rapide rend un coffre Radieux ou Céleste, ce qui ajoute des pièces à son lot.",
+  "Chest tiers that really pay more": "Des rangs de coffre qui rapportent vraiment plus",
+  "From level 37, a high score or a quick finish makes its chest Radiant or Celestial. A Radiant chest adds coins to whatever prize you win; a Celestial chest adds twice as many and gives mine powers in pairs. Crystal chests pay exactly what they did before, moves stay unlimited, and a slower finish only misses the bonus.": "À partir du niveau 37, un score élevé ou un temps rapide rend son coffre Radieux ou Céleste. Un coffre Radieux ajoute des pièces au lot gagné, quel qu’il soit ; un coffre Céleste en ajoute deux fois plus et donne les bonus de la mine par deux. Les coffres Cristal rapportent exactement comme avant, les coups restent illimités et un temps plus lent fait seulement manquer le bonus."
 }
