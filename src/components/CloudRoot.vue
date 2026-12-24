@@ -196,7 +196,7 @@ import { createTownHandoff } from '../services/townHandoff';
 import { createSyncScheduler } from '../services/syncScheduler';
 import { deferSync } from '../services/syncIdle';
 import { describeSaveState } from '../services/saveStatus';
-import { UNCHOSEN_LOADS, uploadBlocked } from '../services/syncService';
+import { UNCHOSEN_LOADS, checksCloudOnReturn, uploadBlocked } from '../services/syncService';
 import { syncTownParam } from '../services/appRoute';
 import { receivedDistinctions } from '../data/playerDistinctions';
 import GameIcon from './GameIcon.vue';
@@ -514,11 +514,10 @@ function schedule() {
 function resume() {
   if (document.hidden || !cloud.account || cloud.sessionExpired || !canSync()) return;
   scheduler.resume();
-  // A clean town may have changed on another device, and a blocked one may have been
-  // reset by support. Check only on return, at most once per minute, never on every
-  // local checkpoint or storage event.
+  // Check only on return, at most once per minute, never on every local checkpoint or
+  // storage event.
   const meta = townStorage.activeMeta();
-  if ((!meta?.dirty || uploadBlocked(meta)) && !meta?.pending && Date.now() - lastResume > 60000) {
+  if (checksCloudOnReturn(meta) && Date.now() - lastResume > 60000) {
     lastResume = Date.now();
     syncNow();
   }

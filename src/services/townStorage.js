@@ -501,9 +501,9 @@ export function createTownStorage({
     creation(body) {
       write(`${CREATION_PREFIX}${this.auth().account?.id}`, body);
     },
-    attachment(body, sequence) {
+    attachment(body, sequence, owner) {
       const current = this.active();
-      current.meta.attachment = body ? { body, sequence } : null;
+      current.meta.attachment = body ? { body, sequence, owner } : null;
       persist(current);
     },
     renameLocal(name) {

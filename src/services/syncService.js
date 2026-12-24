@@ -21,6 +21,10 @@ export const UNCHOSEN_LOADS = ['support', 'correction'];
 export const uploadBlocked = (meta) =>
   !!meta?.uploadError &&
   (UNSUPPORTED.includes(meta.uploadError.code) || meta.uploadError.sequence === meta.sequence);
+// Returning to the game reads the cloud once: a clean town may have changed on another device,
+// and a blocked one may have been reset by support even though it keeps its rejected upload.
+export const checksCloudOnReturn = (meta) =>
+  uploadBlocked(meta) || (!meta?.dirty && !meta?.pending);
 // Recovery copies used to live inline in the town record; they move to the recovery store.
 export const legacyRecovery = (recovery, owner, townId) => ({
   ...recovery,
@@ -105,6 +109,10 @@ export function createSyncService({
     const { profile, ...descriptor } = saved;
     return descriptor;
   }
+  // A local save is replaced only while no puzzle runs on it, and progress the cloud does
+  // not hold only with its stored backup. A puzzle that ends while an answer is awaited makes
+  // canApply true for a save nobody backed up, so both are checked when committing.
+  const canReplace = (id, r, recovery = null) => canApply(id) && (!r.meta.dirty || !!recovery);
   async function accept(
     id,
     owner,
@@ -148,7 +156,7 @@ export function createSyncService({
       if (result.revision < r.meta.baseRevision) return false;
       if (pending && r.meta.pending?.body.uploadId !== pending.body.uploadId) return false;
       if (pending?.replace) {
-        if (r.meta.sequence !== sequence || !canApply(id)) {
+        if (r.meta.sequence !== sequence || !recovery || !canApply(id)) {
           const { profile, ...summary } = result;
           r.meta.conflict = summary;
           r.meta.pending = null;
@@ -162,7 +170,7 @@ export function createSyncService({
       if (corrected) {
         // Newer progress, a running puzzle, or a backup not taken because a puzzle was
         // running a moment ago: the corrected save loads later, backing up first.
-        if (r.meta.sequence !== sequence || !canApply(id) || !recovery) {
+        if (r.meta.sequence !== sequence || !recovery || !canApply(id)) {
           const { profile, ...summary } = result;
           r.meta.conflict = summary;
           r.meta.pending = null;
@@ -173,8 +181,7 @@ export function createSyncService({
         r.profile = keepHonours(result.profile, r.profile);
         replaced = true;
       }
-      if (downloaded && (r.meta.sequence !== sequence || r.meta.dirty || !canApply(id)))
-        return false;
+      if (downloaded && (r.meta.sequence !== sequence || !canReplace(id, r))) return false;
       if (downloaded) {
         r.profile = keepHonours(result.profile, r.profile);
         replaced = true;
@@ -221,7 +228,11 @@ export function createSyncService({
         r.meta.pending = null;
         // A running mine stays entirely local. Its final village changes join the
         // recovery copy when we can safely apply the server save on return.
-        if (!eligible(id, owner) || !canApply(id) || r.meta.sequence !== before.meta.sequence)
+        if (
+          !eligible(id, owner) ||
+          !canReplace(id, r, recovery) ||
+          r.meta.sequence !== before.meta.sequence
+        )
           return;
         if (r.meta.dirty) r.meta.recovery = recovery;
         // The server copy wins, but the town never loses an earned honour.
@@ -248,10 +259,12 @@ export function createSyncService({
         acceptedProfile = r.profile;
         gameplayChanged = applicationKey(r.profile) !== applicationKey(previousProfile);
       });
-    if (before?.meta.pending?.snapshot && !(await entry(id, owner))?.meta.pending)
-      await recoveries.removeUpload(before.meta.pending.body.uploadId, owner, id).catch(() => {});
+    // The game loads the stored copy before anything else is awaited: until then its next
+    // save would write the replaced progress over it.
     if (committed && replaced && gameplayChanged) applied(id, acceptedProfile);
     else if (committed && replaced) integrityApplied(id, acceptedProfile?.integrity);
+    if (before?.meta.pending?.snapshot && !(await entry(id, owner))?.meta.pending)
+      await recoveries.removeUpload(before.meta.pending.body.uploadId, owner, id).catch(() => {});
   }
   async function stage(id, owner, pending) {
     pending = {

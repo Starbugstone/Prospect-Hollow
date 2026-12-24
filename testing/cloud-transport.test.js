@@ -243,6 +243,25 @@ it('allows a new attachment name after a definitive rejection without renaming t
   expect(posted[0].townId).toBe(posted[1].townId);
   expect(townStorage.active().meta.name).toBe('New Name');
 });
+it('repeats an uncertain attachment for its own account only', async () => {
+  const { attachLocal } = await import('../src/services/cloudProfile');
+  const posted = [];
+  fetch.mockImplementation(async (_url, options) => {
+    if (options.method === 'POST') posted.push(JSON.parse(options.body));
+    throw new Error('Offline');
+  });
+  const attach = async (account, name) => {
+    townStorage.account({ id: account });
+    configureSync({});
+    await expect(attachLocal(name)).rejects.toThrow();
+    return posted.at(-1);
+  };
+  const first = await attach('account-a', 'Acre Hollow');
+  expect(await attach('account-a', 'Second Name')).toEqual(first);
+  const second = await attach('account-b', 'Brook River');
+  expect(second.name).toBe('Brook River');
+  expect(second.uploadId).not.toBe(first.uploadId);
+});
 it('recovers a lost creation response under its original UUID even if the requested name changes', async () => {
   const account = { id: 'account-a' };
   townStorage.account(account);

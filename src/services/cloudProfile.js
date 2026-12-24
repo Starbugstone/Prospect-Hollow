@@ -319,7 +319,9 @@ export async function attachLocal(name) {
           'This town is already on your account. Open it from your town list; your local town is kept.',
         );
       // This save-level retry is durable, including an acknowledgment lost during attachment.
-      const saved = local.meta.attachment;
+      // Another account never repeats it: the name and the progress were that player's choice.
+      const attempt = local.meta.attachment;
+      const saved = attempt && (attempt.owner ?? owner) === owner ? attempt : null;
       const body = saved
         ? saved.body
         : {
@@ -330,7 +332,7 @@ export async function attachLocal(name) {
             profile: prepareIntegritySnapshot(local.profile),
           };
       const sequence = saved?.body === body ? saved.sequence : local.meta.sequence;
-      townStorage.attachment(body, sequence);
+      townStorage.attachment(body, sequence, owner);
       let result;
       try {
         result = await request('towns', body);
