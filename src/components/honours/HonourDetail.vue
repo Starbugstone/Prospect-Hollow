@@ -28,8 +28,13 @@
             ><span v-if="rank.earned.dated" aria-hidden="true">✓ </span>{{ rank.earned.text
             }}<template v-if="rank.earned.evidence"> · {{ rank.earned.evidence }}</template></small
           >
-          <small v-else-if="rank.next" class="honour-detail-next">{{ t('Next rank') }}</small>
-          <small v-else>{{ t('Not yet earned') }}</small>
+          <small v-else :class="{ 'honour-detail-next': rank.next }">{{
+            t(
+              rank.next && rank.definition.rank > model.definition.rank
+                ? 'Next rank'
+                : 'Not yet earned',
+            )
+          }}</small>
         </span>
         <HonourProgress
           v-if="rank.next && (model.progress || model.chips || model.checks)"

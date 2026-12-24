@@ -2803,6 +2803,7 @@
   "Now in {current} · next milestone: reach {era}": "Ère actuelle : {current} · prochaine étape : atteindre « {era} »",
   "{power} at {quantity}": "{power} à {quantity}",
   "Next rank · {metal} · {name} — {popup}": "Rang suivant · {metal} · {name} — {popup}",
+  "Still open · {metal} · {name} — {popup}": "Encore à obtenir · {metal} · {name} — {popup}",
   "New rank": "Nouveau rang",
   "Powers": "Pouvoirs",
   "Next rank": "Rang suivant",

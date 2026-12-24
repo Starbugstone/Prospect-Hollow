@@ -282,14 +282,20 @@ export function describeFamily(
       evidence: evidenceText(earned.evidence),
       dated: !!earned.at,
     },
-    // A family keeps its highest rank on show and names the next one.
+    // A family keeps its highest rank on show and names the next one, or the rank still
+    // open below it (HonourDetail words that one "Not yet earned").
     nextRank:
       earned && next
-        ? t('Next rank · {metal} · {name} — {popup}', {
-            metal: metalLabel(next.definition.metal),
-            name: t(next.definition.name),
-            popup: popupText(next.definition),
-          })
+        ? t(
+            next.definition.rank < definition.rank
+              ? 'Still open · {metal} · {name} — {popup}'
+              : 'Next rank · {metal} · {name} — {popup}',
+            {
+              metal: metalLabel(next.definition.metal),
+              name: t(next.definition.name),
+              popup: popupText(next.definition),
+            },
+          )
         : '',
     progress:
       next && next.progress.goal > 0

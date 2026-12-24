@@ -471,6 +471,17 @@ describe('The honour detail', () => {
     expect(rungs(ages)[0]).toContain('Reach River &amp; Rail Boom.');
   });
 
+  it('never calls a rank skipped below the metal held the next rank', async () => {
+    campaign.honours = earn(campaign.honours, ['fusion-gold']);
+    const silver = rungs(await detail('fusion'))[1];
+    expect(silver).toContain('Not yet earned');
+    expect(silver).toContain('aria-label="Bonus fusions"');
+    expect(silver).not.toContain('Next rank');
+    const shown = card(await collection(campaign), 'fusion');
+    expect(shown).toContain('Still open · Silver · Fusion Master — 6 different fusions performed');
+    expect(shown).not.toContain('Next rank');
+  });
+
   it('summarises explored seams in the detail instead of listing every eligible level', async () => {
     campaign.honours.counts.continuousLevels = { 'level-1': 1, 'level-2': 1 };
     const html = await detail('seam-explorer');
