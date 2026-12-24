@@ -344,10 +344,10 @@ const finish = (selection) => {
   if (phase.value === 'opened') return;
   clearTimers();
   const granted = campaign.claimChest(props.reward.id, selection ?? prize.value.id);
-  if (granted) {
-    prize.value = granted;
-    emit('claimed', granted);
-  }
+  // A chest that was already paid has no prize left to reveal.
+  if (!granted) return emit('continue');
+  prize.value = granted;
+  emit('claimed', granted);
   phase.value = 'opened';
   game.audioManager?.playArcadeCue?.('jackpot');
   nextTick(() => roulette.value?.focus({ preventScroll: true }));

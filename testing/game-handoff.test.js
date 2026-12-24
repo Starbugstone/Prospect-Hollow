@@ -18,6 +18,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   for (const game of games) game.cancelHint();
+  townStorage.setWriteGuard(() => true);
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -103,6 +104,92 @@ it('does not award a completed puzzle twice after transfer', () => {
   next.completeLevel();
   expect(campaign.town.coins).toBe(coins);
   expect(campaign.settledRun).toBe(settled);
+});
+// Two chests on level 37: a score and a speed chest, both Celestial.
+function winTwoChests(game) {
+  const campaign = useCampaignStore();
+  campaign.records = Object.fromEntries(
+    Array.from({ length: 36 }, (_, i) => [i + 1, { score: 1, stars: 1 }]),
+  );
+  game.bootstrap();
+  game.startLevel(37);
+  game.remainingLayers = 0;
+  game.oreOrders = [];
+  game.score = game.objectives.find(({ type }) => type === 'score').target * 2;
+  game.playClock.elapsed = 1000;
+  game.playClock.started = true;
+  game.completeLevel();
+  return game.levelRewards.map(({ id }) => id);
+}
+// What the other window does when it takes the town over (CloudRoot's activate).
+function takeOver(game) {
+  townStorage.ensure(useCampaignStore().profile());
+  const snapshot = game.captureHandoff();
+  expect(useCampaignStore().save()).toBe(true);
+  townStorage.handoff(snapshot);
+  setActivePinia(createPinia());
+  // The other window loaded the town before it owned it, so it could store nothing.
+  townStorage.setWriteGuard(() => false);
+  const next = gameStore();
+  useCampaignStore();
+  townStorage.setWriteGuard(() => true);
+  next.resumeTown();
+  return next;
+}
+const chestClaims = (campaign) =>
+  campaign.integrity.actions
+    .filter(({ kind }) => kind === 'chest-claim')
+    .map(({ data }) => [data.source, data.selection]);
+it('leaves chests that are still closed for the window that takes the town over', () => {
+  vi.spyOn(Math, 'random').mockReturnValue(0); // Every saved fallback is a Clear Row.
+  const [score, speed] = winTwoChests(gameStore());
+  const next = takeOver(games[0]);
+  const campaign = useCampaignStore();
+  expect(next.levelRewards.map(({ id }) => id)).toEqual([score, speed]);
+  expect(campaign.pendingChests.map(({ id }) => id)).toEqual([score, speed]);
+  const before = campaign.town.coins;
+  // The player's pick is paid, not the fallback, and only once.
+  expect(campaign.claimChest(score, 'coins')).toMatchObject({ kind: 'coins', quantity: 2500 });
+  expect(campaign.claimChest(score, 'coins')).toBeNull();
+  expect(campaign.claimChest(speed, 'builder-hammer')).toMatchObject({ kind: 'builder-hammer' });
+  const paid = { coins: before + 2500 + 1000 + 1000, hammers: 1 };
+  const totals = (state) => ({ coins: state.town.coins, hammers: state.builderHammers });
+  expect(totals(campaign)).toEqual(paid);
+  next.exitLevel();
+  setActivePinia(createPinia());
+  expect(totals(useCampaignStore())).toEqual(paid);
+  expect(chestClaims(useCampaignStore())).toEqual([
+    ['score', 'coins'],
+    ['speed', 'builder-hammer'],
+  ]);
+});
+it('hands over only the chest that is still closed', () => {
+  vi.spyOn(Math, 'random').mockReturnValue(0);
+  const [score, speed] = winTwoChests(gameStore());
+  useCampaignStore().claimChest(score, 'coins');
+  takeOver(games[0]);
+  const campaign = useCampaignStore();
+  expect(campaign.pendingChests.map(({ id }) => id)).toEqual([speed]);
+  campaign.settlePendingChests();
+  expect(chestClaims(campaign)).toEqual([
+    ['score', 'coins'],
+    ['speed', 'clear-row'],
+  ]);
+});
+it('pays a closed chest its fallback once when the page reloads after the takeover', () => {
+  vi.spyOn(Math, 'random').mockReturnValue(0);
+  winTwoChests(gameStore());
+  takeOver(games[0]);
+  // The puzzle was restored, so no transfer is left and the reload ends the reveal.
+  for (let reload = 0; reload < 2; reload++) {
+    setActivePinia(createPinia());
+    gameStore().resumeTown();
+    expect(useCampaignStore().pendingChests).toEqual([]);
+    expect(chestClaims(useCampaignStore())).toEqual([
+      ['score', 'clear-row'],
+      ['speed', 'clear-row'],
+    ]);
+  }
 });
 it('preserves continuous mine earnings without crediting the same jewels again', () => {
   const campaign = useCampaignStore();

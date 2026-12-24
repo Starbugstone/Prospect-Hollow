@@ -371,15 +371,7 @@ function activate({ takeOver = false } = {}) {
           return;
         }
         release();
-        campaign.reloadLocal();
-        if (!campaign.readOnly) {
-          townStorage.ensure(campaign.profile());
-          const puzzle = townStorage.handoff();
-          if (puzzle) {
-            game.restoreHandoff(puzzle);
-            townStorage.handoff(null);
-          }
-        }
+        game.resumeTown();
         moved.value = false;
         ready.value = true;
         syncTownParam();

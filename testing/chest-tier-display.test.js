@@ -5,8 +5,10 @@ import { renderToString } from 'vue/server-renderer';
 import HudPanel from '../src/components/HudPanel.vue';
 import MineScoreMeter from '../src/components/MineScoreMeter.vue';
 import RewardChest from '../src/components/RewardChest.vue';
+import VictoryModal from '../src/components/VictoryModal.vue';
 import { CHEST_TIER_START_LEVEL } from '../src/data/chestTiers';
 import { setLocale } from '../src/i18n';
+import { useCampaignStore } from '../src/stores/campaignStore';
 import { useGameStore } from '../src/stores/gameStore';
 
 beforeEach(() => vi.stubGlobal('document', { activeElement: null }));
@@ -16,7 +18,7 @@ afterEach(() => {
 });
 
 // Rendered text without tags, as a player reads it.
-async function text(component, props = {}, state = {}) {
+async function text(component, props = {}, state = {}, campaign = {}) {
   const pinia = createPinia();
   setActivePinia(pinia);
   Object.assign(useGameStore(), {
@@ -28,6 +30,7 @@ async function text(component, props = {}, state = {}) {
     objectives: [{ type: 'score', target: 4000 }],
     ...state,
   });
+  Object.assign(useCampaignStore(), campaign);
   const html = await renderToString(createSSRApp({ render: () => h(component, props) }).use(pinia));
   const read = html
     .replace(/<!--.*?-->/g, '')
@@ -105,4 +108,20 @@ it('says the same in French', async () => {
   setLocale('fr');
   expect((await opening('celestial')).read).toMatch(/Coffre de score · Céleste .*par deux/);
   expect((await text(HudPanel)).read).toContain('Rangs des coffres');
+});
+
+it('goes on at the first chest still closed when another window takes the results over', async () => {
+  const rewards = ['score', 'speed'].map((source) => ({
+    ...chest('radiant'),
+    id: `1-${source}`,
+    source,
+    label: `${source === 'score' ? 'Score' : 'Speed'} chest`,
+  }));
+  const results = (pendingChests) =>
+    text(VictoryModal, { rewards, scoreTarget: 4000 }, {}, { pendingChests });
+  expect((await results(rewards)).read).toContain('1 / 2 · Score chest');
+  expect((await results([rewards[1]])).read).toContain('2 / 2 · Speed chest');
+  const { html } = await results([]);
+  expect(html).not.toContain('chest-trigger');
+  expect(html).toContain('victory-title');
 });

@@ -12,6 +12,7 @@ import { boardReadiness } from './rendererBinding';
 import { clearReshuffleNotice } from './moveResolution';
 import { storeTimers } from './storeTimers';
 import { jsonCopy } from '../../services/jsonCopy';
+import { townStorage } from '../../services/townStorage';
 
 // Logical mine state only. Renderer objects, timers and input queues belong to
 // their original window and must never cross a town handoff.
@@ -112,6 +113,20 @@ export function restoreHandoff(store, snapshot) {
   campaign.activeRun = state.levelCleared ? null : state.runId;
   campaign.continuousRun = snapshot.continuousRun ? jsonCopy(snapshot.continuousRun) : null;
   store.audioManager?.playAmbientLoop?.();
+}
+
+// Loads the town this window now owns, with the puzzle its last window handed over.
+export function resumeTown(store) {
+  const campaign = useCampaignStore();
+  const puzzle = townStorage.handoff();
+  // A finished puzzle may arrive with chests still closed: its player opens them here.
+  const revealed = puzzle?.state?.levelCleared ? puzzle.state.levelRewards : [];
+  campaign.reloadLocal({ opening: revealed.map((chest) => chest.id) });
+  if (campaign.readOnly) return;
+  townStorage.ensure(campaign.profile());
+  if (!puzzle) return;
+  store.restoreHandoff(puzzle);
+  townStorage.handoff(null);
 }
 
 export function bootstrap(store) {

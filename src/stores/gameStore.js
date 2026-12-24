@@ -136,6 +136,9 @@ export const useGameStore = defineStore('game', {
     restoreHandoff(snapshot) {
       level.restoreHandoff(this, snapshot);
     },
+    resumeTown() {
+      level.resumeTown(this);
+    },
 
     // The play clock times only moments the player can act. Displays show whole
     // seconds, so a running clock publishes once per second; rewards and handoffs

@@ -170,7 +170,7 @@ const townIdentity = () => {
   }
 };
 const chestId = (chest) => chest.id ?? `${chest.runId}-${chest.source}`;
-// `opening` names the chests the live game still shows unopened: the player claims those.
+// `opening` names the chests a reveal still shows unopened: the player claims those.
 const load = (loaded = localProfile.load(), persistRecovered = true, opening = []) => {
   const state = defaults();
   try {
@@ -277,14 +277,15 @@ const load = (loaded = localProfile.load(), persistRecovered = true, opening = [
     // pending receipts are written together before another run can start. A reveal still
     // on screen is not interrupted: its chests stay pending for the player to open.
     const pending = Array.isArray(saved?.pendingChests) ? saved.pendingChests : [];
-    const unopened = pending.filter((chest) => chest && opening.includes(chestId(chest)));
-    const recovered = pending.filter(
+    const claimable = pending.filter(
       (chest) =>
         chest?.runId > 0 &&
         chest.runId === state.settledRun &&
-        ['completion', 'score', 'speed'].includes(chest.source) &&
-        !unopened.includes(chest),
+        ['completion', 'score', 'speed'].includes(chest.source),
     );
+    const unopened = claimable.filter((chest) => opening.includes(chestId(chest)));
+    const recovered = claimable.filter((chest) => !unopened.includes(chest));
+    state.pendingChests = unopened;
     const recoveredSources = new Set();
     for (const chest of recovered) {
       if (recoveredSources.has(chest.source)) continue;
@@ -597,10 +598,10 @@ export const useCampaignStore = defineStore('campaign', {
         throw new Error('This save cannot be exported by this version of the game.');
       return createSaveFile(this.profile());
     },
-    reloadLocal({ preserveUnchanged = false, integrityOnly = false } = {}) {
+    reloadLocal({ preserveUnchanged = false, integrityOnly = false, opening = [] } = {}) {
       // A receipt refresh keeps this game's gameplay, so a chest still on screen is the
       // player's to open: claiming it here would add a second receipt when they do.
-      const opening = integrityOnly ? this.pendingChests.map((chest) => chest.id) : [];
+      if (integrityOnly) opening = this.pendingChests.map((chest) => chest.id);
       const next = load(localProfile.load(), true, opening);
       if (integrityOnly) {
         this.integrity = next.integrity;

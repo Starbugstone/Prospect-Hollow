@@ -266,9 +266,13 @@ const villageFirst = computed(() =>
   coachTarget.value ? coachTarget.value === 'town' : villageHasNextStep.value,
 );
 const claimReward = (index, reward) => emit('claimed', { index, reward });
+// A window that takes over a finished puzzle goes on at the first chest still closed.
+const firstClosed = props.rewards.findIndex((reward) =>
+  campaign.pendingChests.some((chest) => chest.id === reward.id),
+);
 const dialog = ref(null),
-  chestIndex = ref(0),
-  showingChest = ref(props.rewards.length > 0);
+  chestIndex = ref(Math.max(0, firstClosed)),
+  showingChest = ref(firstClosed >= 0);
 onMounted(() => {
   dialog.value.showModal();
   focusAction();
