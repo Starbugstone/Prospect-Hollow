@@ -71,7 +71,11 @@
             ></span
           >
           <strong>{{ t(raidPhase) }}</strong>
-          <TownDefenseStatus class="raid-visual-status" :town="town" @select="inspectBuilding" />
+          <TownDefenseStatus
+            class="raid-visual-status"
+            :town="eventTown"
+            @select="inspectBuilding"
+          />
           <p>
             {{
               t(

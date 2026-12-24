@@ -22,7 +22,8 @@ beforeEach(() => {
   vi.stubGlobal('localStorage', {
     getItem: (key) => saves.get(key) ?? null,
     setItem: (key, value) => {
-      if (full) throw new DOMException('Storage is full', 'QuotaExceededError');
+      if (typeof full === 'function' ? full(value) : full)
+        throw new DOMException('Storage is full', 'QuotaExceededError');
       saves.set(key, value);
     },
     removeItem: (key) => saves.delete(key),
@@ -56,9 +57,12 @@ function guardedPinia() {
   setActivePinia(pinia);
   return pinia;
 }
-async function village(town) {
+async function village(town, extra = {}) {
   const pinia = guardedPinia();
-  saves.set(SAVE_KEY, JSON.stringify({ ...freshProfile(), town: { ...town, tourSeen: true } }));
+  saves.set(
+    SAVE_KEY,
+    JSON.stringify({ ...freshProfile(), ...extra, town: { ...town, tourSeen: true } }),
+  );
   const store = useCampaignStore();
   full = true;
   let view;
@@ -463,24 +467,86 @@ it('replays an unsaved raid in the next session, unpaid until then', async () =>
   expect(saved.coins).toBe(town.coins);
 });
 
-it('leaves a closed raid as the player closed it once saving works again', async () => {
+// A raid that took coins, with the bank's next level ready to finish.
+function stolenTown() {
   const town = createTown();
   town.coins = 600;
-  Object.assign(town.buildings, { home: 1, well: 1, farm: 1, square: 3, sheriff: 2 });
+  Object.assign(town.buildings, { home: 1, well: 1, farm: 1, square: 4, sheriff: 2 });
   town.nextRaidRun = 0;
   const raided = banditEncounter(normalizeTown(town));
   raided.projects.bank = { id: 'bank', stage: 1, wins: 1, required: 1 };
+  expect(raided.events[BANDIT_EVENT].outcome).toBe('stolen');
+  return raided;
+}
+const closedRaid = async (town) => {
+  const opened = await village(town, { builderHammers: 2 });
+  opened.view.enterVillage();
+  opened.view.finishRaid();
+  expect(opened.view.playingRaid.value).toBeNull();
+  expect(opened.view.gate.value.pendingRaid).toBe(false);
+  return opened;
+};
+const kinds = (store) => store.integrity.actions.map((action) => action.kind);
+
+it.each([
+  ['a finished defence', stolenTown, (store) => store.finishConstruction('bank', 1)],
+  [
+    'a builder hammer',
+    () => ({ ...stolenTown(), projects: {} }),
+    (store) => store.useBuilderHammer('sheriff', 2),
+  ],
+  [
+    'a new era',
+    () => banditEncounter({ ...completedRiverTown(), nextRaidRun: 0 }),
+    (store) => store.advanceEra('river-rail'),
+  ],
+])('keeps a closed raid as the player closed it before %s', async (_name, town, act) => {
+  const raided = town();
   const { loss, outcome } = raided.events[BANDIT_EVENT];
-  expect(outcome).toBe('stolen');
-  const { store, view } = await village(raided);
-  view.enterVillage();
-  view.finishRaid();
-  expect(view.gate.value.pendingRaid).toBe(false);
+  const { store } = await closedRaid(raided);
+  // The raid still cannot be stored, though the change after it could be.
+  full = (value) => value.includes('raid-seen');
+  expect(act(store)).toBe(false);
+  expect(store.town.events[BANDIT_EVENT]).toEqual(raided.events[BANDIT_EVENT]);
   full = false;
-  // A defence finished now belongs to the next raid.
-  expect(store.finishConstruction('bank', 1)).toBe(true);
-  expect(store.town.events[BANDIT_EVENT]).toMatchObject({ loss, outcome, seen: true, bounty: 0 });
-  expect(store.town.coins).toBe(raided.coins);
+  expect(act(store)).toBe(true);
+  expect(store.town.events[BANDIT_EVENT]).toMatchObject({ loss, outcome, seen: true });
+  expect(kinds(store).filter((kind) => kind === 'raid-seen')).toHaveLength(1);
+  expect(kinds(store).at(-1)).not.toBe('raid-seen');
+});
+
+it('never rings the bell for a raid the player closed', async () => {
+  const town = stolenTown();
+  const { store } = await closedRaid(town);
+  const { id, loss } = town.events[BANDIT_EVENT];
+  for (const failing of [(value) => value.includes('raid-seen'), false]) {
+    full = failing;
+    expect(store.ringTownBell(id)).toBe(false);
+    expect(store.town.coins).toBe(town.coins);
+    expect(store.town.events[BANDIT_EVENT]).toMatchObject({ loss, seen: !failing });
+  }
+});
+
+it('plays the next due raid as soon as saving works again', async () => {
+  const town = { ...stolenTown(), nextRaidRun: 0 };
+  const { view } = await closedRaid(town);
+  full = false;
+  view.enterVillage();
+  expect(view.playingRaid.value?.id).toBe(town.events[BANDIT_EVENT].id + 1);
+});
+
+it('shows a different raid that another device saved under the same number', async () => {
+  const town = stolenTown();
+  const { store } = await closedRaid(town);
+  full = false;
+  const cloud = JSON.parse(saves.get(SAVE_KEY));
+  cloud.town.completedRuns = 3;
+  cloud.town.events[BANDIT_EVENT].atRun = 3;
+  saves.set(SAVE_KEY, JSON.stringify(cloud));
+  store.reloadLocal();
+  expect(store.heldAcknowledgements).toHaveLength(1);
+  store.save();
+  expect(store.town.events[BANDIT_EVENT]).toMatchObject({ atRun: 3, seen: false });
 });
 
 // Every event the stage can play over the village has a failed-save case above, so a new

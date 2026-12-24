@@ -45,7 +45,8 @@ export const acknowledgementKey = {
   era: (transition) => `era:${transition?.id}`,
   presentation: (id) => `presentation:${id}`,
   firstLights: 'first-lights',
-  raid: (id) => `raid:${id}`,
+  // Two devices can give the same number to different raids.
+  raid: (incident) => `raid:${incident?.id}:${incident?.atRun}`,
 };
 /** The town as the screen presents its saved events, with `held` acknowledgements seen. */
 export function presentedTown(town, held = []) {
@@ -59,7 +60,7 @@ export function presentedTown(town, held = []) {
   const eraHeld =
     town.transition?.pending && held.includes(acknowledgementKey.era(town.transition));
   const incident = town.events?.[BANDIT_EVENT];
-  const raidHeld = !!incident && held.includes(acknowledgementKey.raid(incident.id));
+  const raidHeld = !!incident && held.includes(acknowledgementKey.raid(incident));
   return {
     ...town,
     ...(raidHeld
