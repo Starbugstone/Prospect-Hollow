@@ -193,6 +193,29 @@ try {
             $summary['pendingEmail'] === null,
         'the overview counts what is kept ' . json_encode($summary),
     );
+    // Two ranks of one family are one honour, as on the town card, and an honour held in
+    // two towns counts once. Deleted towns and unknown IDs count nothing.
+    $collector = account(['REMOTE_ADDR' => $dataTestIp]);
+    $honoured = function (string $name, array $ranks) use ($collector): string {
+        $body = townBody($name);
+        $body['profile']->honours = [
+            'version' => 9,
+            'earned' => array_fill_keys($ranks, ['at' => 1000, 'version' => 1]),
+        ];
+        return status(200, dataApi('POST', 'towns', $body, $collector), $name)['townId'];
+    };
+    $honourCount = fn() => status(
+        200,
+        dataApi('GET', 'account/data', null, $collector),
+        'honours overview',
+    )['honours'];
+    check($honourCount() === 0, 'an account without towns holds no honours');
+    $honoured('First Seam', ['fusion-bronze', 'fusion-gold', 'stars-bronze', 'from-the-future']);
+    check($honourCount() === 2, 'the overview counts honours, not their ranks');
+    $second = $honoured('Second Seam', ['fusion-silver', 'forge-bronze']);
+    check($honourCount() === 3, 'an honour held in two towns counts once');
+    $db->get()->update('towns', ['deleted_at' => time()], ['id' => $second]);
+    check($honourCount() === 2, 'a deleted town’s honours are not counted');
     $db->get()->insert('helmet_finds', [
         'player_id' => $named['id'],
         'found_at' => time() - 60,
