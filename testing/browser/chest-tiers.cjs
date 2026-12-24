@@ -22,6 +22,8 @@ const OUTPUT = process.env.CAPTURES || 'output/playwright/chest-tiers';
 const LEVEL = 151;
 const desktop = { width: 1280, height: 800 };
 const phone = { width: 412, height: 732 };
+const smallPhone = { width: 360, height: 640 };
+const sideways = { width: 732, height: 412 };
 const still = { reducedMotion: 'reduce' };
 const french = { locale: 'fr-FR' };
 // `run`: score as a share of the target, and the time target divided by this.
@@ -56,6 +58,22 @@ const CASES = [
     tiers: ['Celestial', 'Celestial'],
     ...still,
   },
+  {
+    name: 'small-phone-fr',
+    size: smallPhone,
+    run: [2, 5],
+    tiers: ['Céleste', 'Céleste'],
+    ...french,
+    ...still,
+  },
+  {
+    name: 'sideways-fr',
+    size: sideways,
+    run: [2, 5],
+    tiers: ['Céleste', 'Céleste'],
+    ...french,
+    ...still,
+  },
   // Both optional targets missed: one plain completion chest, and no word of failure.
   { name: 'phone-missed', size: phone, run: [0.5, 0.5], tiers: [], ...still },
   { name: 'phone-fr-missed', size: phone, run: [0.5, 0.5], tiers: [], ...french, ...still },
@@ -68,15 +86,22 @@ const CASES = [
   },
 ].filter(({ name }) => !process.env.ONLY || process.env.ONLY.split(',').includes(name));
 
-async function check(
-  browser,
-  { name, size, level = LEVEL, run, tiers, play, reload, locale, reducedMotion },
-) {
+async function check(browser, entry) {
+  const { size, locale, reducedMotion } = entry;
   const context = await browser.newContext({
     viewport: size,
     locale: locale ?? 'en-US',
     ...(reducedMotion ? { reducedMotion } : {}),
   });
+  // A page left open by a failed case would slow down every case after it.
+  try {
+    return await journey(context, entry);
+  } finally {
+    await context.close();
+  }
+}
+
+async function journey(context, { name, level = LEVEL, run, tiers, play, reload, reducedMotion }) {
   context.setDefaultTimeout(30000);
   const profile = playedProfile(level);
   profile.town = { tourSeen: true, constructionTipSeen: true, coins: 100 };
@@ -177,14 +202,18 @@ async function check(
     assert(await game('game.levelCleared'), `${name}: the puzzle was not finished`);
   } else {
     // Only the score and clock are set; the store settles the run as it does in play.
-    await page.evaluate(([times, parts]) => {
-      const game = window.stores().get('game');
-      const target = game.objectives.find(({ type }) => type === 'score').target;
-      game.score = Math.ceil(target * times);
-      game.playClock.elapsed = game.speedTargetMs / parts - 1000;
-      game.syncRunClock(false);
-    }, run);
-    await page.waitForTimeout(400);
+    // A fifth of the tier's time is left, so a slow browser stays in the tier.
+    const setRun = () =>
+      page.evaluate(([times, parts]) => {
+        const game = window.stores().get('game');
+        const target = game.objectives.find(({ type }) => type === 'score').target;
+        game.score = Math.ceil(target * times);
+        game.playClock.elapsed = (game.speedTargetMs / parts) * 0.8;
+        game.syncRunClock(false);
+      }, run);
+    await setRun();
+    // The score swells for 0.6 s when it earns a star.
+    await page.waitForTimeout(1200);
     assert.deepEqual(await cutOff('.mine-score-meter *'), [], `${name}: meter text cut off`);
     // Nothing but the board itself is drawn where the board is.
     const covering = await page.evaluate(() => {
@@ -213,6 +242,7 @@ async function check(
     assert.deepEqual(await cutOff('.chest-tiers *'), [], `${name}: goal text cut off`);
     if (!tiers.length) await readsKindly('.hud-panel');
     await page.locator('.mine-menu-actions .mine-play-button').click();
+    await setRun();
     await page.evaluate(() => {
       const game = window.stores().get('game');
       game.board = game.board.map((gem) => (gem?.type === 'relic' ? null : gem));
@@ -262,7 +292,6 @@ async function check(
     assert(won >= 2 * 1600 && won <= 2 * 5600, `${name}: the reload paid ${won} coins`);
     assert.deepEqual(states[1], states[0], `${name}: a second reload pays nothing more`);
     assert.deepEqual(errors, [], `${name}: page errors`);
-    await context.close();
     return { name, before, states };
   }
   const paid = [];
@@ -289,12 +318,25 @@ async function check(
         return /\/art\/powers\//.test(symbol?.querySelector('img')?.src ?? '');
       });
       if (index === 0) await shot('reel');
-      await page.locator('.slot-machine').click();
+      // A reel that has already stopped by itself would take this tap as "continue".
+      await page.evaluate(() => document.querySelector('.slot-machine:not(.landed)')?.click());
     }
     await page.locator('.slot-machine.landed').waitFor();
     await page.waitForTimeout(600);
     await shot(`chest-${index + 1}-opened`);
     assert.deepEqual(await cutOff('.slot-result *'), [], `${name}: prize text cut off`);
+    const hidden = await page
+      .locator('.chest-announcement > *, .slot-machine > *')
+      .evaluateAll((nodes) => {
+        const stage = document.querySelector('.chest-stage').getBoundingClientRect();
+        return nodes
+          .filter((node) => {
+            const { top, bottom } = node.getBoundingClientRect();
+            return top < stage.top - 1 || bottom > stage.bottom + 1;
+          })
+          .map((node) => node.className || node.tagName);
+      });
+    assert.deepEqual(hidden, [], `${name}: the open chest needs scrolling`);
     const prize = await page.evaluate(
       (index) =>
         JSON.parse(JSON.stringify(window.stores().get('game').levelRewards[index].items[0])),
@@ -324,7 +366,6 @@ async function check(
     if (!tiers.length) await readsKindly('.arcade-results');
   }
   assert.deepEqual(errors, [], `${name}: page errors`);
-  await context.close();
   return { name, tiers: earned.map(({ tier, source }) => `${source}:${tier}`), paid };
 }
 
