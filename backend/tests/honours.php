@@ -929,9 +929,9 @@ try {
     foreach ($victories as $index) {
         foreach (
             $rules['levels'][$actions[$index]['data']['levelId']]['honourElements'] ?? []
-            as $element => $count
+            as $element => $pieces
         ) {
-            $mine[$element] = ($mine[$element] ?? 0) + $count;
+            $mine[$element] = ($mine[$element] ?? 0) + $pieces;
         }
     }
     $expected = replayed([
