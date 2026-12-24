@@ -14,7 +14,7 @@ import { LEVEL_COUNT } from './campaign';
 import { ERAS } from './eras';
 import { HIDDEN_FIND_IDS, hiddenFindFields } from './hiddenFinds';
 import { OBSTACLES } from './obstacles';
-import { isPlayerDistinction } from './playerDistinctions';
+import { isKnownDistinction, isPlayerDistinction } from './playerDistinctions';
 import { wholeNumberOrZero } from './saveFormat';
 import { getLevelStarTarget } from './starRating';
 import { BANDIT_EVENT } from './town';
@@ -1455,6 +1455,21 @@ export function validShowcase(ids, honours, { catalog = HONOURS, received = {} }
       return catalog.familyById[id]?.ranks.some((definition) => saved.earned[definition.id]);
     })
     .slice(0, SHOWCASE_SLOTS);
+}
+// The showcase saved after an edit here (`ids`, valid) with what a newer version put in it.
+// This version cannot show or remove those IDs, so they keep their place while a slot is
+// free: a family only with a rank earned in it, and a distinction only when none is chosen.
+export function keepUnknownShowcase(ids, honours, { catalog = HONOURS } = {}) {
+  const { showcase, earned } = normalizeHonours(honours);
+  const next = [...ids];
+  showcase.forEach((id, index) => {
+    const unknown = isPlayerDistinction(id)
+      ? !isKnownDistinction(id) && !next.some(isPlayerDistinction)
+      : !Object.hasOwn(catalog.familyById, id) &&
+        Object.keys(earned).some((rank) => rank.startsWith(`${id}-`));
+    if (unknown && next.length < SHOWCASE_SLOTS) next.splice(index, 0, id);
+  });
+  return next;
 }
 // The only honours data a visitor receives: earned IDs, dates, the public part of the
 // score evidence and the showcase order. Never counts, progress or the private save.

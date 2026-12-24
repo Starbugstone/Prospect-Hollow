@@ -907,6 +907,35 @@ describe('Campaign store honours state', () => {
     expect(campaign.honours.earned['score-silver'].seen).toBe(true);
   });
 
+  it('keeps a showcased honour of a newer version when this one edits the showcase', () => {
+    const campaign = useCampaignStore();
+    const showing = (showcase) => {
+      campaign.honours = { ...earned(['stars-bronze', 'score-silver', 'comet-gold']), showcase };
+    };
+    // The editor lists the families this version knows, so it saves without the other one.
+    showing(['comet', 'stars']);
+    campaign.setHonourShowcase(['stars', 'score']);
+    expect(campaign.honours.showcase).toEqual(['comet', 'stars', 'score']);
+    campaign.setHonourShowcase(['score', 'stars']);
+    expect(campaign.honours.showcase).toEqual(['comet', 'score', 'stars']);
+    campaign.setHonourShowcase([]);
+    expect(campaign.honours.showcase).toEqual(['comet']);
+    // A later player distinction too, but never beside the one chosen here.
+    showing(['stars', 'player-later']);
+    campaign.setHonourShowcase(['score', 'stars']);
+    expect(campaign.honours.showcase).toEqual(['score', 'player-later', 'stars']);
+    campaign.setHonourShowcase(['player-alpha', 'stars'], { 'player-alpha': { at: 1 } });
+    expect(campaign.honours.showcase).toEqual(['player-alpha', 'stars']);
+    // Three choices made here fill the showcase; an unearned unknown ID is not kept.
+    campaign.honours = { ...earned(['stars-bronze', 'score-silver', 'ages-bronze', 'comet-gold']) };
+    campaign.honours.showcase = ['comet'];
+    campaign.setHonourShowcase(['stars', 'score', 'ages']);
+    expect(campaign.honours.showcase).toEqual(['stars', 'score', 'ages']);
+    showing(['nebula', 'stars']);
+    campaign.setHonourShowcase(['stars']);
+    expect(campaign.honours.showcase).toEqual(['stars']);
+  });
+
   it('records the guestbook’s social counts', () => {
     const campaign = useCampaignStore();
     expect(campaign.recordTownSocial({ visitors: 5, travels: 2 })).toBe(true);
