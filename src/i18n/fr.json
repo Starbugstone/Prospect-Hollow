@@ -111,6 +111,7 @@
   "Pearls to deliver": "Perles à livrer",
   "FOSSIL FOUND!": "FOSSILE DÉCOUVERT !",
   "PEARL DELIVERED!": "PERLE LIVRÉE !",
+  "RELIC FOUND!": "RELIQUE TROUVÉE !",
   "Complete every pictured goal.": "Remplissez tous les objectifs illustrés.",
   "Match on the dust to uncover the fossil beneath the gems. Clear every patch in its outline and it collects automatically. Two dust layers take two hits; bonuses clear dust too.": "Faites des combinaisons sur la poussière pour révéler le fossile sous les gemmes. Dégagez toutes les cases de son contour : il se collecte automatiquement. Deux couches demandent deux coups ; les bonus dégagent aussi la poussière.",
   "Match directly beside a root knot, or hit it with a bonus, to cut it and release all its connected vines. Knots marked 2 take two hits. Vine-bound gems can match in place, like chained gems.": "Faites une combinaison juste à côté d’un nœud de racines, ou touchez-le avec un bonus, pour le couper et libérer toutes ses lianes. Un nœud marqué 2 demande deux coups. Les gemmes liées peuvent former des combinaisons sur place, comme les gemmes enchaînées.",
@@ -4371,5 +4372,6 @@
   "{tier} bonus: +{coins} coins": "Bonus {tier} : +{coins} pièces",
   "A higher score or a faster finish makes a chest Radiant or Celestial, which adds coins to its prize.": "Un meilleur score ou un temps plus rapide rend un coffre Radieux ou Céleste, ce qui ajoute des pièces à son lot.",
   "Chest tiers that really pay more": "Des rangs de coffre qui rapportent vraiment plus",
-  "From level 37, a high score or a quick finish makes its chest Radiant or Celestial: more coins with any prize, and mine powers in pairs from a Celestial chest. Crystal chests pay as before.": "À partir du niveau 37, un score élevé ou un temps rapide rend son coffre Radieux ou Céleste : plus de pièces avec tout lot, et les bonus de la mine par deux dans un coffre Céleste. Les coffres Cristal rapportent comme avant."
+  "From level 37, a high score or a quick finish makes its chest Radiant or Celestial: more coins with any prize, and mine powers in pairs from a Celestial chest. Crystal chests pay as before.": "À partir du niveau 37, un score élevé ou un temps rapide rend son coffre Radieux ou Céleste : plus de pièces avec tout lot, et les bonus de la mine par deux dans un coffre Céleste. Les coffres Cristal rapportent comme avant.",
+  "The server could not be reached. Check your connection and try again.": "Impossible de joindre le serveur. Vérifiez votre connexion, puis réessayez."
 }

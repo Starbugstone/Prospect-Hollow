@@ -8,7 +8,12 @@ shift
 [[ "$php_bin" == /* && -x "$php_bin" ]]
 # Wrapper lock also protects log rotation. PHP uses deploy.lock for all state changes.
 exec 8>"$root/poll.lock"
-flock -n 8 || exit 0
+if ! flock -n 8; then
+  # The next cron poll catches up. Any other command must not look as if it ran.
+  [[ "${1:-poll}" == poll ]] && exit 0
+  echo "Another deployment command is running; $1 did nothing. Run it again once that command has finished." >&2
+  exit 1
+fi
 log="$root/logs/cron.log"
 if [[ -f "$log" ]] && (( $(stat -c %s "$log") > 1000000 )); then
   mv "$log" "$log.previous"

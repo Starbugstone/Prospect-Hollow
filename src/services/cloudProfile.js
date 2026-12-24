@@ -8,6 +8,7 @@ import { prepareIntegritySnapshot } from './saveIntegrity';
 import { backgroundJson } from './backgroundJson';
 import { waitForSyncIdle } from './syncIdle';
 import { fetchCloudReply } from './backgroundTransport';
+import { problemFrench } from '../i18n';
 const native = Capacitor.isNativePlatform();
 const base = (import.meta.env.VITE_API_BASE ?? '/api/v1').replace(/\/$/, '');
 const unreadableAuth = Symbol('unreadable account record');
@@ -84,9 +85,16 @@ export async function request(
   };
   // Network delivery/decoding also stays off the rendering thread for big saves.
   // Session and town identity checks remain on the owning tab.
-  const response = await backgroundJson.run('fetchText', { url, options }, () =>
-    fetchCloudReply({ url, options }),
-  );
+  problemFrench();
+  const response = await backgroundJson
+    .run('fetchText', { url, options }, () => fetchCloudReply({ url, options }))
+    .catch((cause) => {
+      if (cause.workerStopped) throw cause;
+      // Offline or timed out: each browser words this differently, in its own language.
+      throw new Error('The server could not be reached. Check your connection and try again.', {
+        cause,
+      });
+    });
   // Hosting may reject oversized requests before the API can return JSON.
   const decoded =
     response.text !== undefined
@@ -100,7 +108,7 @@ export async function request(
       error:
         response.status === 413
           ? 'This save is too large for cloud storage. Your local progress is kept.'
-          : `Cloud saving failed (HTTP ${response.status}). Your local progress is kept.`,
+          : 'Cloud saving failed. Your local progress is kept.',
     };
   });
   if (generation !== epoch || storedGeneration !== storedAuth())
