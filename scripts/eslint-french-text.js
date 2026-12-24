@@ -32,6 +32,17 @@ function texts(node) {
   return [];
 }
 
+// Whether a value can end up inside the sentence: `${a}`, 'a' + b, also in one side of a ?:.
+function composes(node) {
+  if (node?.type === 'TemplateLiteral') return node.expressions.length > 0;
+  if (node?.type === 'BinaryExpression')
+    return node.operator === '+' && [node.left, node.right].some(isText);
+  if (node?.type === 'ConditionalExpression')
+    return composes(node.consequent) || composes(node.alternate);
+  return node?.type === 'LogicalExpression' && (composes(node.left) || composes(node.right));
+}
+const isText = (node) => texts(node).length > 0 || composes(node);
+
 export default {
   meta: {
     type: 'problem',
@@ -54,15 +65,13 @@ export default {
       CallExpression(node) {
         if (node.callee.type !== 'Identifier' || node.callee.name !== 't') return;
         const [message] = node.arguments;
-        if (message?.type === 'TemplateLiteral' && message.expressions.length)
-          context.report({ node: message, messageId: 'composed' });
+        if (composes(message)) context.report({ node: message, messageId: 'composed' });
         check(message, message);
       },
       NewExpression(node) {
         const [message] = node.arguments;
         if (node.callee.name !== 'Error' || !SHOWN_ERRORS.test(context.filename)) return;
-        if (message?.type === 'TemplateLiteral' && message.expressions.length)
-          context.report({ node: message, messageId: 'composedError' });
+        if (composes(message)) context.report({ node: message, messageId: 'composedError' });
         if (!INTERNAL_ERRORS.has(message?.value)) check(message, message);
       },
     };

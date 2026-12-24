@@ -38,6 +38,9 @@ export function loadProblemFrench() {
 }
 /** Loads the failure messages for a French player, unless they are here already. */
 export const problemFrench = () => (locale.value === 'fr' ? loadProblemFrench() : null);
+/** Waits for them, but a stalled download never holds back the screen that shows one. */
+export const problemFrenchSoon = (limit = 1000) =>
+  Promise.race([problemFrench(), new Promise((resolve) => setTimeout(resolve, limit))]);
 
 export function browserLocale(
   languages = globalThis.navigator?.languages ?? [globalThis.navigator?.language],

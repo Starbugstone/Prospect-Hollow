@@ -1,5 +1,5 @@
 import { createApp, watch } from 'vue';
-import { locale, browserLocale, problemFrench, t } from './i18n';
+import { locale, browserLocale, problemFrench, problemFrenchSoon, t } from './i18n';
 import { createPinia } from 'pinia';
 import { createLocalIntegrityPlugin } from './services/localIntegrity';
 import { createDebugTools, debugToolsAllowed } from './services/debugTools';
@@ -65,7 +65,7 @@ async function start() {
       import('./game/town/TownDiorama');
     }
   } catch (error) {
-    await problemFrench();
+    await problemFrenchSoon();
     showStartupError(error);
   }
 }

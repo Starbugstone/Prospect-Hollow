@@ -143,6 +143,26 @@ describe('One browser language across the game and town', () => {
   });
 });
 
+it('stops waiting for failure messages that never arrive', async () => {
+  vi.useFakeTimers();
+  vi.resetModules();
+  vi.doMock('../src/i18n/problems.fr.json', () => new Promise(() => {}));
+  try {
+    const i18n = await import('../src/i18n');
+    i18n.setLocale('fr');
+    const shown = vi.fn();
+    i18n.problemFrenchSoon().then(shown);
+    await vi.advanceTimersByTimeAsync(900);
+    expect(shown).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(shown).toHaveBeenCalledOnce();
+  } finally {
+    vi.doUnmock('../src/i18n/problems.fr.json');
+    vi.useRealTimers();
+    vi.resetModules();
+  }
+});
+
 it('downloads the failure messages again after a failed attempt', async () => {
   let attempts = 0,
     reconnected;

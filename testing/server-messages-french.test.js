@@ -86,6 +86,9 @@ describe('Messages a French player can be shown', () => {
     expect(await lint('throw new Error(`Failed (HTTP ${status}).`);', service)).toEqual([
       'composedError',
     ]);
+    for (const message of ["ok ? 'Wait' : `${n} left`", "'Failed: ' + reason", "a || 'No ' + b"])
+      expect(await lint(`throw new Error(${message});`, service)).toContain('composedError');
+    expect(await lint('throw new Error(first + second);', service)).toEqual([]);
     expect(await lint("t(busy ? 'Saving' : 'The mine is closed.');", service)).toEqual(
       expect.arrayContaining(['missing']),
     );
