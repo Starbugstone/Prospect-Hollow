@@ -49,6 +49,21 @@ it('rebuilds a lost scene on a fresh canvas with the same camera', async () => {
   expect(fail).not.toHaveBeenCalled();
 });
 
+it('keeps the player’s own view when the context is lost during a scene', async () => {
+  const { recovery, made, current } = harness();
+  // The scene films something else; its camera flight would return to the player's view.
+  made[0].camera.position.set(1, 2, 3);
+  made[0].eventCamera = {
+    position: new Vector3(10, 12, 30),
+    target: new Vector3(5, 0, -3),
+    overview: false,
+  };
+  await recovery.recover(new Error('lost'), true);
+  expect(current().camera.position.toArray()).toEqual([10, 12, 30]);
+  expect(current().controls.target.toArray()).toEqual([5, 0, -3]);
+  expect(current().overview).toBe(false);
+});
+
 it(`falls back after ${RECOVERY_ATTEMPTS} rebuilds, and at once for other failures`, async () => {
   const { recovery, made, fail } = harness();
   for (let n = 0; n < RECOVERY_ATTEMPTS; n++) await recovery.recover(new Error('lost'), true);

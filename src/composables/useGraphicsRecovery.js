@@ -34,12 +34,19 @@ export function useGraphicsRecovery({ scene, release, restart, fail }) {
       }
       recovering = true;
       const current = scene();
-      if (current)
-        pose = {
-          position: current.camera.position.toArray(),
-          target: current.controls.target.toArray(),
+      if (current) {
+        // During a scene the player's own view is the one its camera flight will return to.
+        const view = current.eventCamera ?? {
+          position: current.camera.position,
+          target: current.controls.target,
           overview: current.overview,
         };
+        pose = {
+          position: view.position.toArray(),
+          target: view.target.toArray(),
+          overview: view.overview,
+        };
+      }
       release();
       await rebuild();
     },

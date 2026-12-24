@@ -626,21 +626,27 @@ export class TownDiorama extends TownPrimitives {
     }
   }
   playRaid(event, onPhase, onComplete, onCue) {
-    this.raid?.dispose();
-    beginEventCamera(this);
-    const Incident = eventKind(event) === 'bandits' ? TownRaid : TownEraIncident;
-    this.raid = new Incident(
-      this,
-      event,
-      PLOTS,
-      (phase) => {
-        onPhase(phase);
-      },
-      onComplete,
-      onCue,
-    );
-    this.rebuildActors();
-    this.render();
+    const { raid } = this;
+    this.raid = null;
+    try {
+      raid?.dispose();
+      beginEventCamera(this);
+      const Incident = eventKind(event) === 'bandits' ? TownRaid : TownEraIncident;
+      this.raid = new Incident(
+        this,
+        event,
+        PLOTS,
+        (phase) => {
+          onPhase(phase);
+        },
+        onComplete,
+        onCue,
+      );
+    } finally {
+      this.rebuildActors();
+      restoreEventCamera(this);
+      this.render();
+    }
   }
   updateRaid(event) {
     if (this.raid?.event.id !== event.id) return;
@@ -649,17 +655,22 @@ export class TownDiorama extends TownPrimitives {
     this.render();
   }
   stopRaid() {
-    if (!this.raid) return;
-    this.raid.dispose();
+    const { raid } = this;
+    if (!raid) return;
     this.raid = null;
-    this.rebuildActors();
-    restoreEventCamera(this);
-    this.render();
+    try {
+      raid.dispose();
+    } finally {
+      this.rebuildActors();
+      restoreEventCamera(this);
+      this.render();
+    }
   }
   setPresentation(definition) {
-    if (this.presentation?.definition.id === definition?.id && (definition || !this.eventCamera))
-      return;
     const { presentation } = this;
+    // Every unveiling has the same id: the definition tells one from the next.
+    if (definition ? presentation?.definition === definition : !presentation && !this.eventCamera)
+      return;
     this.presentation = null;
     try {
       presentation?.dispose();

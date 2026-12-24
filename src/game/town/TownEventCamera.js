@@ -3,7 +3,12 @@ export { eventInsetRect } from './TownInset';
 import { PerspectiveCamera, Vector3, Vector4 } from 'three';
 import { eventKind } from '../../data/townEvents';
 import { PLOTS } from './TownLayout';
-import { clearCinematicTerrain, keepCameraAboveTerrain } from './TownLandscape';
+import {
+  cameraFloor,
+  cameraTerrainHeight,
+  clearCinematicTerrain,
+  keepCameraAboveTerrain,
+} from './TownLandscape';
 import { smooth01 } from './TownMath';
 import { syncTownControls } from './TownControls';
 
@@ -91,7 +96,7 @@ export function renderEventInset(d) {
     definition.inset === 'patrol' && !d.raid.patrol?.length ? 'Incident site' : definition.label;
   drawCameraInset(d, shot, rect, label);
 }
-// `scene` names a presentation, whose flight goes on when a rebuild puts it back.
+// `scene` is a presentation's definition: its flight goes on when a rebuild puts it back.
 export function beginEventCamera(d, scene = null) {
   const held = d.eventCamera;
   if (scene && held?.scene === scene && !held.returning) return;
@@ -125,6 +130,31 @@ export function beginEventCamera(d, scene = null) {
   };
   d.controls.enabled = false;
   if (d.upgradeGlow?.root) d.upgradeGlow.root.visible = false;
+}
+// One flight from where the camera is to a scene's shot, on every map. The shot is kept clear
+// of the ground on its way. The view it starts from may not be: that first correction comes
+// in over CLEAR_BY seconds, so the camera never jumps.
+export const CLEAR_BY = 0.5;
+export function flyEventCamera(d, eye, focus, elapsed) {
+  const shot = d.eventCamera,
+    { position } = d.camera,
+    { target } = d.controls,
+    height = d.terrainHeight ?? cameraTerrainHeight,
+    t = smooth01(Math.min(1, elapsed / 1.4));
+  if (!shot.lift) {
+    const from = shot.fromPosition.clone(),
+      to = shot.fromTarget.clone();
+    clearCinematicTerrain(from, to, height);
+    shot.lift = { position: from.y - shot.fromPosition.y, target: to.y - shot.fromTarget.y };
+  }
+  position.lerpVectors(shot.fromPosition, eye, t);
+  target.lerpVectors(shot.fromTarget, focus, t);
+  clearCinematicTerrain(position, target, height);
+  const early = 1 - smooth01(Math.min(1, elapsed / CLEAR_BY));
+  if (!early || !(shot.lift.position || shot.lift.target)) return;
+  position.y -= shot.lift.position * early;
+  target.y -= shot.lift.target * early;
+  position.y = Math.max(position.y, cameraFloor(position, height));
 }
 // The one place that gives the camera back to the player. A raid, a presentation and an era
 // scene can overlap, so each clears itself first and only the last one out returns it.
@@ -182,19 +212,16 @@ export function updateEventCamera(d) {
       shot.distance = distance;
     }
     const position = shot.destination;
-    if (elapsed < 1.4) {
-      const t = smooth01(Math.min(1, elapsed / 1.4));
-      d.camera.position.lerpVectors(shot.fromPosition, position, t);
-      d.controls.target.lerpVectors(shot.fromTarget, focus, t);
-    } else {
+    if (elapsed < 1.4) flyEventCamera(d, position, focus, elapsed);
+    else {
       const alpha = 1 - Math.exp(-3 * Math.max(0, d.elapsed - shot.previous));
       d.camera.position.lerp(position, alpha);
       d.controls.target.lerp(focus, alpha);
       // Finish the approach exactly so a held shot can reuse cached scenery.
       if (d.camera.position.distanceToSquared(position) < 1e-6) d.camera.position.copy(position);
       if (d.controls.target.distanceToSquared(focus) < 1e-6) d.controls.target.copy(focus);
+      clearCinematicTerrain(d.camera.position, d.controls.target, d.terrainHeight);
     }
-    clearCinematicTerrain(d.camera.position, d.controls.target, d.terrainHeight);
   }
   shot.previous = d.elapsed;
   if (!shot.lastPosition.equals(d.camera.position) || !shot.lastTarget.equals(d.controls.target)) {

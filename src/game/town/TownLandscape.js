@@ -180,7 +180,7 @@ function trackDistance(x, z) {
 export function cameraTerrainHeight(x, z) {
   return mineHillsideHeight(x, z, PLOTS.mine[1], groundHeight(x, z));
 }
-function cameraFloor(position, height) {
+export function cameraFloor(position, height) {
   return (
     Math.max(
       ...[

@@ -44,7 +44,7 @@ export class TownCompletionFireworks {
   build() {
     const [x, z] = PLOTS.square;
     this.origin = new Vector3(x, 0, z);
-    this.bursts = Array.from({ length: 22 }, (_, i) => {
+    for (let i = 0; i < 22; i++) {
       const finale = i >= 13;
       const start = finale ? 11.3 + (i - 13) * 0.33 : 1.6 + i * 0.72;
       const angle = i * 2.39996;
@@ -78,9 +78,9 @@ export class TownCompletionFireworks {
       });
       const points = new Points(geometry, material);
       points.frustumCulled = false;
+      this.bursts.push({ start, center, points, geometry, material });
       this.root.add(points);
-      return { start, center, points, geometry, material };
-    });
+    }
     const star = new Shape();
     for (let i = 0; i < 10; i++) {
       const a = Math.PI / 2 + (i * Math.PI) / 5,

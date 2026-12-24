@@ -17,6 +17,7 @@ import { BRIDGE, RIVER, riverDistance } from './TownRiver';
 import { PLOTS, plotStreet, routeGraph, routeOnGraph } from './TownLayout';
 import { clamp01, smooth01 } from './TownMath';
 import { smokePuff } from './TownAtmosphere';
+import { buildEffect } from './TownEffect';
 
 export const INCIDENT_DURATION = 18;
 export const INCIDENT_SPEED = INCIDENT_BEATS / INCIDENT_DURATION;
@@ -40,6 +41,10 @@ export class TownEraIncident {
     this.kind = eventKind(event);
     this.root = d.group(d.scene);
     this.root.name = NAMES[this.kind] ?? NAMES['cargo-theft'];
+    buildEffect(this, () => this.build());
+  }
+  build() {
+    const { d, event } = this;
     this.target = event.targets?.find((id) => PLOTS[id]) ?? 'blacksmith';
     this.civic = civicIncident(this.kind);
     this.fire = this.kind === 'workshop-fire';
