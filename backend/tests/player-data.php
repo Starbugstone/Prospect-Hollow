@@ -174,6 +174,63 @@ try {
     );
     check(count($live) === 2, 'other visitors’ towns are not marked gone');
 
+    // Every table has a decision, so data a new migration keeps about a player cannot be
+    // left out of the export and the privacy notice. Name the export's key, or say why the
+    // player does not find it there.
+    $inventory = [
+        'activity_days' => 'activity.activeDays',
+        'email_changes' => 'account.pendingEmailChange',
+        'helmet_finds' => 'astronautFinds',
+        'hidden_finds' => 'wanderersFinds',
+        'player_activity' => 'activity',
+        'player_distinctions' => 'distinctions',
+        'player_profiles' => 'publicProfile',
+        'players' => 'account',
+        'saloon_collections' => 'towns.0.saloonCollectedByVisitorAt',
+        'sessions' => 'signedInDevices',
+        'town_favourites' => 'favouriteTowns',
+        'town_history' => 'towns.0.earlierSaves',
+        'town_sync_rejections' => 'refusedCloudSaves',
+        'town_travels' => 'towns.0.otherPlayersTownsVisited',
+        'towns' => 'towns',
+        'visitor_visits' => 'visitsMade',
+    ];
+    $notExported = [
+        'admin_audit' => 'staff actions, kept by player ID only',
+        'admin_sessions' => 'staff',
+        'admin_settings' => 'site settings',
+        'admins' => 'staff',
+        'identities' => 'a hash of the email address the export already gives',
+        'limits' => 'short-lived request counters under hashed keys',
+        'login_intents' => 'a sign-in link of the last minutes, stored as a hash',
+        'player_distinction_revocations' => 'staff decisions against cheating',
+        'schema_versions' => 'no player data',
+        'town_guests' => 'a queue migration 14 emptied',
+        'town_visits' => 'replaced by visitor_visits',
+        'visitor_leases' => 'a visit in progress, exported as its visit',
+    ];
+    $unquoted = fn(string $name) => strtolower(
+        preg_replace('/^.*\./', '', str_replace(['"', '`'], '', $name)),
+    );
+    // The VARCHAR columns of every table: IDs, email addresses, hashes and names.
+    $columns = [];
+    foreach ($db->get()->createSchemaManager()->introspectTables() as $table) {
+        $columns[$unquoted($table->getObjectName()->toString())] = array_map(
+            fn($column) => $unquoted($column->getObjectName()->toString()),
+            array_filter(
+                $table->getColumns(),
+                fn($column) => $column->getType() instanceof \Doctrine\DBAL\Types\StringType,
+            ),
+        );
+    }
+    $undecided = array_diff(array_keys($columns), array_keys($inventory), array_keys($notExported));
+    check(
+        $undecided === [],
+        'backend/tests/player-data.php needs a decision for the new table ' .
+            implode(', ', $undecided) .
+            ': export it in PlayerData::export(), name it in the privacy notice, then list it',
+    );
+
     // Overview and export of the named visitor.
     status(401, dataApi('GET', 'account/data'), 'overview needs sign in');
     status(401, dataApi('GET', 'account/export'), 'export needs sign in');
@@ -237,6 +294,16 @@ try {
         'the overview counts refused cloud saves',
     );
     $export = status(200, dataApi('GET', 'account/export', null, $named), 'export');
+    foreach ($inventory as $table => $path) {
+        $value = $export;
+        foreach (explode('.', $path) as $key) {
+            check(
+                is_array($value) && array_key_exists($key, $value),
+                "the export has $path for the table $table",
+            );
+            $value = $value[$key];
+        }
+    }
     $refused = $export['refusedCloudSaves'];
     check(
         count($refused) === 1 &&
@@ -407,6 +474,16 @@ try {
     status(401, dataApi('POST', 'account/email/confirm', ['token' => $token]), 'expired link');
 
     // Erasure: every visitor deletes their account; the host keeps all three visits.
+    $traces = [$namedHome['townId'], $privateHome['townId']];
+    foreach ([$named['id'], $nameless['id'], $private['id']] as $id) {
+        array_push(
+            $traces,
+            $id,
+            email($id),
+            $auth->identityHash(email($id)),
+            $auth->visitorKey($id),
+        );
+    }
     $namedEmail = email($named['id']);
     status(
         422,
@@ -462,23 +539,19 @@ try {
             ]),
         'each erased visitor keeps one key unrelated to the account',
     );
-    foreach (
-        [
-            'SELECT COUNT(*) FROM players WHERE id IN (?,?,?)',
-            'SELECT COUNT(*) FROM towns WHERE player_id IN (?,?,?)',
-            'SELECT COUNT(*) FROM player_profiles WHERE player_id IN (?,?,?)',
-            'SELECT COUNT(*) FROM player_activity WHERE player_id IN (?,?,?)',
-            'SELECT COUNT(*) FROM activity_days WHERE player_id IN (?,?,?)',
-            'SELECT COUNT(*) FROM sessions WHERE player_id IN (?,?,?)',
-            'SELECT COUNT(*) FROM email_changes WHERE player_id IN (?,?,?)',
-        ]
-        as $query
-    ) {
-        check(
-            (int) $db->get()->fetchOne($query, [$named['id'], $nameless['id'], $private['id']]) ===
-                0,
-            'nothing of the erased accounts is left: ' . $query,
-        );
+    // Whatever table a later migration adds, none may still point at an erased account. Only
+    // the staff log keeps the player ID.
+    foreach (array_diff_key($columns, ['admin_audit' => true]) as $table => $names) {
+        foreach ($names as $name) {
+            $left = (int) $db
+                ->get()
+                ->fetchOne(
+                    "SELECT COUNT(*) FROM $table WHERE $name IN (?)",
+                    [$traces],
+                    [\Doctrine\DBAL\ArrayParameterType::STRING],
+                );
+            check($left === 0, "nothing of the erased accounts is left in $table.$name");
+        }
     }
     check(
         (int) $db

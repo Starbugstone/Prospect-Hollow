@@ -184,6 +184,20 @@ no honour may treat the current content as final.
 - Keep `testing/honours.test.js` passing; its coverage checks fail when a gem, era, fusion or
   mine element has no honours decision.
 
+## Repeated mistakes and what stops them
+
+Each of these happened at least twice before it got a check. Keep the check working when
+you change the code it covers, and add a row when another mistake repeats.
+
+| Mistake                                                       | What stops it                                                                                                                                      |
+| ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Player text without French                                    | ESLint rule `hollow/french-text`; `testing/server-messages-french.test.js` for the player API                                                      |
+| A transaction that fails on a deadlock                        | `RetryingConnection`: every `transactional()` replays it. Its work must be safe to run twice, so send mail after it. `backend/tests/deadlocks.php` |
+| A suite or generated-file check that never runs               | `testing/check-wiring.test.js`                                                                                                                     |
+| Player data missing from the export, or left after erasure    | The table inventory and erasure scan in `backend/tests/player-data.php`                                                                            |
+| An event screen that closes only when the save works          | `acknowledge()` in the campaign store; `testing/save-failure-presentations.test.js`                                                                |
+| A cloud copy that replaces unsynced progress without a backup | The backup check when `syncService.js` commits a copy; `testing/integrity-sync.test.js`                                                            |
+
 ## Local checks run in Docker
 
 The user requires every local check to run in Docker, never with the host's PHP
