@@ -309,7 +309,9 @@ const journeys = {
       assert(await off.isChecked());
       await drawer.locator('.choice-options label', { has: on }).click();
       await consent.getByRole('button', { name: text.accept }).click();
-      await page.waitForFunction((input) => input.checked, await on.elementHandle());
+      // The window answers once it has closed; the press alone already marks the option.
+      await page.waitForFunction(() => localStorage['prospect-break-consent-preview']);
+      assert(await on.isChecked());
       assert.match(await kept(), / granted$/);
       await drawer.locator('.choice-options label', { has: off }).click();
       assert.equal(await kept(), undefined, 'Turning ads off clears the consent');
