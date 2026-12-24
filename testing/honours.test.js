@@ -237,6 +237,12 @@ describe('The honours registry', () => {
     }
   });
 
+  it('words a goal of one in the singular, on its rank and its popup', () => {
+    for (const definition of HONOURS.definitions.filter((rank) => rank.goal === 1))
+      for (const text of [definition.requirement, definition.popup])
+        expect(text, `${definition.id}: ${text}`).not.toMatch(/\{goal\} (?!of )/);
+  });
+
   it('translates every honour name, requirement, popup and progress line', () => {
     const strings = HONOURS.definitions.flatMap((rank) =>
       [rank.name, rank.requirement, rank.popup, rank.progressText].filter(Boolean),

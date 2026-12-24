@@ -336,6 +336,14 @@ const FAR_RIM_HONOUR_BUILDINGS = Object.freeze([
   'signalTerrace',
   'patternGarden',
 ]);
+// Building and monument ladders. Bronze asks for one, in the singular (`first`).
+const ladder = (goals, since, first) =>
+  goals.map((goal, index) => ({
+    metal: RANK_METALS[index],
+    goal,
+    since,
+    ...(index === 0 ? first : {}),
+  }));
 const HONOUR_MONUMENT_SITES = Object.freeze([
   'meadow',
   'monument',
@@ -783,7 +791,10 @@ export function honourFamilies({
       requirement: 'Complete {goal} building levels in New Hollow.',
       popup: '{goal} New Hollow building levels completed',
       progress: '{value} / {goal} New Hollow building levels',
-      ranks: [1, 15, 30].map((goal, index) => ({ metal: RANK_METALS[index], goal, since: 5 })),
+      ranks: ladder([1, 15, 30], 5, {
+        requirement: 'Complete a building level in New Hollow.',
+        popup: 'Your first New Hollow building level is complete',
+      }),
     },
     {
       id: 'outer-ring',
@@ -798,7 +809,10 @@ export function honourFamilies({
       requirement: 'Complete {goal} building levels on New Hollow’s outer ring.',
       popup: '{goal} outer ring building levels completed',
       progress: '{value} / {goal} outer ring building levels',
-      ranks: [1, 15, 30].map((goal, index) => ({ metal: RANK_METALS[index], goal, since: 6 })),
+      ranks: ladder([1, 15, 30], 6, {
+        requirement: 'Complete a building level on New Hollow’s outer ring.',
+        popup: 'Your first outer ring building level is complete',
+      }),
     },
     {
       id: 'far-rim',
@@ -813,7 +827,10 @@ export function honourFamilies({
       requirement: 'Complete {goal} building levels in the Far Rim, beside the Quiet Stone.',
       popup: '{goal} Far Rim building levels completed',
       progress: '{value} / {goal} Far Rim building levels',
-      ranks: [1, 9, 18].map((goal, index) => ({ metal: RANK_METALS[index], goal, since: 7 })),
+      ranks: ladder([1, 9, 18], 7, {
+        requirement: 'Complete a building level in the Far Rim, beside the Quiet Stone.',
+        popup: 'Your first Far Rim building level is complete',
+      }),
     },
     {
       id: 'saucer-welcome',
@@ -849,7 +866,7 @@ export function honourFamilies({
         'Listed sites: Founders’ Meadow, Monument Square, the Promenade, the Arts Quarter, Horizon Park, Riverlight Court, Stargazers’ Lawn, Homecoming Green, Earthrise Plaza, Moonstone Garden and Moonrock Court.',
       popup: '{goal} monument sites sponsored',
       progress: '{value} / {goal} monument sites sponsored',
-      ranks: [1, 5, 9].map((goal, index) => ({ metal: RANK_METALS[index], goal, since: 5 })),
+      ranks: ladder([1, 5, 9], 5, { popup: 'Your first monument site is sponsored' }),
     },
     {
       id: 'commissioner',
