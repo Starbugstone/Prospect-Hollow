@@ -1745,7 +1745,7 @@ try {
         (int) $db
             ->get()
             ->fetchOne(
-                "SELECT COUNT(*) FROM admin_audit WHERE action='admin_deleted' AND detail=?",
+                "SELECT COUNT(*) FROM admin_audit WHERE action='admin_deleted' AND target=?",
                 [$raced['username']],
             ) === 1,
         'one deletion is logged once',
