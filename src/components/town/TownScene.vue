@@ -701,10 +701,12 @@ async function update() {
       props.town.displayDistinctions,
     ]);
   const newConstruction = props.construction?.serial !== lastConstruction;
-  if (visual !== lastVisual || newConstruction) {
+  // A presentation films the town as it is now, so no rebuild may still be waiting.
+  const filmed = !!valleyPresentation.value;
+  if (visual !== lastVisual || newConstruction || (filmed && scene.plotsPending())) {
     const constructionId = newConstruction ? props.construction?.id : null;
     // A build from the list swaps the building at once, without the hammer cue.
-    const instant = newConstruction && !!props.construction?.instant;
+    const instant = filmed || (newConstruction && !!props.construction?.instant);
     if (constructionId && !instant) {
       scene.beginConstructionCue(constructionId);
       await new Promise((resolve) => afterPaint(resolve));
@@ -737,7 +739,13 @@ async function update() {
   // town only changes while they are in the mine.
   scene.animateCostumes = props.readOnly && !props.reducedMotion;
   dressSpaceHelmet(scene, props.town, { animate: scene.animateCostumes });
-  scene.setPresentation(valleyPresentation.value);
+  try {
+    scene.setPresentation(valleyPresentation.value);
+  } catch (error) {
+    // Its captions still play over the town, and Continue still completes it.
+    console.warn('Presentation unavailable.', error);
+    emit('presentation-unavailable');
+  }
   if (valleyPresentation.value) {
     scene.presentationFrame(presentationTime, props.reducedMotion);
     emit('presentation-ready');

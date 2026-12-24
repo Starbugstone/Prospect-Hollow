@@ -16,8 +16,15 @@ export class TownPresentation {
   constructor(d, definition) {
     this.d = d;
     this.definition = definition;
-    if (!d.eventCamera) beginEventCamera(d);
-    this.effect = new renderers[definition.id](d, definition);
+    const ownCamera = !d.eventCamera;
+    if (ownCamera) beginEventCamera(d);
+    try {
+      this.effect = new renderers[definition.id](d, definition);
+    } catch (error) {
+      // Nobody is left to dispose of this presentation and return the camera.
+      if (ownCamera) restoreEventCamera(d);
+      throw error;
+    }
   }
   static supports(id) {
     return Object.hasOwn(renderers, id);
