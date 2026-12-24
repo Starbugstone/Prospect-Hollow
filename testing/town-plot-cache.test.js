@@ -316,7 +316,7 @@ it.each(ERAS.map((era) => era.id))(
     for (const [id, group] of groups) expect(view.plotCache.get(id).group).toBe(group);
     for (const mesh of view.buildingRenderer.meshes) {
       const positions = mesh.geometry.getAttribute('position');
-      expect([...positions.array].every(Number.isFinite)).toBe(true);
+      expect(positions.array.every(Number.isFinite)).toBe(true);
       expect(mesh.geometry.index).not.toBeNull();
     }
     const home = view.plotCache.get('home').group;
