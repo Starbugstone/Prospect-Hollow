@@ -145,7 +145,7 @@ watch(selector, () => {
   gap: 8px;
 }
 .town-coach-locate {
-  min-height: 36px;
+  min-height: 44px;
   padding: 6px 12px;
   border: 1px solid #36583f;
   border-radius: 8px;
@@ -155,7 +155,7 @@ watch(selector, () => {
   font-weight: 700;
 }
 .town-coach-skip {
-  min-height: 32px;
+  min-height: 44px;
   padding: 4px 6px;
   border: 0;
   background: none;

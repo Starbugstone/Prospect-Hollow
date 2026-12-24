@@ -540,6 +540,7 @@ const closeBackdrop = (event) => {
   margin-top: 14px;
 }
 .testing-reset button {
+  min-height: 44px;
   padding: 10px;
   border: 1px solid #93789c;
   border-radius: 6px;
@@ -571,6 +572,10 @@ header {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+}
+header .icon-button {
+  width: 44px;
+  height: 44px;
 }
 h2 {
   font-family: var(--font-heading);
