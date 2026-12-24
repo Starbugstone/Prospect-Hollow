@@ -927,9 +927,15 @@ onBeforeUnmount(clearTimers);
   cursor: pointer;
   touch-action: manipulation;
   text-align: center;
-  --slot-row: 118px;
+  --reel-row: 118px;
   position: relative;
-  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  /* The reel gives up height first, so the prize and its coins always fit. */
+  flex: 0 1 auto;
+  min-height: 300px;
+  max-height: 100%;
   width: min(380px, calc(100% - 16px));
   padding: 14px 20px 16px;
   border: 3px solid var(--prize);
@@ -968,13 +974,22 @@ onBeforeUnmount(clearTimers);
 .slot-marquee > span {
   color: var(--prize);
 }
+.slot-marquee,
+.slot-result {
+  flex-shrink: 0;
+}
 .slot-housing {
   position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   padding-inline: 12px;
 }
 .slot-window {
   position: relative;
-  height: calc(var(--slot-row) * 3 + 4px);
+  height: calc(var(--reel-row) * 3 + 4px);
+  min-height: 0;
+  container-type: size;
   overflow: hidden;
   border: 2px solid #fbdba2;
   border-radius: 10px;
@@ -989,6 +1004,10 @@ onBeforeUnmount(clearTimers);
   inset: 0;
   background: linear-gradient(#21082cd9, transparent 33% 67%, #21082cd9);
   pointer-events: none;
+}
+.slot-strip,
+.slot-payline {
+  --slot-row: calc(100cqh / 3);
 }
 .slot-strip {
   transform: translateY(calc(var(--stop) * var(--slot-row) * -1));
@@ -1120,6 +1139,10 @@ onBeforeUnmount(clearTimers);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
+.radiant .slot-result,
+.celestial .slot-result {
+  min-height: 112px;
+}
 .slot-result .tier-coins {
   color: var(--prize);
 }
@@ -1205,7 +1228,7 @@ onBeforeUnmount(clearTimers);
 }
 @media (max-width: 640px) {
   .slot-machine {
-    --slot-row: 96px;
+    --reel-row: 96px;
     width: min(320px, calc(100% - 16px));
     padding-inline: 16px;
   }
@@ -1215,7 +1238,7 @@ onBeforeUnmount(clearTimers);
 }
 @media (max-height: 700px) {
   .slot-machine {
-    --slot-row: clamp(36px, calc((100dvh - 440px) / 3), 65px);
+    --reel-row: clamp(36px, calc((100dvh - 440px) / 3), 65px);
     width: min(290px, calc(100% - 16px));
     padding-block: 12px;
   }
@@ -1263,8 +1286,9 @@ onBeforeUnmount(clearTimers);
 }
 @media (max-height: 480px) and (min-width: 641px) {
   .slot-machine {
-    --slot-row: clamp(28px, calc((100dvh - 290px) / 3), 52px);
+    --reel-row: clamp(28px, calc((100dvh - 290px) / 3), 52px);
     width: 250px;
+    min-height: 0;
   }
   .slot-marquee {
     font-size: 15px;

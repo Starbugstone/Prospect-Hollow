@@ -99,6 +99,9 @@ const tiers = computed(() =>
   padding: 5px 10px 5px 0;
   vertical-align: top;
 }
+.chest-tiers td {
+  white-space: nowrap;
+}
 .chest-tiers tbody tr {
   border-top: 1px solid #ffffff1f;
 }
