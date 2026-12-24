@@ -219,14 +219,13 @@ final class VisitorService
                 $r,
             ) {
                 // The player first, as every account change does: a visitor turning private
-                // meanwhile waits for this visit, then hides it.
-                if (
-                    $session &&
-                    !$db->fetchOne('SELECT id FROM players WHERE id=? FOR UPDATE', [
+                // meanwhile waits for this visit, then hides it. A sign-out everywhere or an
+                // erasure that came first ends the request.
+                if ($session && !$leaving) {
+                    $db->fetchOne('SELECT id FROM players WHERE id=? FOR UPDATE', [
                         $session['player_id'],
-                    ])
-                ) {
-                    throw new ApiError(401, 'Please sign in again.');
+                    ]);
+                    $this->auth->recheck($session);
                 }
                 // Same lock as sharing/deletion and saloon: serializes joins, heartbeats,
                 // departures and owner reads without competing with unrelated towns.

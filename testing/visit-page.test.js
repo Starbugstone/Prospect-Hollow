@@ -6,7 +6,13 @@ import VillageVisit from '../src/components/community/VillageVisit.vue';
 import { cloud } from '../src/services/cloudProfile';
 import { SAVE_KEY } from '../src/services/townStorage';
 import { createTown } from '../src/data/town';
-import { clientComponent, mountComponent, nodeText, settle } from './helpers/componentMount';
+import {
+  findNode,
+  clientComponent,
+  mountComponent,
+  nodeText,
+  settle,
+} from './helpers/componentMount';
 import { find, sfc } from './helpers/componentFragments';
 
 // The share-link page, as a first-time visitor opens it: no save on this device, maybe no
@@ -136,6 +142,24 @@ describe('a first-time visitor on a share link', () => {
     await state.save();
     expect(sent()).toMatchObject({ displayName: 'Alicia' });
   });
+});
+
+it('takes no other choice while the public profile is being saved', async () => {
+  visitor = { profile: { displayName: 'Alice', visitingTownId: null }, towns: [home] };
+  const { root } = await mount(PublicProfile, PROFILE);
+  const disabled = () =>
+    [(n) => n.type === 'input', (n) => n.props.role === 'switch'].map(
+      (match) => !!findNode(root, match).props.disabled,
+    );
+  expect(disabled()).toEqual([false, false]);
+  let answer;
+  fetch.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+  findNode(root, (n) => n.type === 'form').props.onSubmit({ preventDefault() {} });
+  await settle();
+  expect(disabled()).toEqual([true, true]);
+  await vi.waitFor(() => expect(answer).toBeDefined());
+  answer({ ok: true, json: async () => visitor });
+  await vi.waitFor(() => expect(disabled()).toEqual([false, false]));
 });
 
 describe('a private visit', () => {

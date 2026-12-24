@@ -8,6 +8,7 @@
         {{ t('Public name') }}
         <input
           v-model="name"
+          :disabled="saving"
           maxlength="24"
           autocomplete="nickname"
           :placeholder="t('Your mayor name')"
@@ -16,7 +17,7 @@
       <small>{{ t('Optional. Use a nickname, not an email address.') }}</small>
       <label v-if="towns.length" class="account-field">
         {{ t('Visiting as') }}
-        <select v-model="townId">
+        <select v-model="townId" :disabled="saving">
           <option :value="null">{{ t('Use my current town') }}</option>
           <option v-for="town in towns" :key="town.townId" :value="town.townId">
             {{ town.name }}
@@ -32,7 +33,7 @@
             )
           }}</small>
         </span>
-        <input v-model="anonymous" type="checkbox" role="switch" />
+        <input v-model="anonymous" type="checkbox" role="switch" :disabled="saving" />
       </label>
       <p class="public-profile-preview" :aria-label="t('Visitor name preview')">
         <strong>{{ visitorName(preview) }}</strong>
