@@ -229,15 +229,21 @@ it.each([
   20000,
 );
 
-it('keeps the camera of a tapped finish that a presentation hurries along', async () => {
+it('keeps the camera still for a tapped finish only, also when a presentation hurries it', async () => {
   const { d, props } = await openStation();
   props.presentation = null;
   await settle();
   const changeTown = vi.spyOn(d, 'changeTown').mockImplementation(() => {});
-  d.plotsPending = () => true;
-  props.construction = { id: 'riverPort', serial: 2, instant: false, keepCamera: true };
+  // Finished from the build list, which may move the camera, then by a tap on the map.
+  props.construction = { id: 'riverPort', serial: 2, instant: true, keepCamera: false };
   grow(props);
   await vi.waitFor(() => expect(changeTown).toHaveBeenCalled(), { timeout: 4000 });
+  expect(changeTown.mock.lastCall[4]).toMatchObject({ keepCamera: false });
+  changeTown.mockClear();
+  d.plotsPending = () => true;
+  props.construction = { id: 'riverPort', serial: 3, instant: false, keepCamera: true };
+  await vi.waitFor(() => expect(changeTown).toHaveBeenCalled(), { timeout: 4000 });
+  expect(changeTown.mock.lastCall[4]).toMatchObject({ instant: false, keepCamera: true });
   changeTown.mockClear();
   props.presentation = TOWN_PRESENTATIONS['three-star-celebration'];
   await vi.waitFor(() => expect(changeTown).toHaveBeenCalled(), { timeout: 4000 });
