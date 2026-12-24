@@ -1166,9 +1166,14 @@ try {
         'switcher joins',
     )['visitId'];
     $shownAs = function (string $list, string $visit) use ($book): array {
-        $rows = array_filter($book()[$list], fn($row) => $row['id'] === $visit);
-        $row = array_values($rows)[0];
-        return [$row['name'], $row['townName'], $row['era']];
+        // Visits of the same second have no fixed order, so the row can be on any page.
+        for ($page = 1; $page < 20; $page++) {
+            $rows = array_column($book($page)[$list], null, 'id');
+            if (isset($rows[$visit])) {
+                return [$rows[$visit]['name'], $rows[$visit]['townName'], $rows[$visit]['era']];
+            }
+        }
+        throw new RuntimeException("Visit $visit is not listed.");
     };
     $public = ['Ruth', 'Walnut Bend', 'industrial'];
     $named(false);

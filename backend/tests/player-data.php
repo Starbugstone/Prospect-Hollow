@@ -281,7 +281,7 @@ try {
     );
     status(
         200,
-        dataApi('PUT', 'villages/' . $hostTown['publicId'] . '/favourite', null, $named),
+        dataApi('PUT', 'villages/' . $hostTown['publicId'] . '/favourite', (object) [], $named),
         'favourite the host',
     );
     $shown = status(200, dataApi('GET', 'account/export', null, $named), 'shared host export');
