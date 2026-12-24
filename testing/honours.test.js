@@ -237,10 +237,14 @@ describe('The honours registry', () => {
     }
   });
 
-  it('words a goal of one in the singular, on its rank and its popup', () => {
-    for (const definition of HONOURS.definitions.filter((rank) => rank.goal === 1))
-      for (const text of [definition.requirement, definition.popup])
-        expect(text, `${definition.id}: ${text}`).not.toMatch(/\{goal\} (?!of )/);
+  it('words a goal of one in the singular, on its rank, its popup and its progress', () => {
+    for (const { id, goal, requirement, popup, progressText } of HONOURS.definitions) {
+      if (goal !== 1) continue;
+      for (const text of [requirement, popup]) expect(text, id).not.toContain('{goal}');
+      // "0 / 1 building level", "0 / 1 niveau de bâtiment": no plural word after the goal.
+      for (const text of [progressText, fr[progressText]].filter(Boolean))
+        expect(text, id).not.toMatch(/\{goal\}.*[^s][sx](?!\p{L})/u);
+    }
   });
 
   it('translates every honour name, requirement, popup and progress line', () => {

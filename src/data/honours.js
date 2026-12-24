@@ -574,6 +574,7 @@ export function honourFamilies({
           name: 'First Fusion',
           requirement: 'Fuse two bonus gems in normal or continuous play.',
           popup: 'Two bonuses became one blast',
+          progress: '{value} / {goal} fusion',
         },
         {
           metal: 'silver',
@@ -794,6 +795,7 @@ export function honourFamilies({
       ranks: ladder([1, 15, 30], 5, {
         requirement: 'Complete a building level in New Hollow.',
         popup: 'Your first New Hollow building level is complete',
+        progress: '{value} / {goal} New Hollow building level',
       }),
     },
     {
@@ -812,6 +814,7 @@ export function honourFamilies({
       ranks: ladder([1, 15, 30], 6, {
         requirement: 'Complete a building level on New Hollow’s outer ring.',
         popup: 'Your first outer ring building level is complete',
+        progress: '{value} / {goal} outer ring building level',
       }),
     },
     {
@@ -830,6 +833,7 @@ export function honourFamilies({
       ranks: ladder([1, 9, 18], 7, {
         requirement: 'Complete a building level in the Far Rim, beside the Quiet Stone.',
         popup: 'Your first Far Rim building level is complete',
+        progress: '{value} / {goal} Far Rim building level',
       }),
     },
     {
@@ -866,7 +870,11 @@ export function honourFamilies({
         'Listed sites: Founders’ Meadow, Monument Square, the Promenade, the Arts Quarter, Horizon Park, Riverlight Court, Stargazers’ Lawn, Homecoming Green, Earthrise Plaza, Moonstone Garden and Moonrock Court.',
       popup: '{goal} monument sites sponsored',
       progress: '{value} / {goal} monument sites sponsored',
-      ranks: ladder([1, 5, 9], 5, { popup: 'Your first monument site is sponsored' }),
+      ranks: ladder([1, 5, 9], 5, {
+        requirement: 'Sponsor a monument at any of the listed sites.',
+        popup: 'Your first monument site is sponsored',
+        progress: '{value} / {goal} monument site sponsored',
+      }),
     },
     {
       id: 'commissioner',
@@ -927,6 +935,7 @@ export function honourFamilies({
           requirement:
             'In your own town, find the animal in a space helmet or the raccoon out walking with its Willowkin.',
           popup: 'Your first hidden find',
+          progress: '{value} / {goal} hidden find found',
           since: 8,
         },
         {

@@ -143,7 +143,7 @@ describe('The honours collection', () => {
 
   it('names the sites Landmark Patron counts on its card', async () => {
     const patron = card(await collection(townState(), { tab: 'town' }), 'landmark-patron');
-    expect(patron).toContain('Sponsor monuments at 1 of the listed sites.');
+    expect(patron).toContain('Sponsor a monument at any of the listed sites.');
     expect(patron).toContain('Founders’ Meadow');
     expect(patron).toContain('Moonrock Court');
   });
