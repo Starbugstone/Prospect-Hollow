@@ -40,6 +40,9 @@ it('reads the same names from the list and from a report', () => {
 it('does not count a test that skipped itself while running', () => {
   const run = (name, result = '') =>
     `<testcase classname="a.test.js" name="${name}" time="0">${result}</testcase>`;
-  const xml = run('one') + run('two', '<system-out>&lt;log</system-out>\n<skipped/>') + run('three', '<failure>no</failure>');
+  const xml =
+    run('one') +
+    run('two', '<system-out>&lt;log</system-out>\n<skipped/>') +
+    run('three', '<failure>no</failure>');
   expect(reportedTests(xml)).toEqual(['a.test.js > one', 'a.test.js > three']);
 });
