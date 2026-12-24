@@ -16,6 +16,9 @@ export const progressKey = (profile, { includeIncomeCheckpoint = false } = {}) =
       ...profile,
       // Acknowledging receipts is transport bookkeeping, not new gameplay.
       integrity: undefined,
+      // So is the server's list of honours it verified: the game never keeps it, and its
+      // next save would otherwise read as progress made on this device.
+      honours: profile.honours ? { ...profile.honours, verified: undefined } : undefined,
       town: profile.town
         ? {
             ...profile.town,
