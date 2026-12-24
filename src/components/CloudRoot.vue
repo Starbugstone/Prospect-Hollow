@@ -193,6 +193,7 @@ import { t } from '../i18n';
 import { localProfile } from '../services/localProfile';
 import { townCoordinator } from '../services/townCoordinator';
 import { createTownHandoff } from '../services/townHandoff';
+import { createPuzzleKeeper, restorePuzzle } from '../services/puzzleKeeper';
 import { createSyncScheduler } from '../services/syncScheduler';
 import { deferSync } from '../services/syncIdle';
 import { describeSaveState } from '../services/saveStatus';
@@ -324,6 +325,10 @@ let stopMetadataObserver,
   loadedKey,
   activation = Promise.resolve(),
   lastResume = 0;
+const puzzleKeeper = createPuzzleKeeper({
+  game,
+  playing: () => ready.value && !handingOver.value && !campaign.readOnly,
+});
 const canSync = () => ready.value && !handingOver.value && !campaign.readOnly;
 const scheduler = createSyncScheduler({
   pending: () => {
@@ -379,14 +384,11 @@ function activate({ takeOver = false } = {}) {
         campaign.reloadLocal();
         if (!campaign.readOnly) {
           townStorage.ensure(campaign.profile());
-          const puzzle = townStorage.handoff();
-          if (puzzle) {
-            game.restoreHandoff(puzzle);
-            townStorage.handoff(null);
-          }
+          restorePuzzle(game);
         }
         moved.value = false;
         ready.value = true;
+        puzzleKeeper.sync();
         syncTownParam();
         // The renderer gets the first boot/switch frames before cloud work starts.
         deferSync();
@@ -617,6 +619,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   stopMetadataObserver?.();
+  puzzleKeeper.dispose();
   handoff?.dispose();
   scheduler.dispose();
   townCoordinator.release();

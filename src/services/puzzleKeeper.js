@@ -1,0 +1,81 @@
+import { watch } from 'vue';
+import { townStorage } from './townStorage';
+
+// Keeps an unfinished puzzle through a reload, a closed tab or a phone that discards a
+// background page, in the same record a transfer to another window uses.
+//
+// A kept puzzle exists only while its page is hidden or gone. It is removed as soon as the
+// page is on screen again, so a later crash can never bring back a board from before powers
+// were spent or rewards were paid.
+export function createPuzzleKeeper({
+  game,
+  playing,
+  store = townStorage,
+  page = document,
+  view = window,
+}) {
+  // The board after the last finished move. A move in flight has already scored but not
+  // changed the board, so it is replayed by the player rather than half saved.
+  let settled = null;
+  const busy = () => game.animationInProgress || !!game.pendingBoardState;
+  function remember() {
+    if (!game.sessionActive || game.levelCleared) settled = null;
+    else if (!busy()) {
+      settled = game.captureHandoff();
+      // Capturing stops the play clock; it carries on by its own rules.
+      game.syncRunClock();
+    }
+  }
+  function write(snapshot) {
+    try {
+      if (snapshot || store.activeMeta()?.handoff) store.handoff(snapshot);
+    } catch {
+      // Full or unavailable storage loses only the unfinished board, as before.
+    }
+  }
+  function sync() {
+    if (!playing()) return;
+    if (!page.hidden) return write(null);
+    keep();
+  }
+  function keep() {
+    if (!playing()) return;
+    remember();
+    const current = settled?.state.runId === game.runId ? settled : null;
+    write(current && { ...current, kept: true });
+  }
+  const stop = watch(
+    () => [game.sessionVersion, game.sessionActive, game.levelCleared, busy()],
+    () => {
+      remember();
+      // A move can still finish after the page was hidden.
+      if (page.hidden) keep();
+    },
+    { flush: 'sync' },
+  );
+  page.addEventListener('visibilitychange', sync);
+  view.addEventListener('pagehide', keep);
+  view.addEventListener('pageshow', sync);
+  return {
+    sync,
+    dispose() {
+      stop();
+      page.removeEventListener('visibilitychange', sync);
+      view.removeEventListener('pagehide', keep);
+      view.removeEventListener('pageshow', sync);
+    },
+  };
+}
+
+// Opens the puzzle stored with a town. A kept one that no longer fits the save (the town was
+// corrected or played elsewhere since) is dropped: it must never stop the town from opening.
+export function restorePuzzle(game, store = townStorage) {
+  const puzzle = store.handoff();
+  if (!puzzle) return;
+  try {
+    game.restoreHandoff(puzzle);
+  } catch (error) {
+    if (!puzzle.kept) throw error;
+  }
+  store.handoff(null);
+}

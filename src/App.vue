@@ -440,22 +440,20 @@ const closeGuide = () => {
     campaign.markObstaclesSeen(guideItems.value.map(obstacleSeenKey));
   guideOpen.value = false;
 };
-watch(
-  () => [game.sessionVersion, game.sessionActive],
-  () => {
-    guideOpen.value = false;
-    if (!game.sessionActive) return;
-    levelObstacles.value = obstaclesInLevel(game.tiles, currentConfig.value?.theme);
-    const unseen = unseenObstacles(levelObstacles.value, campaign.seenObstacles).filter(
-      (item) => !(game.currentLevelId === 1 && item.id === 'ice'),
-    );
-    if (unseen.length) {
-      guideItems.value = unseen;
-      guideIntro.value = true;
-      guideOpen.value = true;
-    }
-  },
-);
+const introduceLevel = () => {
+  guideOpen.value = false;
+  if (!game.sessionActive) return;
+  levelObstacles.value = obstaclesInLevel(game.tiles, currentConfig.value?.theme);
+  const unseen = unseenObstacles(levelObstacles.value, campaign.seenObstacles).filter(
+    (item) => !(game.currentLevelId === 1 && item.id === 'ice'),
+  );
+  if (unseen.length) {
+    guideItems.value = unseen;
+    guideIntro.value = true;
+    guideOpen.value = true;
+  }
+};
+watch(() => [game.sessionVersion, game.sessionActive], introduceLevel);
 // A puzzle finished in another window arrives already cleared, so it never sets this.
 // Nor does a replay: whether the level was already completed is read as each run starts,
 // before a victory records it.
@@ -551,6 +549,8 @@ const visibilityChanged = () => {
 };
 onMounted(() => {
   game.bootstrap();
+  // A resumed puzzle is already running, so no new session announces its obstacles.
+  introduceLevel();
   prepareBreaks();
   updateInputPause();
   campaign.accrueSaloonIncome();

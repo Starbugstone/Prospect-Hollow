@@ -111,12 +111,15 @@ export function attachRenderer(store, renderer) {
       return;
     performanceMark('first-visible-jewels');
     boardReadiness(store).publish(session, animator);
-    if (store.introFinalized === session && store.rendererRecovering) {
+    if (store.introFinalized !== session) return;
+    if (store.rendererRecovering) {
       store.rendererRecovering = false;
       store.animationInProgress = false;
       store.scheduleHint();
       store.processQueuedInput();
     }
+    // A resumed board may have been stored just before its free reshuffle.
+    store.ensurePlayableBoard();
   };
   if (typeof requestAnimationFrame === 'function') afterPaint(present);
   else present();
