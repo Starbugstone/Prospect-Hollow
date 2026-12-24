@@ -4,7 +4,7 @@ const UPDATES = [
   {
     date: '2026-12-24',
     title: 'Chest tiers that really pay more',
-    text: 'From level 37, a high score or a quick finish makes its chest Radiant or Celestial. A Radiant chest adds coins to whatever prize you win; a Celestial chest adds twice as many and gives mine powers in pairs. Crystal chests pay exactly what they did before, moves stay unlimited, and a slower finish only misses the bonus.',
+    text: 'From level 37, a high score or a quick finish makes its chest Radiant or Celestial: more coins with any prize, and mine powers in pairs from a Celestial chest. Crystal chests pay as before.',
   },
   {
     date: '2026-11-17',
