@@ -42,7 +42,17 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm test -- --shard=${{ matrix.shard }}/2
+      - run: >-
+          npm test -- --shard=${{ matrix.shard }}/2
+          --reporter=default --reporter=github-actions
+          --reporter=junit --outputFile.junit=test-report-${{ matrix.shard }}.xml
+      # Exact test names and times, to compare two runs test by test.
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: test-report-${{ matrix.shard }}
+          path: test-report-${{ matrix.shard }}.xml
+          retention-days: 14
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 20
