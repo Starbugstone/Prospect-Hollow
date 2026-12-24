@@ -9,6 +9,7 @@
           :value="option"
           :checked="current === option"
           @click="choose(option, $event.target)"
+          @keydown.space="option === 'off' && choose(option, $event.target)"
         /><span>{{ t(OPTIONS[option][0]) }}</span></label
       >
     </div>
@@ -19,7 +20,7 @@
   </fieldset>
 </template>
 <script setup>
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { t } from '../../i18n';
 import { BREAK_NOTICE, PREVIEW_NOTICE } from '../../data/breakNotice';
 import { permit, refuse } from '../../services/breakConsent';
@@ -43,7 +44,10 @@ onBeforeUnmount(() => {
 // Not answered yet means no ads, exactly like Off.
 const current = computed(() => (rules.choice.value === 'unset' ? 'off' : rules.choice.value));
 const problem = ref('');
-// On click, because pressing Off again also refuses a consent window open in another tab.
+// A change made in another tab makes the message out of date.
+watch(rules.choice, () => (problem.value = ''), { flush: 'sync' });
+// On click, and Space for Off, because pressing Off again also refuses a consent window open
+// in another tab, and browsers report no change for it.
 async function choose(option, input) {
   if (option !== 'off' && option === current.value) return;
   problem.value = '';

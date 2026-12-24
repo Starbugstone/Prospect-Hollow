@@ -296,19 +296,38 @@ const journeys = {
       await consent.waitFor({ state: 'detached' });
       await page.waitForFunction((input) => input.checked, await off.elementHandle());
       assert.equal(await drawer.count(), 1, 'Escape closed only the window');
-      // Off in another tab's Settings closes the window here.
+      // One tab plays a town at a time, so another tab can only answer from another town.
+      const other = await context.newPage();
+      await other.goto(`${origin}/privacy`);
+      const answer = (value) =>
+        other.evaluate((next) => {
+          localStorage['prospect-break-choice-preview'] = JSON.stringify(next);
+        }, value);
+      const asked = () =>
+        page.evaluate(() => JSON.parse(localStorage['prospect-break-choice-preview']));
       await drawer.locator('.choice-options label', { has: on }).click();
       await consent.waitFor();
-      const other = await context.newPage();
-      await other.goto(`${origin}/play`);
-      await other.waitForFunction(() => !!window.stores()?.get('campaign'));
-      await turnPreviewOn(other);
-      assert(await consent.isVisible());
-      // It already shows Off there, and pressing it still counts.
-      await chooseInSettings(other, 'off');
-      await other.close();
+      const waiting = await asked();
+      assert(waiting.waiting, 'Off until the window has said yes');
+      await answer({ choice: 'off' });
       await consent.waitFor({ state: 'detached' });
-      assert(await off.isChecked());
+      await page.waitForFunction((input) => input.checked, await off.elementHandle());
+      // Off refuses a question open there although it already shows here, by tap or by key.
+      for (const press of [() => off.click({ force: true }), () => off.press('Space')]) {
+        await answer(waiting);
+        await press();
+        assert.deepEqual(await asked(), { choice: 'off' });
+      }
+      // An answer from there replaces the message of the refusal here.
+      const hint = drawer.locator('#break-choice-hint');
+      await drawer.locator('.choice-options label', { has: on }).click();
+      await page.keyboard.press('Escape');
+      await hint.getByText('Ads stay off').waitFor();
+      await answer({ ...waiting, waiting: undefined });
+      await hint.getByText('A short notice comes first').waitFor();
+      await answer({ choice: 'off' });
+      await page.waitForFunction((input) => input.checked, await off.elementHandle());
+      await other.close();
       await drawer.locator('.choice-options label', { has: on }).click();
       await consent.getByRole('button', { name: text.accept }).click();
       // The window answers once it has closed; the press alone already marks the option.
@@ -317,6 +336,15 @@ const journeys = {
       assert.match(await kept(), / granted$/);
       await drawer.locator('.choice-options label', { has: off }).click();
       assert.equal(await kept(), undefined, 'Turning ads off clears the consent');
+      // Taking the town over in a new tab closes the window here, unanswered: Off.
+      await drawer.locator('.choice-options label', { has: on }).click();
+      await consent.waitFor();
+      const taking = await context.newPage();
+      await taking.goto(`${origin}/play`);
+      await taking.getByRole('button', { name: 'Play here instead' }).click();
+      await consent.waitFor({ state: 'detached' });
+      await taking.locator('.town-tab-more').waitFor();
+      assert.deepEqual(await asked(), { choice: 'off' });
     },
   ],
   // The timed notice never holds back the next puzzle, a tap skips it, then an ad is
