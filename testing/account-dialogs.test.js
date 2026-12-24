@@ -22,6 +22,7 @@ vi.mock('../src/services/cloudProfile', async () => {
     deleteAccountTown: vi.fn(),
     syncNow: vi.fn(),
     createAccountTown: vi.fn(),
+    copySelectedTown: vi.fn(),
     attachLocal: vi.fn(),
     cacheTown: vi.fn(),
     request: vi.fn(),

@@ -25,7 +25,8 @@ const remote = (revision, coins) => ({
 });
 let cloudTown;
 // The real game shell with an account town open. Loading it takes seconds on a busy machine.
-beforeEach(async () => {
+beforeEach(async ({ task }) => {
+  const guest = task.name.includes('attached');
   vi.resetModules();
   const saves = new Map();
   full = false;
@@ -56,14 +57,19 @@ beforeEach(async () => {
       ok: true,
       json: async () =>
         structuredClone(
-          url.endsWith('/account') ? { account, towns: [cloudTown], csrf: 'test' } : cloudTown,
+          url.endsWith('/account')
+            ? { account, towns: guest ? [] : [cloudTown], csrf: 'test' }
+            : cloudTown,
         ),
     })),
   );
   ({ townStorage } = await import('../src/services/townStorage'));
   townStorage.account(account, true);
-  townStorage.remember(cloudTown, account.id);
-  townStorage.select(cloudTown.townId, account.id);
+  if (guest) townStorage.ensure(cloudTown.profile);
+  else {
+    townStorage.remember(cloudTown, account.id);
+    townStorage.select(cloudTown.townId, account.id);
+  }
   const { default: CloudRoot } = await import('../src/components/CloudRoot.vue');
   const { clientComponent, mountComponent } = await import('./helpers/componentMount');
   const { createPinia, setActivePinia } = await import('pinia');
@@ -121,4 +127,22 @@ it('saves again before a sync, so a newer cloud save can load after a failed sav
   expect(campaign.saveWarning).toBe('');
   expect(townStorage.active().meta.conflict).toBeNull();
   expect(campaign.town.coins).toBe(20);
+});
+
+it('keeps progress made while a town is attached, though the device was full then', async () => {
+  const { attachLocal } = await import('../src/services/cloudProfile');
+  campaign.town.coins = 250;
+  expect(campaign.save()).toBe(true);
+  fetch.mockImplementationOnce(async (_url, options) => {
+    cloudTown = { ...cloudTown, ...JSON.parse(options.body), revision: 1 };
+    full = true;
+    expect(campaign.upgradeBuilding('well', 0)).toBe(true);
+    expect(campaign.saveWarning).toContain('not saving');
+    full = false;
+    return { ok: true, json: async () => structuredClone(cloudTown) };
+  });
+  await attachLocal('Green Acres');
+  expect(townStorage.active().meta.owner).toBe('account-a');
+  expect(townStorage.active().profile.town.buildings.well).toBe(1);
+  await vi.waitFor(() => expect(campaign.town.buildings.well).toBe(1));
 });

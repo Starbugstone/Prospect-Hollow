@@ -486,7 +486,8 @@ function dismissRecovery() {
     });
 }
 function retrySave() {
-  if (!game.sessionActive && campaign.saveWarning) campaign.save();
+  if (!campaign.saveWarning || game.sessionActive || !canSync()) return;
+  if (loadedKey === townStorage.selectedKey()) campaign.save();
 }
 function configureTownSync() {
   configureSync({

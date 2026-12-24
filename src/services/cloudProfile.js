@@ -289,7 +289,18 @@ function townName(name) {
     throw new Error('Use 3–24 letters, numbers, spaces, apostrophes or hyphens for the town name.');
   return name;
 }
+// The selected town with all its progress. While something was awaited it may have been
+// played, or another town opened, and that one must never be saved over.
+function storedTown(key, id) {
+  if (townStorage.selectedKey() !== key || townStorage.active()?.meta.id !== id)
+    throw new Error('The selected town changed.');
+  retrySave();
+  if (!storedInFull(id))
+    throw new Error('Your progress is not saving. Keep this page open to continue.');
+  return townStorage.active();
+}
 // Until the outcome is known, a retry keeps the original UUID and exact request.
+// `profile` is a save, or a function that reads it once the request's turn has come.
 export async function createAccountTown(name, profile) {
   const owner = cloud.account?.id;
   if (!owner) throw new Error('Sign in to save this town.');
@@ -305,7 +316,7 @@ export async function createAccountTown(name, profile) {
             name: townName(name),
             baseRevision: 0,
             uploadId: crypto.randomUUID(),
-            profile: prepareIntegritySnapshot(profile),
+            profile: prepareIntegritySnapshot(typeof profile === 'function' ? profile() : profile),
           };
     townStorage.creation({ owner, body });
     let result;
@@ -333,6 +344,12 @@ export async function createAccountTown(name, profile) {
     return result;
   });
 }
+/** Saves the progress of the selected town as a new account town. */
+export function copySelectedTown(name) {
+  const key = townStorage.selectedKey(),
+    { id } = townStorage.activeMeta();
+  return createAccountTown(name, () => storedTown(key, id).profile);
+}
 export async function attachLocal(name) {
   if (!cloud.account) throw new Error('Sign in to save this town.');
   const { id, owner: attached } = townStorage.active().meta,
@@ -343,23 +360,17 @@ export async function attachLocal(name) {
   await townCoordinator.run(key, () =>
     townCoordinator.run(townKey(id, owner), async () => {
       checkSession();
-      retrySave();
-      // The town may have been played, or another one opened, while the locks were awaited.
-      const local = townStorage.active();
-      if (townStorage.selectedKey() !== key || local?.meta.id !== id)
-        throw new Error('The selected town changed.');
-      if (!storedInFull(id))
-        throw new Error('Your progress is not saving. Keep this page open to continue.');
-      const known = cloud.towns.find((t) => t.townId === id);
-      if (known)
-        throw new Error(
-          'This town is already on your account. Open it from your town list; your local town is kept.',
-        );
+      const local = storedTown(key, id);
       // This save-level retry is durable, including an acknowledgment lost during attachment.
       // Another account never repeats it: the name and the progress were that player's choice.
       // An attempt stored by an older game names no account, so nobody repeats it.
       const attempt = local.meta.attachment;
       const saved = attempt?.owner === owner ? attempt : null;
+      const known = cloud.towns.find((t) => t.townId === id);
+      if (known && (!saved || townStorage.get(id, owner)))
+        throw new Error(
+          'This town is already on your account. Open it from your town list; your local town is kept.',
+        );
       const body = saved
         ? saved.body
         : {
@@ -375,9 +386,15 @@ export async function attachLocal(name) {
       try {
         result = await request('towns', body);
       } catch (error) {
-        if (rejectedCreation(error)) townStorage.attachment(null);
+        // A newer save of this town replaced the attempt, so repeating it can never work.
+        if (rejectedCreation(error) || error.data?.code === 'town_exists')
+          townStorage.attachment(null);
         throw error;
       }
+      // Progress the device could not store during the request must not be left behind. The
+      // stored attempt stays, so trying again finishes it.
+      checkSession();
+      storedTown(key, id);
       townStorage.attach(result, owner, sequence);
     }),
   );
