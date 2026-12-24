@@ -5,7 +5,8 @@ import { generateLevelConfigs } from '../src/game/engine/LevelGenerator';
 import { useGameStore } from '../src/stores/gameStore';
 import { useCampaignStore, freshProfile, SAVE_KEY } from '../src/stores/campaignStore';
 import { useInventoryStore } from '../src/stores/inventoryStore';
-import { LEVEL_COUNT, scoreChestEarned } from '../src/data/campaign';
+import { LEVEL_COUNT } from '../src/data/campaign';
+import { scoreChestTier } from '../src/data/chestTiers';
 import { localProfile } from '../src/services/localProfile';
 import { townStorage } from '../src/services/townStorage';
 import { createSyncService } from '../src/services/syncService';
@@ -368,7 +369,7 @@ it.each([
   expect(reward[0]?.items.length ?? 0).toBe(count);
   expect(campaign.powers.reduce((sum, power) => sum + power.quantity, 0)).toBe(0);
   expect(campaign.town.coins).toBe(count * 500);
-  expect(scoreChestEarned(score, 0)).toBe(false);
+  expect(scoreChestTier(score, 0, LEVEL_COUNT)).toBeNull();
 });
 it('keeps the best score and stars on replay, and saves used powers', () => {
   const campaign = useCampaignStore();

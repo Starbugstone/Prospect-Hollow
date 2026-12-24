@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { markRaw } from 'vue';
 import { PlayClock } from '../src/game/engine/PlayClock';
-import { speedChestEarned } from '../src/data/campaign';
+import { speedChestTier } from '../src/data/chestTiers';
 import { useCampaignStore, SAVE_KEY } from '../src/stores/campaignStore';
 import { useGameStore } from '../src/stores/gameStore';
 
@@ -57,7 +57,7 @@ it.each([
   [Infinity, 0],
   [undefined, 0],
 ])('maps %s active milliseconds to %i speed powers', (elapsed, count) => {
-  expect(Number(speedChestEarned(elapsed, 60000))).toBe(count);
+  expect(Number(speedChestTier(elapsed, 60000, 1) !== null)).toBe(count);
 });
 
 it.each([

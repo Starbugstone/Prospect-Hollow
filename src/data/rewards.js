@@ -1,5 +1,6 @@
 import { POWERS, powerRecord } from './campaign';
-import { chestCoinReward } from './economy';
+import { chestTier, CHEST_TIER_VERSION } from './chestTiers';
+import { chestCoinReward, chestPurse } from './economy';
 
 export const BONUS_CAPACITIES = [3, 5, 8, 20];
 export const CONTINUOUS_COIN_CAP = 25;
@@ -30,7 +31,7 @@ export const COIN_TIERS = [
   { id: 'coins-big', label: 'Big purse', kind: 'coins', scale: 1.5 },
 ];
 // Resolve from the catalog, never from a saved or client-supplied quantity.
-export function chestReward(id, levelId = 1, economyVersion, era) {
+export function chestReward(id, levelId = 1, economyVersion, era, tier) {
   const drop =
     CHEST_DROPS.find((entry) => entry.id === id) ?? COIN_TIERS.find((tier) => tier.id === id);
   return drop
@@ -41,13 +42,23 @@ export function chestReward(id, levelId = 1, economyVersion, era) {
         quantity:
           drop.kind === 'coins'
             ? Math.round(chestCoinReward(levelId, economyVersion, era) * (drop.scale ?? 1))
-            : drop.quantity,
+            : drop.kind === 'power'
+              ? drop.quantity * (chestTier(tier)?.powers ?? 1)
+              : drop.quantity,
       }
     : null;
 }
 // A pending chest keeps the terms it was issued under; unversioned receipts are version 1.
-export const pendingChestReward = (id, chest) =>
-  chestReward(id, chest.levelId, chest.economyVersion ?? 1, chest.era);
+const chestTerms = ({ levelId, economyVersion = 1, era, tier }) => ({
+  levelId,
+  economyVersion,
+  era,
+  tier: economyVersion >= CHEST_TIER_VERSION ? tier : undefined,
+});
+export const pendingChestReward = (id, chest) => {
+  const { levelId, economyVersion, era, tier } = chestTerms(chest);
+  return chestReward(id, levelId, economyVersion, era, tier);
+};
 // Shuffle the visual reel without changing the catalog used by weighted awards.
 export const availableChestDrops = (state) => {
   const drops = CHEST_DROPS.filter((drop) =>
@@ -74,9 +85,10 @@ export function shuffleChestDrops(random = Math.random, eligible = CHEST_DROPS) 
 }
 export function chestRewardFits(state, drop) {
   if (!state || drop.kind === 'coins') return true;
-  const reserved = (state.pendingChests ?? []).filter(
-    (chest) => chest.items[0]?.id === drop.id,
-  ).length;
+  // A chest awaiting opening reserves room for all its copies.
+  const reserved = (state.pendingChests ?? [])
+    .filter((chest) => chest.items[0]?.id === drop.id)
+    .reduce((sum, chest) => sum + (pendingChestReward(drop.id, chest)?.quantity ?? 1), 0);
   return drop.kind === 'builder-hammer'
     ? state.builderHammers + reserved < HAMMER_CAPACITY
     : (state.powers.find((power) => power.id === drop.id)?.quantity ?? 0) + reserved <
@@ -129,14 +141,26 @@ export function grantReward(state, reward) {
   return { ...reward, quantity: accepted, overflowCoins: overflow * OVERFLOW_COINS };
 }
 
-// Settled chest receipts include both coin prizes and converted overflow bonuses.
+// Opens a chest: its prize, plus the coins a higher tier adds to any prize.
+export function grantChest(state, reward, chest) {
+  const granted = grantReward(state, reward);
+  const tierCoins = chestPurse(chestTerms(chest));
+  if (!granted || !tierCoins) return granted;
+  state.town.coins = Math.min(Number.MAX_SAFE_INTEGER, state.town.coins + tierCoins);
+  return { ...granted, tierCoins };
+}
+
+// Settled chest receipts include coin prizes, tier purses and converted overflow bonuses.
 export const chestCoinsEarned = (chests) =>
   chests.reduce(
     (total, chest) =>
       total +
       chest.items.reduce(
         (coins, item) =>
-          coins + (item.kind === 'coins' ? item.quantity : 0) + (item.overflowCoins ?? 0),
+          coins +
+          (item.kind === 'coins' ? item.quantity : 0) +
+          (item.overflowCoins ?? 0) +
+          (item.tierCoins ?? 0),
         0,
       ),
     0,

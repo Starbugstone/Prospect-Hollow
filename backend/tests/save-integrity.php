@@ -1915,6 +1915,7 @@ $pendingData['pendingChests'] = [
         'levelId' => $claimAction['data']['levelId'],
         'economyVersion' => $rules['rewards']['chestEconomyVersion'],
         'era' => $pendingData['town']['era'],
+        'tier' => 'crystal',
         'items' => [['id' => 'coins', 'kind' => 'coins', 'quantity' => $pendingReward]],
     ],
 ];
@@ -1924,9 +1925,12 @@ assertIntegrity(
     SaveIntegrity::receipt($pendingAccepted)['moneyBudget']['newReservedCoins'] == $reserved,
     'pending full-bag reward reserves the largest legal purse at creation',
 );
-foreach ([1, 2, 3] as $economyVersion) {
+foreach ([1, 2, 3, 4] as $economyVersion) {
     $cached = integrityData($pendingAccepted);
     $cached['pendingChests'][0]['economyVersion'] = $economyVersion;
+    if ($economyVersion < 4) {
+        unset($cached['pendingChests'][0]['tier']);
+    }
     // This is an existing accepted entitlement, including legacy economy version1.
     $cached['integrity']['actions'] = [];
     $cached['integrity']['baseSequence'] = 0;
@@ -2109,7 +2113,9 @@ for ($id = 1; $id < $deepLevel; $id++) {
 }
 $deepAfter = integrityData($moneyFixture->after);
 $deepAfter['records'] = $deepBefore['records'];
-$deepScore = max($deepDef['chestTarget'], $deepDef['starScoreTarget'] * 3);
+// Both targets met, but below the higher chest tiers: a Crystal score chest.
+$deepScore = max($deepDef['chestTarget'], $deepDef['starScoreTarget']);
+assertIntegrity($deepScore < $deepDef['chestTarget'] * 1.5, 'the deep run earns a Crystal chest');
 $deepElapsed = $moneyFixture->after->integrity->actions[1]->data->elapsedMs;
 $deepAfter['records'][$deepLevel] = [
     'score' => $deepScore,
@@ -2199,7 +2205,10 @@ assertIntegrity(
     'an immediate coin chest pays the town era cap',
 );
 $legacyAfter = $eraAfter;
-unset($legacyAfter['integrity']['actions'][1]['data']['economyVersion']);
+unset(
+    $legacyAfter['integrity']['actions'][1]['data']['economyVersion'],
+    $legacyAfter['integrity']['actions'][1]['data']['chests'][0]['tier'],
+);
 $legacyAfter['town']['coins'] -= $eraChest - $deepDef['chestCoins'][2];
 assertIntegrity(
     $validator->accept(integrityObject($legacyAfter), $eraAnchor, $moneyClock)->town->coins ===
@@ -2213,6 +2222,127 @@ integrityDenied(
     fn() => $validator->accept(integrityObject($futureAfter), $eraAnchor, $moneyClock),
     'save_integrity_mismatch',
     'an unpublished chest economy version',
+);
+// Chest tiers (version 4). The server derives the tier; a claim can only agree with it.
+$tierFlows = [];
+foreach ($fixtures->fixtures as $fixture) {
+    $tierFlows[$fixture->name] = $fixture;
+}
+$tierFlow =
+    $tierFlows['Celestial chests settled at once with room for one copy of each power'] ?? null;
+$waitingFlow = $tierFlows['tiered chests still waiting to be opened'] ?? null;
+assertIntegrity($tierFlow && $waitingFlow, 'the tiered chest flows are generated');
+$tierStart = $validator->accept($tierFlow->before, null, $tierFlow->serverNow);
+$tierVictory = array_search(
+    'victory',
+    array_column(integrityData($tierFlow->after)['integrity']['actions'], 'kind'),
+    true,
+);
+$tierTry = function (callable $change) use ($validator, $tierFlow, $tierStart, $tierVictory) {
+    $data = integrityData($tierFlow->after);
+    $receipt = &$data['integrity']['actions'][$tierVictory]['data'];
+    $change($receipt, $data);
+    unset($receipt);
+    return $validator->accept(integrityObject($data), $tierStart, $tierFlow->serverNow);
+};
+$tierLevel = $rules['levels'][37];
+assertIntegrity(
+    $tierTry(fn() => null)->town->coins === $tierFlow->after->town->coins,
+    'a genuine tiered receipt replays',
+);
+foreach (
+    [
+        'a tier above the score' => function (&$receipt) use ($tierLevel) {
+            $receipt['score'] = $tierLevel['chestTarget'] * 2 - 1;
+        },
+        'a tier above the time' => function (&$receipt) use ($tierLevel) {
+            $receipt['elapsedMs'] = $tierLevel['speedTargetMs'] / 5 + 1;
+        },
+        'a tier below the run' => function (&$receipt) {
+            $receipt['chests'][0]['tier'] = 'crystal';
+        },
+        'an unknown tier' => function (&$receipt) {
+            $receipt['chests'][0]['tier'] = 'platinum';
+        },
+        'a missing tier' => function (&$receipt) {
+            unset($receipt['chests'][0]['tier']);
+        },
+        'a tier on a version 3 receipt' => function (&$receipt) {
+            $receipt['economyVersion'] = 3;
+        },
+        'a tier on an unversioned receipt' => function (&$receipt) {
+            unset($receipt['economyVersion']);
+        },
+        'coins above the tier purse' => function (&$receipt, &$data) {
+            // A client-chosen multiplier is never read; only its extra coins show.
+            $receipt['chests'][0]['purse'] = 50;
+            $data['town']['coins']++;
+        },
+    ]
+    as $label => $change
+) {
+    integrityDenied(fn() => $tierTry($change), 'save_integrity_mismatch', $label);
+}
+// The same run under version 3 terms pays what version 3 paid: no purse and single powers.
+$tierV3 = integrityData($tierFlow->after);
+$tierReceipt = &$tierV3['integrity']['actions'][$tierVictory]['data'];
+$tierReceipt['economyVersion'] = 3;
+$tierPurse = (int) floor(
+    $chestCoins(37, 3, $tierV3['town']['era']) *
+        $rules['rewards']['chestTiers']['tiers'][2]['purse'] +
+        0.5,
+);
+foreach ($tierReceipt['chests'] as &$claim) {
+    unset($claim['tier']);
+    // Each pair had room for one copy, so version 4 also exchanged the second.
+    $power = in_array($claim['rewardId'], $rules['powers'], true);
+    $tierV3['town']['coins'] -= $tierPurse + ($power ? $rules['rewards']['overflowCoins'] : 0);
+}
+unset($claim, $tierReceipt);
+assertIntegrity(
+    $validator->accept(integrityObject($tierV3), $tierStart, $tierFlow->serverNow)->town->coins ===
+        $tierV3['town']['coins'],
+    'a queued version 3 receipt keeps version 3 rewards for a Celestial run',
+);
+$waiting = $validator->accept(
+    $waitingFlow->after,
+    $validator->accept($waitingFlow->before, null, $waitingFlow->serverNow),
+    $waitingFlow->serverNow,
+);
+foreach (
+    [
+        ['tier' => 'platinum'],
+        ['tier' => null],
+        ['economyVersion' => 3],
+        ['levelId' => 36],
+        ['source' => 'completion'],
+    ]
+    as $change
+) {
+    $edited = integrityData($waitingFlow->before);
+    $edited['settledRun'] = $edited['issuedRun'] = $waiting->settledRun;
+    $edited['pendingChests'] = integrityData($waiting)['pendingChests'];
+    assertIntegrity(
+        count(
+            $validator->accept(integrityObject($edited), null, $waitingFlow->serverNow)
+                ->pendingChests,
+        ) === 2,
+        'waiting tiered chests are a valid baseline',
+    );
+    $edited['pendingChests'][0] = [...$edited['pendingChests'][0], ...$change];
+    integrityDenied(
+        fn() => $validator->accept(integrityObject($edited), null, $waitingFlow->serverNow),
+        'save_integrity_invalid',
+        'a waiting chest with ' . json_encode($change),
+    );
+}
+// Raising a waiting chest's tier after its receipt was accepted never pays more.
+$raised = integrityData($waiting);
+$raised['pendingChests'][0]['tier'] = 'radiant';
+integrityDenied(
+    fn() => $validator->accept(integrityObject($raised), $waiting, $waitingFlow->serverNow),
+    'save_integrity_mismatch',
+    'a waiting chest whose tier was edited',
 );
 $inflatedAfter = $overflowAfter;
 $inflatedAfter['town']['coins'] += $eraChest - $frontierChest;

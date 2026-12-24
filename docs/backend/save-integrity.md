@@ -321,7 +321,7 @@ The exporter runs in Docker and in the frontend stage and hosting release build.
 `--check` detects a stale committed catalog; no catalog generation or hashing runs
 on a move or rendering frame.
 
-Chest coins are versioned. Under version 3, the current one, `levels[id].chestCoins[3]`
+Chest rewards are versioned. From version 3, `levels[id].chestCoins[3]`
 is the level's chapter value and `eras[id].chestCoinCap` caps it for the town era the
 chest was issued in. A pending chest stores its `economyVersion` and, from version 3,
 its `era`; a claim always resolves from those saved terms, so advancing the town
@@ -329,6 +329,14 @@ before opening a chest changes nothing. A victory receipt names its version. A q
 receipt without one comes from a client older than version 3 and replays under
 version 2, so offline rewards survive the update. Unknown versions and eras are
 refused.
+
+Version 4, the current one, keeps those coin prizes and adds chest tiers
+(`rewards.chestTiers`, exported from `src/data/chestTiers.js`). Every score and speed
+chest of a version 4 receipt names its `tier`. The server derives that tier from the
+score, the time and its own accepted targets, and refuses a receipt that names another;
+the tier's purse and power copies always come from the exported rules. A pending chest
+keeps its tier. A completion chest, and any chest from version 3 or older, has none and is
+refused if it claims one, so old receipts and pending chests settle exactly as before.
 
 The exporter also maintains `backend/content/save-rule-history.json`, retaining
 known score, chest and speed thresholds when content changes. An offline victory

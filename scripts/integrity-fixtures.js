@@ -887,6 +887,68 @@ export function createIntegrityFixtures() {
         }
       },
     );
+    // Tiered chests: the server derives each tier and its reward from the same run.
+    const tierRun = (scoreTimes, speedParts, level) => ({
+      score: level.chestTarget * scoreTimes,
+      elapsedMs: level.speedTargetMs / speedParts,
+    });
+    const lateTown = (last, full) => (profile) => {
+      finished(profile, last);
+      develop(profile, 'canopy');
+      if (full)
+        for (const power of profile.powers) power.quantity = bonusCapacity(profile.town) - 1;
+    };
+    const tiers = (chests, ...expected) => {
+      if (chests.map(({ tier }) => tier).join() !== expected.join())
+        throw new Error(`Expected ${expected} chests.`);
+      return chests;
+    };
+    fixture(
+      'a Celestial pair of powers and a Radiant coin chest, stopped on by the player',
+      lateTown(546),
+      (campaign) => {
+        const level = levelConfig(547);
+        const [score, speed] = tiers(
+          victory(campaign, { ...tierRun(2, 3, level), chooseRewards: true }, level),
+          'celestial',
+          'radiant',
+        );
+        if (campaign.claimChest(score.id, 'tnt').quantity !== 2)
+          throw new Error('A Celestial chest did not pay two copies.');
+        expectSuccess(campaign.claimChest(speed.id, 'coins'), 'Radiant coins');
+      },
+    );
+    fixture(
+      'Celestial chests settled at once with room for one copy of each power',
+      lateTown(36, true),
+      (campaign) => {
+        const level = levelConfig(37);
+        tiers(victory(campaign, tierRun(2, 5, level), level), 'celestial', 'celestial');
+      },
+    );
+    fixture('a reload settles two unopened tiered chests', lateTown(120), (campaign) => {
+      const level = levelConfig(121);
+      tiers(
+        victory(campaign, { ...tierRun(1.5, 5, level), chooseRewards: true }, level),
+        'radiant',
+        'celestial',
+      );
+      campaign.reloadLocal();
+      if (campaign.pendingChests.length) throw new Error('Reload kept a tiered chest.');
+    });
+    fixture('tiered chests still waiting to be opened', lateTown(120), (campaign) => {
+      const level = levelConfig(121);
+      victory(campaign, { ...tierRun(2, 5, level), chooseRewards: true }, level);
+      if (campaign.pendingChests.length !== 2) throw new Error('Expected two waiting chests.');
+    });
+    fixture(
+      'an opening level stays Crystal at five times its score target',
+      lateTown(35),
+      (campaign) => {
+        const level = levelConfig(36);
+        tiers(victory(campaign, tierRun(5, 20, level), level), 'crystal', 'crystal');
+      },
+    );
     return { version: 1, fixtures };
   } finally {
     Date.now = original.now;

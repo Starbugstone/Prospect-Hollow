@@ -162,7 +162,8 @@ final class SaveIntegrity
             ($this->rules['version'] ?? null) !== 1 ||
             !self::integer($this->rules['eraBuildingLevels'] ?? null, 1) ||
             !self::integer($this->rules['maxConstructionRuns'] ?? null, 1) ||
-            !is_string($this->rules['eraOrder'][0] ?? null)
+            !is_string($this->rules['eraOrder'][0] ?? null) ||
+            !is_array($this->rules['rewards']['chestTiers']['tiers'] ?? null)
         ) {
             self::incompatible();
         }
@@ -824,6 +825,7 @@ final class SaveIntegrity
                 'economyVersion' => $chest['economyVersion'] ?? 1,
                 'era' => ($chest['economyVersion'] ?? 1) >= 3 ? $chest['era'] ?? null : null,
                 'rewardId' => $chest['items'][0]['id'],
+                ...isset($chest['tier']) ? ['tier' => $chest['tier']] : [],
             ],
             $p['pendingChests'],
         );
@@ -2099,7 +2101,7 @@ final class SaveIntegrity
                     : $reward['quantity'] * $this->rules['rewards']['overflowCoins'];
             $maximum = max($maximum, $cash);
         }
-        return $maximum;
+        return $maximum + $this->chestPurse($chest);
     }
     private function applyAccounted(
         array &$state,
@@ -2183,25 +2185,93 @@ final class SaveIntegrity
     }
     private function knownChestTerms(array $chest): bool
     {
-        // From version 3 a chest also names the town era whose cap applies.
+        // From version 3 a chest also names the town era whose cap applies, and from
+        // version 4 the tier of a score or speed chest.
         $version = $chest['economyVersion'] ?? 1;
         return self::integer($version, 1) &&
             $version <= $this->rules['rewards']['chestEconomyVersion'] &&
             ($version < 3 ||
-                (is_string($chest['era'] ?? null) && isset($this->rules['eras'][$chest['era']])));
+                (is_string($chest['era'] ?? null) && isset($this->rules['eras'][$chest['era']]))) &&
+            $this->knownChestTier($chest, $version);
+    }
+    /** Chests from before tiers and completion chests have none; others name one the level gives. */
+    private function knownChestTier(array $chest, int $version): bool
+    {
+        if (
+            $version < $this->rules['rewards']['chestTiers']['version'] ||
+            $chest['source'] === 'completion'
+        ) {
+            return !array_key_exists('tier', $chest);
+        }
+        return in_array(
+            $chest['tier'] ?? null,
+            array_column($this->openChestTiers((int) $chest['levelId']), 'id'),
+            true,
+        );
+    }
+    private function openChestTiers(int $level): array
+    {
+        $rules = $this->rules['rewards']['chestTiers'];
+        return $level >= $rules['startLevel']
+            ? $rules['tiers']
+            : array_slice($rules['tiers'], 0, 1);
+    }
+    /** The best tier whose goal the run reached, or null when the chest is not earned. */
+    private function earnedChestTier(int $level, callable $reached): ?string
+    {
+        $earned = array_filter($this->openChestTiers($level), $reached);
+        return end($earned)['id'] ?? null;
+    }
+    private function chestTierRule(array $chest): ?array
+    {
+        foreach ($this->rules['rewards']['chestTiers']['tiers'] as $tier) {
+            if ($tier['id'] === ($chest['tier'] ?? null)) {
+                return $tier;
+            }
+        }
+        return null;
     }
     private function chestReward(string $id, array $chest): ?array
     {
-        return $this->reward(
+        $reward = $this->reward(
             $id,
             (int) $chest['levelId'],
             (int) ($chest['economyVersion'] ?? 1),
             $chest['era'] ?? null,
         );
+        if ($reward && $reward['kind'] === 'power') {
+            $reward['quantity'] *= $this->chestTierRule($chest)['powers'] ?? 1;
+        }
+        return $reward;
+    }
+    /** The coins a higher tier adds to whatever prize the chest gives. */
+    private function chestPurse(array $chest): int
+    {
+        $share = $this->chestTierRule($chest)['purse'] ?? 0;
+        return $share
+            ? (int) floor($this->chestReward('coins', $chest)['quantity'] * $share + 0.5)
+            : 0;
+    }
+    private function grantChest(array &$state, array $reward, array $chest): void
+    {
+        $this->grant($state, $reward);
+        $this->addCoins($state, $this->chestPurse($chest));
+    }
+    /** The copies of a prize already promised to chests awaiting opening. */
+    private function reservedPrizes(array $state, string $id): int
+    {
+        $reserved = 0;
+        foreach ($state['pendingChests'] as $chest) {
+            if ($chest['items'][0]['id'] === $id) {
+                $reserved += $this->chestReward($id, $chest)['quantity'];
+            }
+        }
+        return $reserved;
     }
     private function reward(string $id, int $level, int $version, ?string $era): ?array
     {
-        $coins = $this->rules['levels'][$level]['chestCoins'][$version] ?? 0;
+        // Version 4 added tiers and kept version 3's coin prizes.
+        $coins = $this->rules['levels'][$level]['chestCoins'][min($version, 3)] ?? 0;
         if ($version >= 3) {
             $coins = min($coins, $this->rules['eras'][$era]['chestCoinCap'] ?? 0);
         }
@@ -2558,7 +2628,11 @@ final class SaveIntegrity
                     (!in_array($selection, ['coins-small', 'coins-big'], true) || $allFull)
                         ? $this->chestReward($selection, $chest)
                         : null;
-                $this->grant($s, $chosen ?? $this->chestReward($chest['items'][0]['id'], $chest));
+                $this->grantChest(
+                    $s,
+                    $chosen ?? $this->chestReward($chest['items'][0]['id'], $chest),
+                    $chest,
+                );
                 array_splice($s['pendingChests'], $index, 1);
                 break;
             case 'moonstone-collect':
@@ -2860,9 +2934,19 @@ final class SaveIntegrity
                 $this->grant($s, $gift);
             }
         }
-        $scored = $targets['chestTarget'] > 0 && $score >= $targets['chestTarget'];
-        $fast =
-            $elapsed > 0 && $targets['speedTargetMs'] > 0 && $elapsed <= $targets['speedTargetMs'];
+        // The server derives each tier from the score, the time and its own targets.
+        $scored = $this->earnedChestTier(
+            $level,
+            fn($tier) => $targets['chestTarget'] > 0 &&
+                $score >= $targets['chestTarget'] * $tier['scoreTimes'],
+        );
+        $fast = $this->earnedChestTier(
+            $level,
+            fn($tier) => $elapsed > 0 &&
+                $targets['speedTargetMs'] > 0 &&
+                $elapsed * $tier['speedParts'] <= $targets['speedTargetMs'],
+        );
+        $tiers = ['score' => $scored, 'speed' => $fast];
         $sources = array_values(
             array_filter([
                 $scored ? 'score' : ($fast ? null : 'completion'),
@@ -2879,24 +2963,31 @@ final class SaveIntegrity
             'economyVersion' => $d['economyVersion'] ?? 2,
             'era' => $s['town']['era'],
         ];
-        if (!$this->knownChestTerms($terms) || $terms['economyVersion'] < 2) {
+        if (
+            !$this->knownChestTerms([...$terms, 'source' => 'completion']) ||
+            $terms['economyVersion'] < 2
+        ) {
             self::mismatch('victory.economyVersion');
         }
         if ($terms['economyVersion'] < 3) {
             unset($terms['era']);
         }
         foreach ($d['chests'] as $claim) {
-            $reward = $this->chestReward($claim['rewardId'] ?? '', $terms);
+            // A claimed tier must match; it never raises what the run earned.
+            $tier =
+                $terms['economyVersion'] >= $this->rules['rewards']['chestTiers']['version']
+                    ? $tiers[$claim['source']] ?? null
+                    : null;
+            if (($claim['tier'] ?? null) !== $tier) {
+                self::mismatch('victory.chests');
+            }
+            $chestTerms = $tier === null ? $terms : [...$terms, 'tier' => $tier];
+            $reward = $this->chestReward($claim['rewardId'] ?? '', $chestTerms);
             if (!$reward || in_array($reward['id'], ['coins-small', 'coins-big'], true)) {
                 self::mismatch('victory.chests');
             }
             if ($s['chestsWithoutBuilderHammer'] < 9 && $reward['kind'] !== 'coins') {
-                $reserved = count(
-                    array_filter(
-                        $s['pendingChests'],
-                        fn($chest) => $chest['items'][0]['id'] === $reward['id'],
-                    ),
-                );
+                $reserved = $this->reservedPrizes($s, $reward['id']);
                 $quantity =
                     $reward['kind'] === 'builder-hammer'
                         ? $s['builderHammers']
@@ -2910,12 +3001,7 @@ final class SaveIntegrity
                 }
             }
             if ($s['chestsWithoutBuilderHammer'] >= 9) {
-                $reserved = count(
-                    array_filter(
-                        $s['pendingChests'],
-                        fn($chest) => $chest['items'][0]['id'] === 'builder-hammer',
-                    ),
-                );
+                $reserved = $this->reservedPrizes($s, 'builder-hammer');
                 $forced =
                     $s['builderHammers'] + $reserved < $this->rules['rewards']['hammerCapacity']
                         ? 'builder-hammer'
@@ -2932,12 +3018,12 @@ final class SaveIntegrity
                 $s['pendingChests'][] = [
                     'id' => $run . '-' . $claim['source'],
                     'runId' => $run,
-                    ...$terms,
+                    ...$chestTerms,
                     'source' => $claim['source'],
                     'items' => [$reward],
                 ];
             } else {
-                $this->grant($s, $reward);
+                $this->grantChest($s, $reward, $chestTerms);
             }
         }
         $this->addCoins($s, $this->payout($d, $level));

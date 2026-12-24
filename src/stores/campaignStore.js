@@ -69,6 +69,7 @@ import {
   CONTINUOUS_COIN_CAP,
   OVERFLOW_COINS,
   grantReward,
+  grantChest,
   rollChestReward,
   CHEST_DROPS,
   chestReward,
@@ -291,7 +292,7 @@ const load = (loaded = localProfile.load(), persistRecovered = true, opening = [
       const savedId = chest.items?.[0]?.id;
       const drop = pendingChestReward(savedId === 'hammer' ? 'tnt' : savedId, chest);
       if (drop) {
-        grantReward(state, drop);
+        grantChest(state, drop, chest);
         state.integrity = plainIntegrity(
           appendIntegrityAction(state.integrity, 'chest-claim', {
             chestId: chestId(chest),
@@ -1193,7 +1194,7 @@ export const useCampaignStore = defineStore('campaign', {
       const chosen = offered ? pendingChestReward(selection, chest) : null;
       const fallback = pendingChestReward(chest.items[0].id, chest);
       const selected = chosen ?? fallback;
-      const granted = grantReward(this, selected);
+      const granted = grantChest(this, selected, chest);
       this.pendingChests = this.pendingChests.filter((entry) => entry.id !== id);
       this.recordAction('chest-claim', {
         chestId: chest.id,
@@ -1290,7 +1291,13 @@ export const useCampaignStore = defineStore('campaign', {
           : null;
       const rewards = [];
       const receiptChests = [];
-      for (const { source, label } of runChests(score, target, elapsedMs, speedTargetMs)) {
+      for (const { source, label, tier } of runChests(
+        score,
+        target,
+        elapsedMs,
+        speedTargetMs,
+        id,
+      )) {
         const rolled =
           this.chestsWithoutBuilderHammer >= 9
             ? CHEST_DROPS.find(
@@ -1303,18 +1310,20 @@ export const useCampaignStore = defineStore('campaign', {
             : rollChestReward(Math.random, this);
         this.chestsWithoutBuilderHammer =
           rolled.kind === 'builder-hammer' ? 0 : Math.min(9, this.chestsWithoutBuilderHammer + 1);
-        const reward = chestReward(rolled.id, id, CHEST_ECONOMY_VERSION, this.town.era);
-        receiptChests.push({ source, rewardId: reward.id });
-        const drop = chooseRewards
-          ? { id: reward.id, kind: reward.kind, label: reward.label, quantity: reward.quantity }
-          : grantReward(this, reward);
+        const terms = {
+          levelId: id,
+          economyVersion: CHEST_ECONOMY_VERSION,
+          era: this.town.era,
+          ...(tier ? { tier } : {}),
+        };
+        const reward = pendingChestReward(rolled.id, terms);
+        receiptChests.push({ source, rewardId: reward.id, ...(tier ? { tier } : {}) });
+        const drop = chooseRewards ? reward : grantChest(this, reward, terms);
         const chest = {
           id: `${runId}-${source}`,
           label,
           runId,
-          levelId: id,
-          economyVersion: CHEST_ECONOMY_VERSION,
-          era: this.town.era,
+          ...terms,
           count: 1,
           source,
           items: [drop],

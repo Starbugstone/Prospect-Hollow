@@ -5,6 +5,7 @@ import { CHAPTERS, LEVEL_COUNT, POWERS } from '../src/data/campaign.js';
 import { LEVELS_PER_CHAPTER } from '../src/data/chapters.js';
 import { ERAS, FORGE_PRODUCTION_RUNS } from '../src/data/eras.js';
 import { defineEra } from '../src/data/eraDefinitions.js';
+import { CHEST_TIERS, CHEST_TIER_START_LEVEL, CHEST_TIER_VERSION } from '../src/data/chestTiers.js';
 import { STAR_CASCADE_TARGET, STAR_SCORE_MULTIPLIER } from '../src/data/starRating.js';
 import { BUILDINGS, BANDIT_EVENT, MOONSTONE_BUILDINGS, createTown } from '../src/data/town.js';
 import { PROJECT_MILESTONES, TOWN_PROJECTS } from '../src/data/townProjects.js';
@@ -313,6 +314,17 @@ export function buildSaveRules(history = readSaveRuleHistory()) {
       overflowCoins: OVERFLOW_COINS,
       continuousCoinCap: CONTINUOUS_COIN_CAP,
       chestEconomyVersion: CHEST_ECONOMY_VERSION,
+      chestTiers: {
+        version: CHEST_TIER_VERSION,
+        startLevel: CHEST_TIER_START_LEVEL,
+        tiers: CHEST_TIERS.map(({ id, scoreTimes, speedParts, purse, powers }) => ({
+          id,
+          scoreTimes,
+          speedParts,
+          purse,
+          powers,
+        })),
+      },
       chestDrops: CHEST_DROPS.map(({ id, kind, quantity, weight }) => ({
         id,
         kind,
@@ -337,6 +349,7 @@ export function buildSaveRules(history = readSaveRuleHistory()) {
           ...compatibleTargets(level, knownTargets),
           miningMultiplier: 1 + depthBonusPercent(level.id) / 100,
           // Version 3 is the chapter value; the chest's town era caps it (eras.chestCoinCap).
+          // Version 4 pays the same coins and adds tiers (rewards.chestTiers).
           chestCoins: {
             1: chestCoinReward(level.id, 1),
             2: chestCoinReward(level.id, 2),

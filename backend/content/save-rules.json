@@ -49060,7 +49060,34 @@
     "projectStages": 3,
     "overflowCoins": 10,
     "continuousCoinCap": 25,
-    "chestEconomyVersion": 3,
+    "chestEconomyVersion": 4,
+    "chestTiers": {
+      "version": 4,
+      "startLevel": 37,
+      "tiers": [
+        {
+          "id": "crystal",
+          "scoreTimes": 1,
+          "speedParts": 1,
+          "purse": 0,
+          "powers": 1
+        },
+        {
+          "id": "radiant",
+          "scoreTimes": 1.5,
+          "speedParts": 3,
+          "purse": 0.2,
+          "powers": 1
+        },
+        {
+          "id": "celestial",
+          "scoreTimes": 2,
+          "speedParts": 5,
+          "purse": 0.4,
+          "powers": 2
+        }
+      ]
+    },
     "chestDrops": [
       {
         "id": "clear-row",
@@ -61174,5 +61201,5 @@
       "seenGeneration": 9
     }
   },
-  "contentDigest": "462b485956556786f7906b5d67b62aae915e2da356cbc3bb0ce5f8bc594d112e"
+  "contentDigest": "ede105ba486d4e854fd806f2775ac77b4210d1fc20793df06848092335ac2203"
 }

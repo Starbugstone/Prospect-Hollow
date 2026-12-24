@@ -6,6 +6,7 @@ import { HOLLOW_MINE_CHAPTERS } from './hollowMineLevels.js';
 // rotate identities only; larger boards introduce the fifth color at level 13.
 import { CITY_CHAPTERS } from './cityLevels.js';
 import { LEVELS_PER_CHAPTER, chapterIndexOf, chapterSlotOf } from './chapters.js';
+import { scoreChestTier, speedChestTier } from './chestTiers.js';
 // From Crystal depths onward every chapter plays on a 7 × 9 board with five jewel types.
 // Defaults follow a chapter's own fields, keeping the saved key order stable.
 const withBoardDefaults = (chapter) => ({
@@ -189,27 +190,23 @@ export const POWERS = [
   { id: 'tile-breaker', label: 'Tile Breaker', dropWeight: 15, blast: true, targeted: true },
 ];
 export const powerRecord = ({ id, label, dropWeight }) => ({ id, label, dropWeight });
-// One chest per goal met. Chests have no tiers for now; see issue #57 for tier ideas.
 export const CHEST_LABELS = Object.freeze({
   completion: 'Completion chest',
   score: 'Score chest',
   speed: 'Speed chest',
 });
-export const scoreChestEarned = (score, target) => target > 0 && score >= target;
-export const speedChestEarned = (elapsedMs, targetMs) =>
-  Number.isFinite(elapsedMs) &&
-  elapsedMs > 0 &&
-  Number.isFinite(targetMs) &&
-  targetMs > 0 &&
-  elapsedMs <= targetMs;
 // The chests a finished run earns: a score chest (or the completion chest when no
-// other chest is earned) plus a speed chest. Shared by rewards and the live meter.
-export const runChests = (score, target, elapsedMs, targetMs) => {
-  const scored = scoreChestEarned(score, target);
-  const fast = speedChestEarned(elapsedMs, targetMs);
-  return [scored ? 'score' : fast ? null : 'completion', fast ? 'speed' : null]
+// other chest is earned) plus a speed chest, each with its tier. Shared by rewards and
+// the live meter.
+export const runChests = (score, target, elapsedMs, targetMs, levelId) => {
+  const scored = scoreChestTier(score, target, levelId);
+  const fast = speedChestTier(elapsedMs, targetMs, levelId);
+  return [
+    scored ? { source: 'score', tier: scored } : fast ? null : { source: 'completion' },
+    fast ? { source: 'speed', tier: fast } : null,
+  ]
     .filter(Boolean)
-    .map((source) => ({ source, label: CHEST_LABELS[source] }));
+    .map((chest) => ({ ...chest, label: CHEST_LABELS[chest.source] }));
 };
 export const formatTime = (ms) => {
   const seconds = Math.floor(Math.max(0, ms ?? 0) / 1000);
