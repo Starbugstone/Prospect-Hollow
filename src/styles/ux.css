@@ -13,7 +13,8 @@
   gap: 12px;
   width: min(100%, 1000px);
   margin: auto;
-  padding: max(8px, env(safe-area-inset-top)) 16px 8px;
+  padding: max(8px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 8px
+    max(16px, env(safe-area-inset-left));
   min-height: 64px;
   position: relative;
   z-index: 45;

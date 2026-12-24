@@ -1266,9 +1266,12 @@ html:has(.town-museum[open]) {
   border-radius: 0;
   display: flex;
   flex-direction: column;
+  /* The tab bar fills the space of the home indicator: sheets end at its measured height. */
   padding-top: env(safe-area-inset-top);
-  padding-bottom: env(safe-area-inset-bottom);
   background: #e1dcc1;
+  /* What is pinned to the sides of the map stays clear of a notch in landscape. */
+  --map-left: max(12px, env(safe-area-inset-left));
+  --map-right: max(12px, env(safe-area-inset-right));
 }
 .town-fullscreen .town-scene {
   flex: 1;
@@ -1329,7 +1332,7 @@ html:has(.town-museum[open]) {
 
 .town-map-needs {
   position: absolute;
-  left: 12px;
+  left: var(--map-left, 12px);
   top: 64px;
   z-index: 3;
   display: flex;
@@ -1473,8 +1476,8 @@ html:has(.town-museum[open]) {
 .town-resource-bar {
   position: absolute;
   top: max(12px, env(safe-area-inset-top));
-  left: 12px;
-  right: 12px;
+  left: var(--map-left, 12px);
+  right: var(--map-right, 12px);
   z-index: 7;
   display: flex;
   justify-content: space-between;
@@ -1527,7 +1530,7 @@ html:has(.town-museum[open]) {
 .town-project-goal {
   position: absolute;
   top: calc(max(12px, env(safe-area-inset-top)) + 102px);
-  right: 12px;
+  right: var(--map-right, 12px);
   z-index: 7;
   display: flex;
   align-items: center;
@@ -1594,7 +1597,8 @@ html:has(.town-museum[open]) {
   display: grid;
   grid-template-columns: repeat(var(--town-tabs, 6), minmax(0, 1fr));
   gap: 4px;
-  padding: 6px 6px max(6px, env(safe-area-inset-bottom));
+  padding: 6px max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom))
+    max(6px, env(safe-area-inset-left));
   border-top: 1px solid #c6c3a6;
   background: #f4efdf;
 }
@@ -2104,8 +2108,8 @@ html:has(.town-museum[open]) {
   position: absolute;
   /* Below the town's save status and savings, which stay visible on the Moon. */
   top: 64px;
-  left: 12px;
-  right: 12px;
+  left: var(--map-left, 12px);
+  right: var(--map-right, 12px);
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -2158,7 +2162,7 @@ html:has(.town-museum[open]) {
   display: flex;
   gap: 8px;
   align-items: center;
-  min-height: 40px;
+  min-height: 44px;
   padding: 4px 12px;
   border: 1px solid #b9c2a4;
   border-radius: 10px;
