@@ -1,7 +1,7 @@
 <template>
   <section
     class="arcade-chest"
-    :class="[reward.source, reward.id, phase]"
+    :class="[reward.source, reward.id, reward.tier, phase]"
     :aria-label="t('Chest opening')"
   >
     <div class="chest-backdrop" aria-hidden="true">
@@ -33,7 +33,7 @@
     <div class="chest-stage">
       <div class="chest-announcement">
         <span class="chest-counter">
-          {{ t('CHEST') }} {{ chestIndex + 1 }} / {{ totalChests }} · {{ t(reward.label) }}</span
+          {{ t('CHEST') }} {{ chestIndex + 1 }} / {{ totalChests }} · {{ chestName(reward) }}</span
         >
         <h2>
           {{
@@ -59,6 +59,9 @@
             )
           }}
         </p>
+        <p v-if="perk" class="chest-perk">
+          <strong>{{ tierName(reward.tier) }}</strong> {{ perk }}
+        </p>
       </div>
       <div v-if="phase === 'closed' || phase === 'charging'" class="chest-center">
         <div class="chest-halo"></div>
@@ -79,8 +82,8 @@
                 y2="240"
                 gradientUnits="userSpaceOnUse"
               >
-                <stop stop-color="#954ad6" />
-                <stop offset="1" stop-color="#361261" />
+                <stop class="body-light" stop-color="#954ad6" />
+                <stop class="body-dark" offset="1" stop-color="#361261" />
               </linearGradient>
               <linearGradient
                 id="chest-gold"
@@ -90,9 +93,9 @@
                 y2="240"
                 gradientUnits="userSpaceOnUse"
               >
-                <stop stop-color="#fff6b2" />
-                <stop offset=".45" stop-color="#ffc956" />
-                <stop offset="1" stop-color="#ce741e" />
+                <stop class="trim-light" stop-color="#fff6b2" />
+                <stop class="trim-mid" offset=".45" stop-color="#ffc956" />
+                <stop class="trim-dark" offset="1" stop-color="#ce741e" />
               </linearGradient>
             </defs>
             <ellipse cx="160" cy="233" rx="116" ry="17" fill="#140727" opacity=".55" />
@@ -118,6 +121,17 @@
                 stroke-width="20"
               />
               <path d="M46 124H274V142H46Z" fill="url(#chest-gold)" />
+              <!-- Radiant: rays engraved in the lid. Celestial: an arc of stars. -->
+              <path
+                v-if="reward.tier === 'radiant'"
+                class="chest-engraving"
+                d="M124 112L108 118M121 92L103 90M127 72L113 61M196 112L212 118M199 92L217 90M193 72L207 61"
+              />
+              <path
+                v-else-if="reward.tier === 'celestial'"
+                class="chest-engraving filled"
+                d="M112 100L115 108L123 111L115 114L112 122L109 114L101 111L109 108ZM117 66L120 74L128 77L120 80L117 88L114 80L106 77L114 74ZM208 100L211 108L219 111L211 114L208 122L205 114L197 111L205 108ZM203 66L206 74L214 77L206 80L203 88L200 80L192 77L200 74Z"
+              />
               <path
                 d="M145 54H176L186 69L160 106L134 69Z"
                 fill="#fa82ef"
@@ -126,6 +140,16 @@
               />
               <path d="M160 55L151 70L160 97L169 70Z" fill="#fff1ff" />
             </g>
+            <path
+              v-if="reward.tier === 'radiant'"
+              class="chest-engraving"
+              d="M160 206V218M136 196L126 206M184 196L194 206M123 176L108 180M197 176L212 180"
+            />
+            <path
+              v-else-if="reward.tier === 'celestial'"
+              class="chest-engraving"
+              d="M119 164A22 22 0 1 0 119 202A17 17 0 1 1 119 164M196 168V200M180 184H212M187 175L205 193M205 175L187 193"
+            />
             <path
               d="M139 128H181V169L160 187L139 169Z"
               fill="url(#chest-gold)"
@@ -191,6 +215,7 @@
               >
                 <div class="reward-art">
                   <img :src="rewardArt(power)" alt="" />
+                  <b v-if="copies(power) > 1" class="reward-copies">×{{ copies(power) }}</b>
                   <span class="reward-use" :title="t(rewardUse(power))">
                     <GameIcon :name="rewardUse(power) === 'Village' ? 'home' : 'pickaxe'" />
                   </span>
@@ -222,7 +247,16 @@
                         : 'ADDED TO YOUR ARMORY',
                 )
               }}
-            </span></template
+              <template v-if="prize.overflowCoins && !prize.convertedFrom">
+                · {{ t('NO ROOM FOR ONE · +{coins} COINS', { coins: prize.overflowCoins }) }}
+              </template>
+            </span>
+            <span v-if="prize.tierCoins" class="prize-note tier-coins">{{
+              t('{tier} bonus: +{coins} coins', {
+                tier: tierName(reward.tier),
+                coins: number(prize.tierCoins),
+              })
+            }}</span></template
           >
           <template v-else
             ><strong> {{ t('LET IT ROLL!') }} </strong
@@ -257,7 +291,8 @@
   </section>
 </template>
 <script setup>
-import { t } from '../i18n';
+import { number, t } from '../i18n';
+import { chestName, tierName, tierPerk } from '../composables/chestTierText';
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import {
   shuffleChestDrops,
@@ -282,6 +317,9 @@ const phase = ref('closed');
 const roulette = ref(null);
 const campaign = useCampaignStore();
 const eligibleDrops = availableChestDrops(campaign);
+const perk = tierPerk(props.reward);
+const copies = (drop) =>
+  drop.kind === 'power' ? (pendingChestReward(drop.id, props.reward)?.quantity ?? 1) : 1;
 const savedPrize = props.reward.items[0];
 const prize = ref(
   eligibleDrops.some((drop) => drop.id === savedPrize.id)
@@ -380,6 +418,47 @@ onBeforeUnmount(clearTimers);
 }
 .arcade-chest.speed {
   --prize: #78f6ff;
+}
+/* A tier changes the chest's enamel, trim and engraving, never the rest of the screen.
+   Its name and what it adds are always written out. */
+.radiant .body-light {
+  stop-color: #d8643a;
+}
+.radiant .body-dark {
+  stop-color: #661a2c;
+}
+.celestial .body-light {
+  stop-color: #3f6fd0;
+}
+.celestial .body-dark {
+  stop-color: #10194d;
+}
+.celestial .trim-light {
+  stop-color: #ffffff;
+}
+.celestial .trim-mid {
+  stop-color: #cfdcf5;
+}
+.celestial .trim-dark {
+  stop-color: #7385b8;
+}
+.chest-engraving {
+  fill: none;
+  stroke: #fff1b1;
+  stroke-width: 4;
+  stroke-linecap: round;
+  opacity: 0.85;
+}
+.celestial .chest-engraving {
+  stroke: #eaf2ff;
+  stroke-width: 3;
+}
+.celestial .chest-engraving.filled {
+  fill: #eaf2ff;
+  stroke: none;
+}
+.chest-perk strong {
+  color: var(--prize);
 }
 .chest-backdrop {
   position: absolute;
@@ -960,6 +1039,16 @@ onBeforeUnmount(clearTimers);
   width: 17px;
   height: 17px;
 }
+.reward-copies {
+  position: absolute;
+  bottom: 0;
+  left: 3px;
+  padding: 3px 7px;
+  border-radius: 9px;
+  background: #4b2458;
+  color: #fff2cb;
+  font-size: 13px;
+}
 .prize-use {
   display: inline-flex;
   align-items: center;
@@ -1030,6 +1119,9 @@ onBeforeUnmount(clearTimers);
   grid-column: 1 / -1;
   line-height: 1.5;
   overflow-wrap: anywhere;
+}
+.slot-result .tier-coins {
+  color: var(--prize);
 }
 .slot-result strong {
   font:

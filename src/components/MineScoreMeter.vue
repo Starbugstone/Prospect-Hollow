@@ -25,20 +25,28 @@
     <template v-if="!continuous">
       <span
         class="meter-chest"
-        :class="chests[0]?.source"
+        :class="[chests[0]?.source, tiered && scoreTier]"
         role="img"
         :aria-label="chestLabel"
         :title="chestLabel"
       >
         <GameIcon name="chest" /><b v-if="chests.length > 1">×{{ chests.length }}</b>
+        <span v-if="tiered" class="meter-tier">
+          <em v-if="scoreTier">{{ tierName(scoreTier) }}</em>
+          <small v-if="nextScore">{{ tierName(nextScore.id) }} {{ number(nextScore.score) }}</small>
+        </span>
       </span>
       <span
         v-if="speedLeft > 0"
         class="meter-speed"
-        :class="{ closing: speedLeft < 15000 }"
+        :class="[{ closing: speedTier === 'crystal' && speedLeft < 15000 }, tiered && speedTier]"
         :title="t('Time target: {time}', { time: formatTime(game.speedTargetMs) })"
       >
-        <GameIcon name="clock" />{{ formatTime(speedLeft) }}
+        <GameIcon name="clock" />
+        <span class="meter-tier">
+          <span>{{ formatTime(speedLeft) }}</span>
+          <small v-if="tiered">{{ tierName(speedTier) }}</small>
+        </span>
       </span>
     </template>
   </div>
@@ -49,6 +57,8 @@ import { t, number } from '../i18n';
 import { useGameStore } from '../stores/gameStore';
 import { formatTime, getStars, runChests } from '../data/campaign';
 import { starGoals } from '../data/starRating';
+import { CHEST_TIER_START_LEVEL, nextScoreTier, speedTierLimit } from '../data/chestTiers';
+import { chestName, tierName } from '../composables/chestTierText';
 import GameIcon from './GameIcon.vue';
 
 // Live score, stars and chests so players can see bonuses as they earn them.
@@ -62,10 +72,25 @@ const chestTarget = computed(
   () => game.objectives.find((objective) => objective.type === 'score')?.target ?? 0,
 );
 const chests = computed(() =>
-  runChests(game.score, chestTarget.value, Math.max(1, game.elapsedMs), game.speedTargetMs),
+  runChests(
+    game.score,
+    chestTarget.value,
+    Math.max(1, game.elapsedMs),
+    game.speedTargetMs,
+    game.currentLevelId,
+  ),
 );
+const tierOf = (source) => chests.value.find((chest) => chest.source === source)?.tier;
+// Tiers show only where the level offers more than one.
+const tiered = computed(() => game.currentLevelId >= CHEST_TIER_START_LEVEL);
+const scoreTier = computed(() => tierOf('score'));
+const nextScore = computed(() => nextScoreTier(game.score, chestTarget.value, game.currentLevelId));
+const speedTier = computed(() => tierOf('speed'));
+// Counts down to the end of the speed tier still in reach, then to the next one's.
 const speedLeft = computed(() =>
-  game.speedTargetMs > 0 ? Math.max(0, game.speedTargetMs - game.elapsedMs) : 0,
+  speedTier.value
+    ? Math.max(0, speedTierLimit(speedTier.value, game.speedTargetMs) - game.elapsedMs)
+    : 0,
 );
 const starHint = computed(() =>
   stars.value >= 3
@@ -78,9 +103,12 @@ const starHint = computed(() =>
 // not read as a speed chest already won.
 const chestLabel = computed(
   () =>
-    `${t(chests.value.length > 1 ? 'Two chests if you finish now' : 'One chest if you finish now')} (${chests.value.map((chest) => t(chest.label)).join(' · ')})` +
+    `${t(chests.value.length > 1 ? 'Two chests if you finish now' : 'One chest if you finish now')} (${chests.value.map((chest) => (tiered.value ? chestName(chest) : t(chest.label))).join(' + ')})` +
     (chestTarget.value
       ? ` — ${t('Finish for one chest. Meet both the score and time targets for two.')} ${t('Score target: {score}', { score: number(chestTarget.value) })}`
+      : '') +
+    (tiered.value && nextScore.value
+      ? ` ${t('Next score tier: {tier} at {score}', { tier: tierName(nextScore.value.id), score: number(nextScore.value.score) })}`
       : ''),
 );
 const popped = ref(0);
@@ -174,6 +202,28 @@ watch(stars, (now, before) => {
 }
 .meter-chest b {
   font-size: 11px;
+}
+.meter-chest.radiant,
+.meter-speed.radiant {
+  color: #ffb27a;
+}
+.meter-chest.celestial,
+.meter-speed.celestial {
+  color: #b9d4ff;
+}
+.meter-tier {
+  display: grid;
+  gap: 2px;
+  white-space: nowrap;
+}
+.meter-tier em,
+.meter-tier small {
+  font-size: 10px;
+  font-style: normal;
+}
+.meter-tier small {
+  font-weight: 600;
+  opacity: 0.85;
 }
 .meter-speed {
   color: #cfe8c6;

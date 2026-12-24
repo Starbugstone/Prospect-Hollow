@@ -28,7 +28,7 @@
                 })
               : 'KEEP THE CASCADE GOING',
           )
-        }}</span
+        }}<template v-if="tiersEarned"> · {{ tiersEarned }}</template></span
       >
       <div
         class="victory-stars"
@@ -166,15 +166,16 @@
           <div v-for="reward in rewards" :key="reward.id" class="earned">
             <b>✦</b
             ><span
-              ><strong>{{
-                t(
-                  reward.source === 'completion'
-                    ? 'Completion chest'
-                    : reward.source === 'score'
-                      ? 'SCORE CHEST'
-                      : 'SPEED CHEST',
-                )
-              }}</strong
+              ><strong
+                >{{
+                  t(
+                    reward.source === 'completion'
+                      ? 'Completion chest'
+                      : reward.source === 'score'
+                        ? 'SCORE CHEST'
+                        : 'SPEED CHEST',
+                  )
+                }}<template v-if="reward.tier"> · {{ tierName(reward.tier) }}</template></strong
               ><small>{{ goalText(reward.source) }}</small></span
             ><span class="goal-check">✓</span>
           </div>
@@ -217,6 +218,7 @@ import RewardChest from './RewardChest.vue';
 import CoinReward from './CoinReward.vue';
 import { chestCoinsEarned, rewardArt } from '../data/rewards';
 import { getStars, formatTime } from '../data/campaign';
+import { tierName } from '../composables/chestTierText';
 import StarRatingGuide from './StarRatingGuide.vue';
 const props = defineProps({
   levelId: { type: Number, default: 1 },
@@ -308,14 +310,24 @@ const supplyRewards = computed(() =>
 const earnedStars = computed(() =>
   getStars(props.score, props.starScoreTarget ?? props.scoreTarget, props.maxCombo),
 );
+// Names the higher tiers of this run; plain chests are already counted beside them.
+const tiersEarned = computed(() =>
+  props.rewards
+    .filter((reward) => reward.tier && reward.tier !== 'crystal')
+    .map((reward) => tierName(reward.tier))
+    .join(' + '),
+);
 const goalText = (source) => {
   const reward = props.rewards.find((r) => r.source === source);
   if (reward)
-    return t('{chest} · +{quantity} {item}', {
-      chest: t(reward.label),
-      quantity: reward.items[0].quantity,
-      item: t(reward.items[0].label),
-    });
+    return (
+      t('{chest} · +{quantity} {item}', {
+        chest: t(reward.label),
+        quantity: reward.items[0].quantity,
+        item: t(reward.items[0].label),
+      }) +
+      (reward.items[0].tierCoins ? ` · +${number(reward.items[0].tierCoins)} ${t('Coins')}` : '')
+    );
   return source === 'score'
     ? t('Target: {value0} points', { value0: number(props.scoreTarget) })
     : t('Target: {value0} active play', { value0: formatTime(props.speedTargetMs) });

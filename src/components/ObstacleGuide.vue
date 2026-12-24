@@ -24,6 +24,13 @@
       <template v-if="!continuous">{{
         t('Finish for one chest. Meet both the score and time targets for two.')
       }}</template>
+      <template v-if="!continuous && game.currentLevelId >= CHEST_TIER_START_LEVEL">
+        {{
+          t(
+            'A higher score or a faster finish makes a chest Radiant or Celestial, which adds coins to its prize.',
+          )
+        }}
+      </template>
     </p>
     <ul>
       <li v-for="obstacle in obstacles" :key="obstacle.id">
@@ -188,6 +195,7 @@ import { computed } from 'vue';
 import { t } from '../i18n';
 import { useGameStore } from '../stores/gameStore';
 import GameIcon from './GameIcon.vue';
+import { CHEST_TIER_START_LEVEL } from '../data/chestTiers';
 import { useNativeDialog } from '../composables/useNativeDialog';
 defineProps({ obstacles: Array, introduction: Boolean });
 // Continuous play earns no chests (HudPanel says so), so the guide makes no chest promise.
