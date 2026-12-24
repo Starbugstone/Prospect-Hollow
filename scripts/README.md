@@ -33,17 +33,18 @@ scripts run with `blender --background --python <script>`.
 
 ## Balance measurements
 
-| Script                         | Purpose                                                                                                                                          |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `measure-campaign.mjs`         | Deterministic hint-led playthroughs, optionally against another checkout.                                                                        |
-| `measure-town-progression.mjs` | Replays those measurements through construction, rewards and chest strategies.                                                                   |
-| `compare-town-economy.mjs`     | Replays the same mining payouts against two content revisions.                                                                                   |
-| `calibrate-star-targets.mjs`   | Proposes star score targets from measured scores; never overwrites them.                                                                         |
-| `measure-economy-balance.mjs`  | Plays the measured payouts through the whole economy: production, prices, honours and VIP hours ([economy balance](../docs/economy-balance.md)). |
-| `measure-honours.mjs`          | Reports the fixed honour ranks' pacing from normal and continuous measurements ([honours](../docs/honours.md)).                                  |
-| `measure-moonstones.mjs`       | Compares moonstone workshop production and prices from the measured payouts ([moonstones](../docs/moonstones.md)).                               |
-| `measure-vip-income.mjs`       | VIP arrivals, admissions and purchases per active hour in the valley and on the Moon ([VIP economy](../docs/vip-economy.md)).                    |
-| `vip-tour-harness.mjs`         | The valley VIP tour harness shared by the economy and VIP measurements.                                                                          |
+| Script                         | Purpose                                                                                                                                                                                     |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `measure-campaign.mjs`         | Deterministic hint-led playthroughs, optionally against another checkout.                                                                                                                   |
+| `measure-town-progression.mjs` | Replays those measurements through construction, rewards and chest strategies.                                                                                                              |
+| `compare-town-economy.mjs`     | Replays the same mining payouts against two content revisions.                                                                                                                              |
+| `calibrate-star-targets.mjs`   | Proposes star score targets from measured scores; never overwrites them.                                                                                                                    |
+| `measure-economy-balance.mjs`  | Plays the measured payouts through the whole economy: production, prices, honours and VIP hours ([economy balance](../docs/economy-balance.md)).                                            |
+| `measure-honours.mjs`          | Reports the fixed honour ranks' pacing from normal and continuous measurements ([honours](../docs/honours.md)).                                                                             |
+| `measure-moonstones.mjs`       | Compares moonstone workshop production and prices from the measured payouts ([moonstones](../docs/moonstones.md)).                                                                          |
+| `measure-chest-tiers.mjs`      | Tier frequencies, extra income and construction pace with and without chest tiers, for three modelled player speeds ([economy balance](../docs/economy-balance.md#chest-tiers-2026-12-24)). |
+| `measure-vip-income.mjs`       | VIP arrivals, admissions and purchases per active hour in the valley and on the Moon ([VIP economy](../docs/vip-economy.md)).                                                               |
+| `vip-tour-harness.mjs`         | The valley VIP tour harness shared by the economy and VIP measurements.                                                                                                                     |
 
 ## Browser reviews (Playwright callbacks)
 

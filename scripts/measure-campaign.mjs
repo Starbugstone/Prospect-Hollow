@@ -86,7 +86,8 @@ try {
       let jewels = 0,
         score = 0,
         fusions = 0,
-        maxCombo = 1;
+        maxCombo = 1,
+        steps = 0;
       const fusionKeys = new Set();
       const fusionsByKey = {};
       const gems = {};
@@ -137,6 +138,7 @@ try {
         if (tiles.some((tile, index) => tile.type === 'void' && board[index] !== null))
           throw new Error('Resolution filled a permanent void');
         mechanics.advanceOreOrders(oreOrders, resolution.steps);
+        steps += resolution.steps.length;
         resolution.steps.forEach((step, index) => {
           craftedBonuses += (step.bonuses ?? []).filter((bonus) => bonus.core === undefined).length;
           coreBonuses += (step.bonuses ?? []).filter((bonus) => bonus.core !== undefined).length;
@@ -177,11 +179,14 @@ try {
         id: level.id,
         seed,
         turns,
+        // Resolved cascade steps: with the turns, a base for modelling a person's time.
+        steps,
         shuffles,
         complete: !remaining(),
         score,
         maxCombo,
         chestTarget: level.chestTarget,
+        speedTargetMs: level.speedTargetMs,
         starScoreTarget: level.starScoreTarget ?? level.chestTarget,
         stars: getStars(score, level.starScoreTarget ?? level.chestTarget, maxCombo),
         remainingOre: mechanics.remainingOre(oreOrders),
