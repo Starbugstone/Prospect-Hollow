@@ -478,6 +478,51 @@ it('never writes an unfinished attachment onto a town that replaced the local on
   await expect(attachLocal('Other Name')).rejects.toThrow('That town is taken.');
   expect(townStorage.active().meta.attachment).toBeFalsy();
 });
+it.each(['refused', 'accepted'])(
+  'leaves a backup imported while its attachment was %s alone',
+  async (outcome) => {
+    const { attachLocal } = await import('../src/services/cloudProfile');
+    townStorage.account({ id: 'account-a' });
+    configureSync({ canApply: () => true });
+    fetch.mockRejectedValueOnce(new Error('Offline'));
+    await expect(attachLocal('Acre Hollow')).rejects.toThrow('could not be reached');
+    townStorage.account({ id: 'account-b' }, true);
+    configureSync({ canApply: () => true });
+    const { profile, meta } = townStorage.active();
+    fetch.mockImplementationOnce(async (_url, options) => {
+      // A backup of this same town, with later progress.
+      const backup = structuredClone(profile);
+      backup.town.coins = 10;
+      townStorage.import(backup, { id: meta.id, name: 'Acre Hollow' });
+      return outcome === 'refused'
+        ? {
+            ok: false,
+            status: 409,
+            json: async () => ({ error: 'That town is taken.', code: 'town_exists' }),
+          }
+        : { ok: true, json: async () => ({ ...JSON.parse(options.body), revision: 1 }) };
+    });
+    await expect(attachLocal('Other Name')).rejects.toThrow(
+      outcome === 'refused' ? 'That town is taken.' : 'The selected town changed.',
+    );
+    expect(townStorage.active().meta).toMatchObject({ id: meta.id, owner: null });
+    expect(townStorage.active().meta.attachment).toBeFalsy();
+    expect(townStorage.active().profile.town.coins).toBe(10);
+  },
+);
+it('never replaces another account’s creation from a tab that missed its sign-in', async () => {
+  const { createAccountTown } = await import('../src/services/cloudProfile');
+  townStorage.account({ id: 'account-a' });
+  configureSync({});
+  const { profile } = townStorage.active();
+  // Another tab signs in to account B, which has an unfinished creation.
+  townStorage.account({ id: 'account-b' }, true);
+  townStorage.creation({ owner: 'account-b', body: { townId: 'b' } });
+  fetch.mockRejectedValue(new Error('Offline'));
+  await expect(createAccountTown('First Town', profile)).rejects.toThrow('The account changed.');
+  expect(townStorage.state().creation.body.townId).toBe('b');
+  expect(fetch).not.toHaveBeenCalled();
+});
 it.each(['attachment', 'creation'])(
   'drops an %s that waited while another account signed in',
   async (kind) => {
