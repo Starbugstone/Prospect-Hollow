@@ -262,6 +262,34 @@ it('repeats an uncertain attachment for its own account only', async () => {
   expect(second.name).toBe('Brook River');
   expect(second.uploadId).not.toBe(first.uploadId);
 });
+it.each(['attachment', 'creation'])(
+  'drops an %s that waited while another account signed in',
+  async (kind) => {
+    const { townCoordinator } = await import('../src/services/townCoordinator');
+    const { attachLocal, createAccountTown } = await import('../src/services/cloudProfile');
+    const signIn = (id) => {
+      townStorage.account({ id }, true);
+      configureSync({});
+    };
+    signIn('account-a');
+    let release;
+    const key = kind === 'attachment' ? townStorage.selectedKey() : 'account-creation:account-a';
+    const holding = townCoordinator.run(key, () => new Promise((resolve) => (release = resolve)));
+    const task =
+      kind === 'attachment'
+        ? attachLocal('Private Name')
+        : createAccountTown('Private Name', townStorage.active().profile);
+    const dropped = expect(task).rejects.toThrow('The account changed. Sign in again.');
+    signIn('account-b');
+    await vi.waitFor(() => expect(release).toBeDefined());
+    release();
+    await holding;
+    await dropped;
+    expect(fetch).not.toHaveBeenCalled();
+    expect(townStorage.active().meta.attachment).toBeUndefined();
+    expect(townStorage.state().creation).toBeNull();
+  },
+);
 it('recovers a lost creation response under its original UUID even if the requested name changes', async () => {
   const account = { id: 'account-a' };
   townStorage.account(account);

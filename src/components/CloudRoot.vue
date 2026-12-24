@@ -196,7 +196,12 @@ import { createTownHandoff } from '../services/townHandoff';
 import { createSyncScheduler } from '../services/syncScheduler';
 import { deferSync } from '../services/syncIdle';
 import { describeSaveState } from '../services/saveStatus';
-import { UNCHOSEN_LOADS, checksCloudOnReturn, uploadBlocked } from '../services/syncService';
+import {
+  UNCHOSEN_LOADS,
+  checksCloudOnReturn,
+  storedInFull,
+  uploadBlocked,
+} from '../services/syncService';
 import { syncTownParam } from '../services/appRoute';
 import { receivedDistinctions } from '../data/playerDistinctions';
 import GameIcon from './GameIcon.vue';
@@ -334,7 +339,7 @@ const scheduler = createSyncScheduler({
     return (
       meta?.owner === cloud.account.id &&
       !meta.missing &&
-      (meta.pending || (meta.conflict ? !game.sessionActive : meta.dirty))
+      (meta.pending || (meta.conflict ? storedInFull(game, campaign) : meta.dirty))
     );
   },
   sync: syncNow,
@@ -488,7 +493,7 @@ function configureTownSync() {
     },
     eligible: (id, owner) => canSync() && townStorage.selectedKey() === townKey(id, owner),
     run: (id, owner, operation) => townCoordinator.run(townKey(id, owner), operation),
-    canApply: (id) => townStorage.activeMeta().id !== id || !game.sessionActive,
+    canApply: (id) => townStorage.activeMeta().id !== id || storedInFull(game, campaign),
     integrityApplied: (id) => {
       if (townStorage.activeMeta()?.id === id) campaign.reloadLocal({ integrityOnly: true });
     },

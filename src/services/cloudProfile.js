@@ -255,6 +255,16 @@ export async function logout(all = false) {
   await request(all ? 'auth/revoke-all' : 'auth/logout', {});
   disconnect();
 }
+// Work that waited for a lock belongs to the session that asked for it: another account may
+// have signed in since, here or in another tab.
+function askedBySession() {
+  const asked = epoch,
+    generation = townStorage.auth().generation;
+  return () => {
+    if (asked !== epoch || generation !== townStorage.auth().generation)
+      throw new Error('The account changed. Sign in again.');
+  };
+}
 const rejectedCreation = (error) =>
   [413, 422].includes(error.status) ||
   (error.status === 409 && ['name_taken', 'slots_full'].includes(error.data?.code));
@@ -268,7 +278,9 @@ function townName(name) {
 export async function createAccountTown(name, profile) {
   const owner = cloud.account?.id;
   if (!owner) throw new Error('Sign in to save this town.');
+  const checkSession = askedBySession();
   return townCoordinator.run(`account-creation:${owner}`, async () => {
+    checkSession();
     const previous = townStorage.state()?.creation;
     const body =
       previous?.owner === owner
@@ -308,12 +320,19 @@ export async function createAccountTown(name, profile) {
 }
 export async function attachLocal(name) {
   if (!cloud.account) throw new Error('Sign in to save this town.');
-  const local = townStorage.active(),
-    owner = cloud.account.id;
-  if (local.meta.owner) throw new Error('This town is already attached to an account.');
-  await townCoordinator.run(townStorage.selectedKey(), () =>
-    townCoordinator.run(townKey(local.meta.id, owner), async () => {
-      const known = cloud.towns.find((t) => t.townId === local.meta.id);
+  const { id, owner: attached } = townStorage.active().meta,
+    owner = cloud.account.id,
+    key = townStorage.selectedKey();
+  if (attached) throw new Error('This town is already attached to an account.');
+  const checkSession = askedBySession();
+  await townCoordinator.run(key, () =>
+    townCoordinator.run(townKey(id, owner), async () => {
+      checkSession();
+      // The town may have been played, or another one opened, while the locks were awaited.
+      const local = townStorage.active();
+      if (townStorage.selectedKey() !== key || local?.meta.id !== id)
+        throw new Error('The selected town changed.');
+      const known = cloud.towns.find((t) => t.townId === id);
       if (known)
         throw new Error(
           'This town is already on your account. Open it from your town list; your local town is kept.',
@@ -325,7 +344,7 @@ export async function attachLocal(name) {
       const body = saved
         ? saved.body
         : {
-            townId: local.meta.id,
+            townId: id,
             name: townName(name),
             baseRevision: 0,
             uploadId: crypto.randomUUID(),
