@@ -206,20 +206,20 @@ try {
         'player_distinction_revocations' => 'staff decisions against cheating',
         'schema_versions' => 'no player data',
         'town_guests' => 'a queue migration 14 emptied',
-        'town_visits' => 'replaced by visitor_visits',
         'visitor_leases' => 'a visit in progress, exported as its visit',
     ];
     $unquoted = fn(string $name) => strtolower(
         preg_replace('/^.*\./', '', str_replace(['"', '`'], '', $name)),
     );
-    // The VARCHAR columns of every table: IDs, email addresses, hashes and names.
+    // The text columns of every table: IDs, email addresses, hashes, names and saves.
     $columns = [];
     foreach ($db->get()->createSchemaManager()->introspectTables() as $table) {
         $columns[$unquoted($table->getObjectName()->toString())] = array_map(
             fn($column) => $unquoted($column->getObjectName()->toString()),
             array_filter(
                 $table->getColumns(),
-                fn($column) => $column->getType() instanceof \Doctrine\DBAL\Types\StringType,
+                fn($column) => $column->getType() instanceof \Doctrine\DBAL\Types\StringType ||
+                    $column->getType() instanceof \Doctrine\DBAL\Types\TextType,
             ),
         );
     }
@@ -229,6 +229,11 @@ try {
         'backend/tests/player-data.php needs a decision for the new table ' .
             implode(', ', $undecided) .
             ': export it in PlayerData::export(), name it in the privacy notice, then list it',
+    );
+    $dropped = array_diff(array_keys($inventory + $notExported), array_keys($columns));
+    check(
+        $dropped === [],
+        'remove the dropped table ' . implode(', ', $dropped) . ' from the lists',
     );
 
     // Overview and export of the named visitor.
@@ -484,6 +489,57 @@ try {
             $auth->visitorKey($id),
         );
     }
+    // Tables the journeys above left without a row of an account that is about to go.
+    foreach (
+        [
+            'town_favourites' => [
+                'player_id' => $named['id'],
+                'town_id' => $hostTown['townId'],
+                'created_at' => time(),
+            ],
+            'town_history' => [
+                'town_id' => $namedHome['townId'],
+                'revision' => 6,
+                'profile' => json_encode(profile(24)),
+                'saved_at' => time(),
+            ],
+            'saloon_collections' => [
+                'town_id' => $namedHome['townId'],
+                'collected_at' => time(),
+            ],
+            'player_distinctions' => [
+                'player_id' => $named['id'],
+                'distinction_id' => 'erasure-test',
+                'awarded_at' => time(),
+            ],
+            'email_changes' => [
+                'token_hash' => $auth->hash(bin2hex(random_bytes(32))),
+                'player_id' => $named['id'],
+                'email' => 'erased-' . bin2hex(random_bytes(6)) . '@example.test',
+                'expires_at' => time() + 900,
+            ],
+        ]
+        as $table => $row
+    ) {
+        $db->get()->insert($table, $row);
+    }
+    // The columns of a table that still name one of these accounts, also inside a longer text.
+    $pointing = fn(string $table) => array_filter(
+        $columns[$table],
+        fn($name) => (bool) $db
+            ->get()
+            ->fetchOne(
+                "SELECT COUNT(*) FROM $table WHERE " .
+                    implode(' OR ', array_fill(0, count($traces), "$name LIKE ?")),
+                array_map(fn($trace) => "%$trace%", $traces),
+            ),
+    );
+    foreach (array_keys($inventory) as $table) {
+        check(
+            $pointing($table) !== [],
+            "$table needs a row of an erased account here, or its erasure is not tested",
+        );
+    }
     $namedEmail = email($named['id']);
     status(
         422,
@@ -540,18 +596,10 @@ try {
         'each erased visitor keeps one key unrelated to the account',
     );
     // Whatever table a later migration adds, none may still point at an erased account. Only
-    // the staff log keeps the player ID.
-    foreach (array_diff_key($columns, ['admin_audit' => true]) as $table => $names) {
-        foreach ($names as $name) {
-            $left = (int) $db
-                ->get()
-                ->fetchOne(
-                    "SELECT COUNT(*) FROM $table WHERE $name IN (?)",
-                    [$traces],
-                    [\Doctrine\DBAL\ArrayParameterType::STRING],
-                );
-            check($left === 0, "nothing of the erased accounts is left in $table.$name");
-        }
+    // the target of a staff action keeps the player ID.
+    foreach (array_keys($columns) as $table) {
+        $left = array_diff($pointing($table), $table === 'admin_audit' ? ['target'] : []);
+        check($left === [], "an erased account is still named in $table: " . implode(', ', $left));
     }
     check(
         (int) $db
