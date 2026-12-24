@@ -10,7 +10,13 @@ import HonourCardRow from '../src/components/honours/HonourCardRow.vue';
 import AccountPanel from '../src/components/account/AccountPanel.vue';
 import TownSlots from '../src/components/account/TownSlots.vue';
 import { provideAccountContext } from '../src/components/account/accountContext';
-import { cloud, deleteAccountTown, refreshAccount, syncNow } from '../src/services/cloudProfile';
+import {
+  attachLocal,
+  cloud,
+  deleteAccountTown,
+  refreshAccount,
+  syncNow,
+} from '../src/services/cloudProfile';
 import { confirmEmailChange } from '../src/services/playerData';
 
 const state = vi.hoisted(() => ({ game: null, selected: 'owner:playing', active: null }));
@@ -82,6 +88,7 @@ const node = (type, text = '') => ({
   parent: null,
   addEventListener() {},
   removeEventListener() {},
+  focus() {},
   getRootNode() {
     return this.parent ? this.parent.getRootNode() : this;
   },
@@ -296,7 +303,12 @@ it('offers an account to finish its own attachment behind another account’s', 
     },
     profile: { town: { era: 'frontier' } },
   };
-  cloud.towns = [{ townId: 'local', name: 'Acre Hollow', revision: 1 }];
+  // Every slot is used, one of them by this very town.
+  cloud.towns = ['local', 'second', 'third'].map((townId) => ({
+    townId,
+    name: `Town ${townId}`,
+    revision: 1,
+  }));
   const root = mount({
     setup() {
       provideAccountContext({ changed() {}, close() {}, community() {} });
@@ -305,6 +317,13 @@ it('offers an account to finish its own attachment behind another account’s', 
   });
   expect(text(root)).toContain('Put it in an empty slot so it is backed up.');
   expect(button(root, 'Open my account town')).toBeUndefined();
+  button(root, 'Back up “Acre Hollow”').props.onClick();
+  await settle();
+  find(root, (entry) => entry.type === 'form' && text(entry).includes('Back it up')).props.onSubmit(
+    { preventDefault() {} },
+  );
+  await settle();
+  expect(attachLocal).toHaveBeenCalledExactlyOnceWith('Acre Hollow');
   state.active = {
     ...state.active,
     meta: { ...state.active.meta, attachment: { owner: 'someone-else' } },
