@@ -5,6 +5,19 @@ import { AIRPORT, PLOTS } from './TownLayout';
 const SUN_OFFSET = new Vector3(-24, 38, 18);
 const ORIGINAL_CAMERA = { left: -31, right: 31, top: 35, bottom: -35, near: 1, far: 95 };
 const SHADOW_MARGIN = 4;
+// How far a surface looks past itself for its shadow, in shadow-map texels: enough that
+// flat paving and roofs do not shade themselves in stripes, whatever a texel covers.
+const BIAS_TEXELS = 0.73;
+
+/** Fits the sun's normal bias to its texel: call it when its area or map size changes. */
+export function fitShadowBias({ shadow }) {
+  const { camera, mapSize } = shadow;
+  const texel = Math.max(
+    (camera.right - camera.left) / mapSize.x,
+    (camera.top - camera.bottom) / mapSize.y,
+  );
+  shadow.normalBias = texel * BIAS_TEXELS;
+}
 
 // Fit once per set of visible clearings to reserved land, rather than to changing
 // meshes or the moving camera. Include the existing mine hillside and airport
@@ -80,6 +93,7 @@ export function updateTownShadowCoverage(view, plots) {
   sun.updateMatrixWorld(true);
   Object.assign(sun.shadow.camera, coverage ? coverage.camera : ORIGINAL_CAMERA);
   sun.shadow.camera.updateProjectionMatrix();
+  fitShadowBias(sun);
   view.renderer.shadowMap.needsUpdate = true;
   view.shadowCoverageExpanded = expanded;
   return true;
