@@ -498,6 +498,39 @@ describe('The choice and the consent window', () => {
     expect(rules.choice.value).toBe('off');
   });
 
+  it('stays Off when the browser keeps the choice but not the consent', async () => {
+    const { setItem } = storage;
+    storage.setItem = (key, value) => {
+      if (key.includes('consent')) throw new Error('full');
+      setItem.call(storage, key, value);
+    };
+    vi.stubGlobal('localStorage', storage);
+    // Only as much of a page as the pretend window needs, where Accept is always pressed.
+    const element = () => {
+      const heard = {};
+      return {
+        style: {},
+        setAttribute() {},
+        append() {},
+        remove() {},
+        addEventListener: (type, listener) => (heard[type] = listener),
+        close: () => heard.close(),
+        press: () => heard.click(),
+      };
+    };
+    const made = [];
+    vi.stubGlobal('document', {
+      createElement: () => made[made.push(element()) - 1],
+      body: { append: (dialog) => (dialog.showModal = () => made.at(-1).press()) },
+    });
+    try {
+      expect(await permit(rules, previewBreaks('fill', rules), 'timed')).toBe(false);
+      expect(rules.choice.value).toBe('off');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('gives the preview no ad without its own consent', async () => {
     vi.stubGlobal('localStorage', storage);
     try {
