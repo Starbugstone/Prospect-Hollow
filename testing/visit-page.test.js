@@ -142,6 +142,30 @@ describe('a first-time visitor on a share link', () => {
     await state.save();
     expect(sent()).toMatchObject({ displayName: 'Alicia' });
   });
+
+  it('stores the first choice again when the reply to another one was lost', async () => {
+    visitor = {
+      profile: { displayName: 'Alice', visitingTownId: null, anonymousVisits: true },
+      towns: [home],
+    };
+    let state;
+    const Profile = clientComponent(PublicProfile, PROFILE, '<p></p>', (setup) => (state = setup));
+    mounted.push(mountComponent(Profile).unmount);
+    await settle();
+    const sent = () => JSON.parse(fetch.mock.calls.at(-1)[1].body);
+    state.anonymous.value = false;
+    fetch.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await state.save();
+    expect(state.message.value).not.toBe('Public profile saved.');
+    // The server may have stored the public choice, so private must be sent again.
+    state.anonymous.value = true;
+    await state.save();
+    expect(sent()).toEqual({ anonymousVisits: true });
+    expect(state.message.value).toBe('Public profile saved.');
+    state.name.value = 'Alicia';
+    await state.save();
+    expect(sent()).toEqual({ displayName: 'Alicia' });
+  });
 });
 
 it('takes no other choice while the public profile is being saved', async () => {
