@@ -298,6 +298,67 @@ try {
         status(200, dataApi('GET', 'account/data', null, $named), 'overview')['refusedSaves'] === 1,
         'the overview counts refused cloud saves',
     );
+    // Rows for the tables these journeys leave empty, so the export and the erasure of each
+    // table are tested with a value.
+    foreach (
+        [
+            'town_favourites' => [
+                'player_id' => $named['id'],
+                'town_id' => $hostTown['townId'],
+                'created_at' => time(),
+            ],
+            'town_history' => [
+                'town_id' => $namedHome['townId'],
+                'revision' => 6,
+                'profile' => json_encode(profile(24)),
+                'saved_at' => time(),
+            ],
+            'saloon_collections' => [
+                'town_id' => $namedHome['townId'],
+                'collected_at' => time(),
+            ],
+            'player_distinctions' => [
+                'player_id' => $named['id'],
+                'distinction_id' => 'player-alpha',
+                'awarded_at' => time(),
+            ],
+            'email_changes' => [
+                'token_hash' => $auth->hash(bin2hex(random_bytes(32))),
+                'player_id' => $named['id'],
+                'email' => 'erased-' . bin2hex(random_bytes(6)) . '@example.test',
+                'expires_at' => time() + 900,
+            ],
+            'login_intents' => [
+                'token_hash' => $auth->hash(bin2hex(random_bytes(32))),
+                'email' => email($named['id']),
+                'expires_at' => time() + 900,
+            ],
+            'player_distinction_revocations' => [
+                'player_id' => $named['id'],
+                'distinction_id' => 'erasure-revoked',
+                'revoked_at' => time(),
+            ],
+            'town_guests' => [
+                'town_id' => $namedHome['townId'],
+                'name' => 'Clementine',
+                'visited_at' => time(),
+            ],
+            'visitor_leases' => [
+                'token_hash' => $auth->hash(bin2hex(random_bytes(32))),
+                'town_id' => $namedHome['townId'],
+                'expires_at' => time() + 45,
+            ],
+            'admin_audit' => [
+                'at' => time(),
+                'admin' => 'player-data-test',
+                'action' => 'player_signed_out',
+                'target' => $named['id'],
+            ],
+        ]
+        as $table => $row
+    ) {
+        $db->get()->insert($table, $row);
+    }
     $export = status(200, dataApi('GET', 'account/export', null, $named), 'export');
     foreach ($inventory as $table => $path) {
         $value = $export;
@@ -308,6 +369,7 @@ try {
             );
             $value = $value[$key];
         }
+        check(!in_array($value, [null, [], '', 0], true), "the export fills $path from $table");
     }
     $refused = $export['refusedCloudSaves'];
     check(
@@ -338,7 +400,7 @@ try {
             count($export['signedInDevices']) === 1 &&
             $export['towns'][0]['name'] === 'Copper Ridge' &&
             $export['towns'][0]['save']['town']['coins'] === 26 &&
-            $export['towns'][0]['earlierSaves'] === [] &&
+            count($export['towns'][0]['earlierSaves']) === 1 &&
             count($export['visitsMade']) === 2 &&
             $export['visitsMade'][0]['town'] === 'Lantern Rest' &&
             $export['visitsMade'][0]['shownAs'] === 'Clementine' &&
@@ -489,40 +551,6 @@ try {
             $auth->visitorKey($id),
         );
     }
-    // Tables the journeys above left without a row of an account that is about to go.
-    foreach (
-        [
-            'town_favourites' => [
-                'player_id' => $named['id'],
-                'town_id' => $privateHome['townId'],
-                'created_at' => time(),
-            ],
-            'town_history' => [
-                'town_id' => $namedHome['townId'],
-                'revision' => 6,
-                'profile' => json_encode(profile(24)),
-                'saved_at' => time(),
-            ],
-            'saloon_collections' => [
-                'town_id' => $namedHome['townId'],
-                'collected_at' => time(),
-            ],
-            'player_distinctions' => [
-                'player_id' => $named['id'],
-                'distinction_id' => 'erasure-test',
-                'awarded_at' => time(),
-            ],
-            'email_changes' => [
-                'token_hash' => $auth->hash(bin2hex(random_bytes(32))),
-                'player_id' => $named['id'],
-                'email' => 'erased-' . bin2hex(random_bytes(6)) . '@example.test',
-                'expires_at' => time() + 900,
-            ],
-        ]
-        as $table => $row
-    ) {
-        $db->get()->insert($table, $row);
-    }
     // The columns of a table that still name one of these accounts, also inside a longer text.
     $pointing = fn(string $table) => array_filter(
         $columns[$table],
@@ -534,7 +562,17 @@ try {
                 array_map(fn($trace) => "%$trace%", $traces),
             ),
     );
-    foreach (array_keys($inventory) as $table) {
+    $ofPlayers = array_filter(
+        array_keys($notExported),
+        fn($table) => array_intersect($columns[$table], [
+            'player_id',
+            'town_id',
+            'email',
+            'email_hash',
+            'target',
+        ]),
+    );
+    foreach ([...array_keys($inventory), ...$ofPlayers] as $table) {
         check(
             $pointing($table) !== [],
             "$table needs a row of an erased account here, or its erasure is not tested",

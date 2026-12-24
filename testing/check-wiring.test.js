@@ -7,17 +7,21 @@ const WORKFLOW = '.github/workflows/quality.yml';
 const HELPERS = ['support.php'];
 
 // The commands of a workflow or an npm script as lists of words, without comments and
-// leading variables. A name inside a comment or another word is not a run.
+// leading variables. A name inside a comment or another word is not a run, and neither is a
+// command before `||`: its failure is swallowed. Known limits: a step with `if: false`, a
+// reduced shard matrix and an `export:*` script without its `check:*` are not noticed.
 const commandsOf = (text) =>
   text
     .split('\n')
     .map((line) => line.replace(/(^|\s)#.*$/, '').replace(/^\s*(- )?(run:)?/, ''))
-    .flatMap((line) => line.split(/&&|\|\||;/))
+    .flatMap((line) => line.split(';'))
+    .flatMap((part) => part.split('||').at(-1).split('&&'))
     .map((command) => command.trim().replace(/^(\w+=("[^"]*"|\S*)\s+)+/, ''))
     .map((command) => command.split(/\s+/));
 const suitesNotRun = (workflow, suites) => {
   const run = commandsOf(workflow).flatMap(([tool, ...args]) =>
-    ['php', 'bash'].includes(tool) ? args : [],
+    // `php -l` and `bash -n` only check the syntax.
+    ['php', 'bash'].includes(tool) && !args.some((arg) => ['-l', '-n'].includes(arg)) ? args : [],
   );
   return suites.filter((suite) => !run.includes(suite));
 };
@@ -37,11 +41,12 @@ const checksNotVerified = (scripts) => {
   const run = scriptsRun(VERIFY, scripts);
   return Object.keys(scripts).filter((name) => name.startsWith('check:') && !run.has(name));
 };
-// CI may run verify itself, or its parts in separate jobs.
+// CI may run verify itself, or its parts in separate jobs. A script with a command of its own
+// is a step, also when it runs other scripts too.
 const verifiedNotInCi = (workflow, scripts) => {
   const run = scriptsRun(workflow, scripts);
-  const steps = [...scriptsRun(VERIFY, scripts)].filter(
-    (name) => !scriptsRun(scripts[name], scripts).size,
+  const steps = [...scriptsRun(VERIFY, scripts)].filter((name) =>
+    commandsOf(scripts[name]).some(([tool]) => tool !== 'npm'),
   );
   return steps.filter((name) => !run.has(name));
 };
@@ -75,6 +80,9 @@ describe('Every check runs where it can stop a mistake', () => {
     expect(notRun(`          php backend/tests/saves.php # ${suite}`)).toBe(true);
     expect(notRun(`          echo php ${suite}`)).toBe(true);
     expect(notRun(`          php ${suite}.old`)).toBe(true);
+    expect(notRun(`          php -l ${suite}`)).toBe(true);
+    expect(notRun(`          bash -n ${suite}`)).toBe(true);
+    expect(notRun(`          php ${suite} || true`)).toBe(true);
   });
   it('counts only an npm script that really runs, also through another script', () => {
     const own = {
@@ -92,7 +100,16 @@ describe('Every check runs where it can stop a mistake', () => {
     const split = '- run: npm run verify:static\n- run: npm test -- --shard=1/2';
     expect(verifiedNotInCi(split, own)).toEqual([]);
     expect(verifiedNotInCi('- run: npm run verify:static', own)).toEqual(['test']);
-    for (const idle of ['# npm run verify', 'echo npm run verify', '- name: npm run verify'])
+    const mixed = { ...own, lint: 'eslint . && npm run unused', unused: 'knip' };
+    mixed.verify += ' && npm run lint';
+    expect(verifiedNotInCi(`${split}\n- run: npm run unused`, mixed)).toEqual(['lint']);
+    expect(verifiedNotInCi(`${split}\n- run: npm run lint`, mixed)).toEqual([]);
+    for (const idle of [
+      'npm run verify || true',
+      '# npm run verify',
+      'echo npm run verify',
+      '- name: npm run verify',
+    ])
       expect(verifiedNotInCi(idle, own)).toHaveLength(3);
   });
 });
