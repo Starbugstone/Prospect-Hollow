@@ -220,6 +220,39 @@ try {
                 array_search('riverlight', $rules['eraOrder'], true) * 2 + 1,
         'measures carry their keys, first level and precomputed era step',
     );
+    // The game and the server read the same value for every rank, in the states written by
+    // testing/honour-measure-parity.test.js. Social counts are the server's own.
+    $parity = json_decode(
+        file_get_contents(__DIR__ . '/fixtures/honour-measures.json'),
+        true,
+        64,
+        JSON_THROW_ON_ERROR,
+    );
+    foreach ($parity['states'] as $saved) {
+        $profile = [
+            'records' => $saved['records'],
+            'town' => $saved['town'],
+            'powers' => $saved['powers'],
+            'integrity' => ['version' => 1, 'context' => ['honours' => $saved['honours']]],
+        ];
+        $social = fn(string $counter): int => $saved['honours'][$counter];
+        $read = (function () use ($profile, $social): array {
+            $state = $this->state(asObject($profile), $social);
+            return array_map(
+                fn($definition) => $this->value($definition['measure'], $state),
+                $this->definitions(),
+            );
+        })->call($catalog);
+        foreach ($read as $id => $value) {
+            $expected = $saved['values'][$id] ?? 0;
+            check(
+                $value !== null && abs($value - $expected) < 1e-9,
+                "$id reads $expected in the game and " .
+                    json_encode($value) .
+                    " on the server: {$saved['name']}",
+            );
+        }
+    }
     $elements = array_filter(
         array_map(fn($level) => $level['honourElements'] ?? null, $rules['levels']),
     );
