@@ -5,6 +5,7 @@ import { CITY_DESCRIPTIONS } from '../src/data/city';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { browserLocale, locale, setLocale, t, number } from '../src/i18n';
 import fr from '../src/i18n/fr.json';
+import problems from '../src/i18n/problems.fr.json';
 import { generateLevelConfigs } from '../src/game/engine/LevelGenerator';
 import { LEVEL_NAMES } from '../src/data/levelNames';
 import { PROTOTYPE_BOARDS, prototypeName } from '../src/data/prototypeBoards';
@@ -163,27 +164,38 @@ it('stops waiting for failure messages that never arrive', async () => {
   }
 });
 
-it('downloads the failure messages again after a failed attempt', async () => {
-  let attempts = 0,
-    reconnected;
+// Browsers remember a failed import() for the life of the page: the mock fails every time.
+it('downloads text again after a failed attempt, though its import() keeps failing', async () => {
+  const online = [];
+  const failed = () => {
+    throw new Error('Failed to fetch dynamically imported module');
+  };
   vi.resetModules();
-  vi.doMock('../src/i18n/problems.fr.json', () => {
-    if (++attempts === 1) throw new Error('Offline');
-    return { default: { 'Too many requests.': 'Trop de demandes.' } };
-  });
-  vi.stubGlobal('addEventListener', (type, listener) => {
-    if (type === 'online') reconnected = listener;
-  });
+  vi.doMock('../src/i18n/fr.json', failed);
+  vi.doMock('../src/i18n/problems.fr.json', failed);
+  vi.stubGlobal('addEventListener', (type, listener) => type === 'online' && online.push(listener));
+  const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
   try {
     const i18n = await import('../src/i18n');
     i18n.setLocale('fr');
-    await i18n.problemFrench();
-    expect(i18n.t('Too many requests.')).toBe('Too many requests.');
-    await reconnected();
-    expect(i18n.t('Too many requests.')).toBe('Trop de demandes.');
+    await Promise.all([i18n.loadFrench(), i18n.loadProblemFrench()]);
+    expect(i18n.t('My towns')).toBe('My towns');
+    expect(i18n.t('Too many requests. Please wait and try again.')).toBe(
+      'Too many requests. Please wait and try again.',
+    );
+    // The connection returns.
+    await online[0]();
+    await i18n.loadFrench();
+    expect(i18n.t('My towns')).toBe(fr['My towns']);
+    expect(i18n.t('Too many requests. Please wait and try again.')).toBe(
+      problems['Too many requests. Please wait and try again.'],
+    );
+    expect(warned).toHaveBeenCalledTimes(2);
   } finally {
+    vi.doUnmock('../src/i18n/fr.json');
     vi.doUnmock('../src/i18n/problems.fr.json');
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
     vi.resetModules();
   }
 });
