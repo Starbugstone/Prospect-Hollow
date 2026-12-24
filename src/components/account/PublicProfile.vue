@@ -118,7 +118,8 @@ async function save() {
     show(result.profile);
     message.value = 'Public profile saved.';
   } catch (error) {
-    for (const [key] of changed) unsure.add(key);
+    // A refusal stored nothing.
+    if (!error.status || error.status >= 500) for (const [key] of changed) unsure.add(key);
     if (!disposed) message.value = error.message;
   } finally {
     if (!disposed) saving.value = false;
