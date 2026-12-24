@@ -17,10 +17,22 @@ export function loadFrench() {
   return frenchLoad;
 }
 
-// A view that few players download brings its own French text along with it.
+// Text outside the first download: a rarely opened view brings its own along.
 const extraFrench = shallowRef({});
 export function addFrench(messages) {
   extraFrench.value = { ...extraFrench.value, ...messages };
+}
+// What the game and its server say when something fails. It loads after the first screen,
+// so a message already showing turns French when it arrives.
+let problemLoad = null;
+export function loadProblemFrench() {
+  problemLoad ??= import('./problems.fr.json').then(
+    (module) => addFrench(module.default),
+    () => {
+      problemLoad = null;
+    },
+  );
+  return problemLoad;
 }
 
 export function browserLocale(
@@ -40,7 +52,9 @@ if (locale.value === 'fr') await loadFrench();
 watch(
   locale,
   (language) => {
-    if (language === 'fr') loadFrench();
+    if (language !== 'fr') return;
+    loadFrench();
+    loadProblemFrench();
   },
   { flush: 'sync' },
 );

@@ -1,5 +1,5 @@
 import { createApp, watch } from 'vue';
-import { locale, browserLocale, t } from './i18n';
+import { locale, browserLocale, loadProblemFrench, t } from './i18n';
 import { createPinia } from 'pinia';
 import { createLocalIntegrityPlugin } from './services/localIntegrity';
 import { createDebugTools, debugToolsAllowed } from './services/debugTools';
@@ -41,11 +41,13 @@ app.onUnmount(() => {
   stopLanguageWatch();
   delete window.prospectDebug;
 });
+const problemFrench = () => locale.value === 'fr' && loadProblemFrench();
 async function start() {
   // Public pages open even where the game cannot save (no Web Locks, a save from a newer
   // version), so they mount before the save migration.
   if (page) {
     app.mount('#app');
+    problemFrench();
     return;
   }
   try {
@@ -58,11 +60,13 @@ async function start() {
       throw new Error('Safe saving requires a browser with Web Locks support.');
     }
     app.mount('#app');
+    problemFrench();
     if (isPlayRoute() || useCampaignStore(pinia).hasVisitedVillage) {
       import('./components/town/TownView.vue');
       import('./game/town/TownDiorama');
     }
   } catch (error) {
+    await problemFrench();
     showStartupError(error);
   }
 }

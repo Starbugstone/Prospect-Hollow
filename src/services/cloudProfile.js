@@ -100,7 +100,7 @@ export async function request(
       error:
         response.status === 413
           ? 'This save is too large for cloud storage. Your local progress is kept.'
-          : `Cloud saving failed (HTTP ${response.status}). Your local progress is kept.`,
+          : 'Cloud saving failed. Your local progress is kept.',
     };
   });
   if (generation !== epoch || storedGeneration !== storedAuth())
