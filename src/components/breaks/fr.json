@@ -13,11 +13,8 @@
   "Ad break skipped.": "Pause publicitaire passée.",
   "Continue to the ad": "Continuer vers la publicité",
   "Skip": "Passer",
-  "Test ad": "Publicité de test",
-  "A pretend ad for testers. Nothing was loaded and nobody was contacted.": "Une publicité factice pour les testeurs. Rien n’a été chargé et personne n’a été contacté.",
   "Ads stay off. You can change this in Settings.": "Les publicités restent désactivées. Vous pouvez changer cela dans les Réglages.",
   "Ads are on. One may appear after a later puzzle, and you can always skip it.": "Les publicités sont activées. Une publicité pourra s’afficher après un prochain puzzle, et vous pourrez toujours la passer.",
-  "This browser could not keep your choice, so ads stay off.": "Ce navigateur n’a pas pu garder votre choix : les publicités restent désactivées.",
   "Ads are off for now, but this browser could not keep your choice. Check again next time.": "Les publicités sont désactivées pour le moment, mais ce navigateur n’a pas pu garder votre choix. Vérifiez-le la prochaine fois.",
   "No ads. The game is exactly the same.": "Aucune publicité. Le jeu est exactement le même.",
   "A short notice comes first. Anything you do skips the ad.": "Un court avis s’affiche d’abord. La moindre action passe la publicité.",
@@ -29,6 +26,10 @@
   "Shows until closed": "S’affiche jusqu’à la fermeture",
   "Too slow, so skipped": "Trop lente, donc ignorée",
   "No ad available": "Aucune publicité disponible",
-  "Fails to load": "Échec du chargement",
-  "After every puzzle, without waiting": "Après chaque puzzle, sans attendre"
+  "After every puzzle, without waiting": "Après chaque puzzle, sans attendre",
+  "Ads stay off, because the answer was no or could not be kept.": "Les publicités restent désactivées, car la réponse est non ou n’a pas pu être gardée.",
+  "Test consent window, in place of the one a certified consent platform would show. Let the pretend ads store data on this device, be chosen and be measured?": "Fenêtre de consentement de test, à la place de celle qu’afficherait une plateforme de consentement certifiée. Autoriser les publicités factices à enregistrer des données sur cet appareil, à être choisies et mesurées ?",
+  "Refuse": "Refuser",
+  "Accept": "Accepter",
+  "Test ad. Nothing was loaded and nobody was contacted.": "Publicité de test. Rien n’a été chargé et personne n’a été contacté."
 }

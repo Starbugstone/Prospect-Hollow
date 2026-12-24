@@ -77,17 +77,23 @@ export function createBreakRules({
   // must not come back.
   let blocked = false;
 
-  // 'unset' may be asked once; a refusal is never asked again.
-  function readChoice() {
-    if (blocked) return 'off';
+  // 'unset' may be asked once; a refusal is never asked again. `yes` names a permission
+  // still in force: the same for On and Ask each time, and new after every refusal.
+  function readAnswer() {
+    if (blocked) return { choice: 'off', yes: null };
     const saved = read(storage, choiceKey);
-    if (!BREAK_CHOICES.includes(saved?.choice)) return 'unset';
-    if (saved.choice === 'off') return 'off';
-    const age = now() - saved.at;
-    return saved.notice === NOTICE_VERSION && age >= 0 && age < limits.choiceLasts
-      ? saved.choice
-      : 'unset';
+    if (saved?.choice === 'off') return { choice: 'off', yes: null };
+    const age = now() - saved?.at;
+    return BREAK_CHOICES.includes(saved?.choice) &&
+      typeof saved.yes === 'string' &&
+      saved.notice === NOTICE_VERSION &&
+      age >= 0 &&
+      age < limits.choiceLasts
+      ? { choice: saved.choice, yes: saved.yes }
+      : { choice: 'unset', yes: null };
   }
+  const readChoice = () => readAnswer().choice;
+  const yes = () => readAnswer().yes;
   const choice = ref(readChoice());
   const refresh = () => (choice.value = readChoice());
 
@@ -108,11 +114,17 @@ export function createBreakRules({
   return {
     choice,
     refresh,
+    yes,
     // Reports whether the choice will last. One that cannot be kept means no ads, and
     // takes any earlier agreement with it.
     choose(next) {
       if (!BREAK_CHOICES.includes(next)) return false;
-      const kept = write(storage, choiceKey, { choice: next, at: now(), notice: NOTICE_VERSION });
+      const kept = write(storage, choiceKey, {
+        choice: next,
+        at: now(),
+        notice: NOTICE_VERSION,
+        ...(next !== 'off' && { yes: yes() ?? crypto.randomUUID() }),
+      });
       blocked = !kept;
       if (blocked)
         try {

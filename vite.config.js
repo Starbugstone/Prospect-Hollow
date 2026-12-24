@@ -72,6 +72,8 @@ export default defineConfig({
         // Rollup's CommonJS helpers join the startup chunk, so that sharing them
         // never makes startup import Phaser.
         manualChunks(id) {
+          // Stays with the tester preview that imports it, away from players.
+          if (id.includes('/node_modules/playgama-consent/')) return undefined;
           if (id.includes('/node_modules/phaser/')) return 'phaser';
           if (id.includes('/node_modules/three/')) return 'three';
           if (id.includes('/node_modules/') || id.startsWith('\0commonjsHelpers')) return 'vendor';

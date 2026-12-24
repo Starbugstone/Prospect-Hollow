@@ -22,6 +22,8 @@
 import { computed, onBeforeUnmount, ref } from 'vue';
 import { t } from '../../i18n';
 import { BREAK_NOTICE, PREVIEW_NOTICE } from '../../data/breakNotice';
+import { permit, refuse } from '../../services/breakConsent';
+import { previewBreaks } from '../../services/breakPreview';
 import { BREAK_CHOICES, breakRules } from '../../services/breakRules';
 
 const OPTIONS = {
@@ -31,16 +33,24 @@ const OPTIONS = {
 };
 const rules = breakRules();
 rules.refresh();
-onBeforeUnmount(rules.watchOtherTabs(window));
+const breaks = previewBreaks();
+const leaving = new AbortController();
+const stopWatchingTabs = rules.watchOtherTabs(window);
+onBeforeUnmount(() => {
+  leaving.abort();
+  stopWatchingTabs();
+});
 // Not answered yet means no ads, exactly like Off.
 const current = computed(() => (rules.choice.value === 'unset' ? 'off' : rules.choice.value));
 const problem = ref('');
-function choose(option, input) {
-  problem.value = rules.choose(option)
-    ? ''
-    : option === 'off'
-      ? 'Ads are off for now, but this browser could not keep your choice. Check again next time.'
-      : 'This browser could not keep your choice, so ads stay off.';
+async function choose(option, input) {
+  problem.value = '';
+  if (option === 'off') {
+    if (!refuse(rules, breaks))
+      problem.value =
+        'Ads are off for now, but this browser could not keep your choice. Check again next time.';
+  } else if (!(await permit(rules, breaks, option, leaving.signal)) && current.value === 'off')
+    problem.value = 'Ads stay off, because the answer was no or could not be kept.';
   // The browser has already marked the pressed option; show the one that really applies.
   input.closest('.choice-options').querySelector(`[value="${current.value}"]`).checked = true;
 }

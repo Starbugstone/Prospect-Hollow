@@ -10,4 +10,17 @@ export const BREAK_NOTICE = [
 // shows this text (docs/ad-breaks.md, before turning real ads on).
 export const PREVIEW_NOTICE =
   'Preview for testers: the ads are pretend. Nothing is loaded and nobody is contacted. The list of partners will appear here before any real ad.';
-export const breakMessages = () => [...BREAK_NOTICE, PREVIEW_NOTICE];
+// The pretend consent window and the pretend ad.
+export const PREVIEW_WORDS = {
+  consent:
+    'Test consent window, in place of the one a certified consent platform would show. Let the pretend ads store data on this device, be chosen and be measured?',
+  refuse: 'Refuse',
+  accept: 'Accept',
+  break: 'Test ad. Nothing was loaded and nobody was contacted.',
+  close: 'Close',
+};
+export const breakMessages = () => [
+  ...BREAK_NOTICE,
+  PREVIEW_NOTICE,
+  ...Object.values(PREVIEW_WORDS),
+];

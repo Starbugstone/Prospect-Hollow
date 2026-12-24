@@ -7,7 +7,8 @@ import { Capacitor } from '@capacitor/core';
 // because ad blockers hide anything named after ads.
 const PREVIEW_HOST = 'preprod.prospecthollow.starbugstone.com';
 const PREVIEW_KEY = 'prospect-break-preview';
-export const PREVIEW_OUTCOMES = Object.freeze(['shown', 'slow', 'empty', 'error']);
+// The outcomes of the shared package's pretend ad (breakPreview.js).
+export const PREVIEW_OUTCOMES = Object.freeze(['fill', 'slow', 'none']);
 
 // The exact preprod host or a development server, never a lookalike host or a native app.
 export const previewAllowed = (

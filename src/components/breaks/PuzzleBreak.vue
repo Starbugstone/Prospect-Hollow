@@ -39,23 +39,6 @@
       </span>
     </template>
   </div>
-  <dialog
-    v-if="session"
-    ref="stage"
-    class="break-stage"
-    :aria-label="t('Ad break')"
-    @cancel.prevent.stop="session.end()"
-    @close.stop="session.end()"
-  >
-    <header>
-      <span>{{ t('Ad break') }}</span>
-      <button type="button" @click="session.end()">{{ t('Close') }}</button>
-    </header>
-    <div class="break-test-panel">
-      <strong>{{ t('Test ad') }}</strong>
-      <p>{{ t('A pretend ad for testers. Nothing was loaded and nobody was contacted.') }}</p>
-    </div>
-  </dialog>
 </template>
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
@@ -63,7 +46,8 @@ import { Howler } from 'howler';
 import { t } from '../../i18n';
 import { BREAK_NOTICE, PREVIEW_NOTICE } from '../../data/breakNotice';
 import { preview as currentPreview } from '../../services/puzzleBreaks';
-import { previewProvider } from '../../services/breakPreview';
+import { permit, refuse, requestBreak } from '../../services/breakConsent';
+import { previewBreaks } from '../../services/breakPreview';
 import { breakRules, quietResult } from '../../services/breakRules';
 import { NOTICE_SECONDS, createBreakSession } from '../../services/breakSession';
 import { useCampaignStore } from '../../stores/campaignStore';
@@ -78,6 +62,7 @@ const SETTLE_MS = 1500;
 const rules = breakRules();
 const preview = currentPreview.value;
 const choice = rules.refresh();
+const breaks = previewBreaks(preview?.outcome);
 const turn =
   !!preview &&
   !props.suspended &&
@@ -91,21 +76,21 @@ const answer = ref('');
 const answerText = ref(null);
 let cardSeen = false;
 let observer;
-function decide(next) {
-  const kept = rules.choose(next);
-  answer.value =
-    next === 'off'
-      ? 'Ads stay off. You can change this in Settings.'
-      : kept
-        ? 'Ads are on. One may appear after a later puzzle, and you can always skip it.'
-        : 'This browser could not keep your choice, so ads stay off.';
+// Ends the consent window with this screen.
+const leaving = new AbortController();
+async function decide(next) {
+  const allowed = next !== 'off' && (await permit(rules, breaks, next, leaving.signal));
+  if (next === 'off') refuse(rules, breaks);
+  if (leaving.signal.aborted) return;
+  answer.value = allowed
+    ? 'Ads are on. One may appear after a later puzzle, and you can always skip it.'
+    : 'Ads stay off. You can change this in Settings.';
   // The pressed button is gone, so the answer takes its focus and is read out.
   nextTick(() => answerText.value?.focus({ preventScroll: true }));
 }
 
 const bar = ref(null);
 const skipButton = ref(null);
-const stage = ref(null);
 // The game is silent exactly while an ad is open; the player's volumes never change.
 let muted = false;
 const state = ref('idle');
@@ -122,18 +107,14 @@ const session =
   turn && (choice === 'timed' || choice === 'ask')
     ? createBreakSession({
         timed,
-        request: previewProvider(preview.outcome),
+        request: (options) => requestBreak(rules, breaks, options),
         mayOpen,
         onTick: (left) => (seconds.value = left),
         onSkip: () => {
           skipped.value = true;
           rules.snooze();
         },
-        onOpen: () => {
-          if (!rules.recordShown()) return false;
-          stage.value.showModal();
-          return true;
-        },
+        onOpen: rules.recordShown,
         onState: (next) => {
           state.value = next;
           if (next === 'showing') Howler.mute((muted = true));
@@ -153,9 +134,8 @@ function proceed() {
 }
 function finish() {
   // The notice's buttons go away: focus on one of them, or in the ad, returns to the results.
-  const held = [bar, stage].some(({ value }) => value?.contains(document.activeElement));
+  const held = muted || bar.value?.contains(document.activeElement);
   if (muted) Howler.mute((muted = false));
-  if (stage.value?.open) stage.value.close();
   if (held)
     nextTick(() => document.getElementById('victory-title')?.focus({ preventScroll: true }));
 }
@@ -193,6 +173,7 @@ watch([rules.choice, () => props.suspended], () => {
   if (props.suspended || rules.choice.value !== choice) session?.end();
 });
 onBeforeUnmount(() => {
+  leaving.abort();
   clearTimeout(settle);
   observer?.disconnect();
   stopWatchingTabs();
@@ -245,8 +226,7 @@ defineExpose({
   margin-top: 14px;
 }
 .break-card button,
-.break-notice button,
-.break-stage button {
+.break-notice button {
   min-height: 44px;
   padding: 10px 16px;
   border: 1px solid #b89cc9;
@@ -257,8 +237,7 @@ defineExpose({
   font-weight: 600;
 }
 .break-card button:focus-visible,
-.break-notice button:focus-visible,
-.break-stage button:focus-visible {
+.break-notice button:focus-visible {
   outline: 3px solid #fff2bc;
   outline-offset: 2px;
 }
@@ -301,39 +280,5 @@ defineExpose({
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
-}
-.break-stage {
-  width: 100%;
-  height: 100dvh;
-  max-width: none;
-  max-height: none;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: #11081e;
-  color: #fff2dc;
-}
-.break-stage[open] {
-  display: flex;
-  flex-direction: column;
-}
-.break-stage header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: max(10px, env(safe-area-inset-top)) 16px 10px;
-  border-bottom: 1px solid #725189;
-}
-.break-test-panel {
-  display: grid;
-  flex: 1;
-  place-content: center;
-  gap: 10px;
-  padding: 24px;
-  text-align: center;
-}
-.break-test-panel strong {
-  color: #ffdc7d;
-  font-size: 28px;
 }
 </style>
