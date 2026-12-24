@@ -363,6 +363,15 @@ export async function copySelectedTown(name, check = selectedTownCheck()) {
   check();
   return town;
 }
+// After a failure the player is told about: a failed refresh must not replace that reason.
+async function showAccountTowns(checkSession) {
+  try {
+    checkSession();
+    await refreshAccount();
+  } catch {
+    // The list stays as it was, and refreshing it by hand still works.
+  }
+}
 export async function attachLocal(name) {
   if (!cloud.account) throw new Error('Sign in to save this town.');
   const { id, owner: attached } = townStorage.active().meta,
@@ -370,7 +379,9 @@ export async function attachLocal(name) {
     key = townStorage.selectedKey();
   if (attached) throw new Error('This town is already attached to an account.');
   const checkSession = askedBySession();
-  await townCoordinator.run(key, () =>
+  // Whether the account may hold this town now, while its list here does not show it yet.
+  let listStale = false;
+  const attaching = townCoordinator.run(key, () =>
     townCoordinator.run(townKey(id, owner), async () => {
       checkSession();
       const local = storedTown(key, id);
@@ -401,10 +412,12 @@ export async function attachLocal(name) {
       let result;
       try {
         result = await request('towns', body);
+        listStale = true;
       } catch (error) {
         // A newer save of this town replaced the attempt, so repeating it can never work.
+        listStale = error.data?.code === 'town_exists';
         // Another account's attempt is still that player's to finish.
-        const refused = rejectedCreation(error) || error.data?.code === 'town_exists';
+        const refused = rejectedCreation(error) || listStale;
         if (refused && pending()) townStorage.attachment(null, null, null, unfinished);
         throw error;
       }
@@ -416,6 +429,12 @@ export async function attachLocal(name) {
       townStorage.attach(result, owner, sequence);
     }),
   );
+  try {
+    await attaching;
+  } catch (error) {
+    if (listStale) await showAccountTowns(checkSession);
+    throw error;
+  }
   await refreshAccount();
   await syncNow();
 }

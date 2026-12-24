@@ -489,6 +489,11 @@ it.each(['refused', 'accepted'])(
     townStorage.account({ id: 'account-b' }, true);
     configureSync({ canApply: () => true });
     const { profile, meta } = townStorage.active();
+    const towns = [{ townId: meta.id, name: 'Other Name', revision: 1 }];
+    fetch.mockImplementation(async () => ({
+      ok: true,
+      json: async () => ({ account: { id: 'account-b' }, towns, csrf: 'test' }),
+    }));
     fetch.mockImplementationOnce(async (_url, options) => {
       // A backup of this same town, with later progress.
       const backup = structuredClone(profile);
@@ -508,6 +513,8 @@ it.each(['refused', 'accepted'])(
     expect(townStorage.active().meta).toMatchObject({ id: meta.id, owner: null });
     expect(townStorage.active().meta.attachment).toBeFalsy();
     expect(townStorage.active().profile.town.coins).toBe(10);
+    // The account has the town either way, so its list shows it without a manual refresh.
+    expect(cloud.towns).toEqual(towns);
   },
 );
 it('never replaces another account’s creation from a tab that missed its sign-in', async () => {
