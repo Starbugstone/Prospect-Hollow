@@ -405,13 +405,38 @@ it('leaves a copied town only once its progress is stored, also after a lost rep
   await expect(copySelectedTown('Acre Copy')).rejects.toThrow('could not be reached');
   stored = false;
   await expect(copySelectedTown('Acre Copy')).rejects.toThrow('Your progress is not saving.');
-  expect(townStorage.state().creation).toBeTruthy();
-  stored = true;
-  expect((await copySelectedTown('Acre Copy')).townId).toBe(posted[0].townId);
-  // Always the same request, so refusing the switch never made a second copy.
-  expect(new Set(posted.map((body) => body.uploadId)).size).toBe(1);
+  // The copy exists, so the next new town must not be answered with it.
+  expect(posted[1]).toEqual(posted[0]);
   expect(townStorage.records(account.id)).toHaveLength(1);
   expect(townStorage.state().creation).toBeNull();
+});
+it('keeps both creations when another account signs in just before one is finished', async () => {
+  const { createAccountTown } = await import('../src/services/cloudProfile');
+  const account = { id: 'account-a' };
+  townStorage.account(account);
+  configureSync({});
+  let remote;
+  fetch.mockImplementation(async (url, options) => {
+    if (options.method === 'POST') {
+      remote = { ...JSON.parse(options.body), revision: 1, updatedAt: 10 };
+      return { ok: true, json: async () => remote };
+    }
+    return { ok: true, json: async () => ({ account, towns: [remote], csrf: 'test' }) };
+  });
+  // Another tab signs in to an account with an unfinished creation of its own, right after
+  // this one refreshed its account.
+  const store = townStorage.account.bind(townStorage);
+  vi.spyOn(townStorage, 'account').mockImplementationOnce((refreshed) => {
+    store(refreshed);
+    store({ id: 'account-b' }, true);
+    townStorage.creation({ owner: 'account-b', body: { townId: 'b' } });
+  });
+  await expect(createAccountTown('First Town', townStorage.active().profile)).rejects.toThrow(
+    'The account changed.',
+  );
+  expect(townStorage.state().creation.owner).toBe('account-b');
+  townStorage.account(account, true);
+  expect(townStorage.state().creation.body.townId).toBe(remote.townId);
 });
 it('keeps an attachment another account has not finished when this one is refused', async () => {
   const { attachLocal } = await import('../src/services/cloudProfile');
@@ -423,13 +448,35 @@ it('keeps an attachment another account has not finished when this one is refuse
   expect(attachment.owner).toBe('account-a');
   townStorage.account({ id: 'account-b' }, true);
   configureSync({ canApply: () => true });
+  // Refused only after the reply to this account's own first request was lost.
+  await expect(attachLocal('Other Name')).rejects.toThrow('could not be reached');
+  expect(townStorage.active().meta.attachment.owner).toBe('account-b');
   fetch.mockResolvedValue({
     ok: false,
     status: 409,
     json: async () => ({ error: 'That town is taken.', code: 'town_exists' }),
   });
-  await expect(attachLocal('Other Name')).rejects.toThrow();
+  await expect(attachLocal('Other Name')).rejects.toThrow('That town is taken.');
   expect(townStorage.active().meta.attachment).toEqual(attachment);
+});
+it('never writes an unfinished attachment onto a town that replaced the local one', async () => {
+  const { attachLocal } = await import('../src/services/cloudProfile');
+  townStorage.account({ id: 'account-a' });
+  configureSync({ canApply: () => true });
+  fetch.mockRejectedValueOnce(new Error('Offline'));
+  await expect(attachLocal('Acre Hollow')).rejects.toThrow('could not be reached');
+  townStorage.account({ id: 'account-b' }, true);
+  configureSync({ canApply: () => true });
+  fetch.mockImplementationOnce(async () => {
+    townStorage.reset({ ...townStorage.active().profile });
+    return {
+      ok: false,
+      status: 409,
+      json: async () => ({ error: 'That town is taken.', code: 'town_exists' }),
+    };
+  });
+  await expect(attachLocal('Other Name')).rejects.toThrow('That town is taken.');
+  expect(townStorage.active().meta.attachment).toBeFalsy();
 });
 it.each(['attachment', 'creation'])(
   'drops an %s that waited while another account signed in',
