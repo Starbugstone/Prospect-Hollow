@@ -292,7 +292,8 @@ export function createTownStorage({
     },
     // Serialization yields to rendering. Re-read after every yield: a gameplay
     // save or another tab must never be overwritten by an older worker result.
-    async mutateAsync(id, owner, operation) {
+    // `allowed` is asked last, with nothing awaited before the write: a refusal decides again.
+    async mutateAsync(id, owner, operation, allowed = () => true) {
       const key = townKey(id, owner),
         generation = this.auth().generation;
       const owned = () =>
@@ -323,7 +324,7 @@ export function createTownStorage({
         const serialized = await backgroundJson.stringify(root);
         await waitForSyncIdle();
         if (!owned()) return false;
-        if (store !== storage() || store.getItem(key) !== raw) {
+        if (store !== storage() || store.getItem(key) !== raw || !allowed()) {
           await yieldToBrowser();
           continue;
         }
@@ -501,9 +502,9 @@ export function createTownStorage({
     creation(body) {
       write(`${CREATION_PREFIX}${this.auth().account?.id}`, body);
     },
-    attachment(body, sequence) {
+    attachment(body, sequence, owner) {
       const current = this.active();
-      current.meta.attachment = body ? { body, sequence } : null;
+      current.meta.attachment = body ? { body, sequence, owner } : null;
       persist(current);
     },
     renameLocal(name) {

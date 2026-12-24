@@ -205,7 +205,11 @@ it('words a lost connection the same in every browser, with French text', async 
   expect(firstDownload).toHaveProperty([
     'The server could not be reached. Check your connection and try again.',
   ]);
-  for (const cause of [new TypeError('Failed to fetch'), new DOMException('', 'TimeoutError')]) {
+  for (const cause of [
+    new TypeError('Failed to fetch'),
+    new DOMException('', 'TimeoutError'),
+    null,
+  ]) {
     fetch.mockRejectedValueOnce(cause);
     const error = await request('villages/abc', undefined, 'GET', true).catch((e) => e);
     expect(error.message).toBe(
@@ -266,6 +270,147 @@ it('allows a new attachment name after a definitive rejection without renaming t
   expect(posted[0].townId).toBe(posted[1].townId);
   expect(townStorage.active().meta.name).toBe('New Name');
 });
+it('repeats an uncertain attachment for its own account only', async () => {
+  const { attachLocal } = await import('../src/services/cloudProfile');
+  const posted = [];
+  fetch.mockImplementation(async (_url, options) => {
+    if (options.method === 'POST') posted.push(JSON.parse(options.body));
+    throw new Error('Offline');
+  });
+  const attach = async (account, name) => {
+    townStorage.account({ id: account });
+    configureSync({});
+    await expect(attachLocal(name)).rejects.toThrow();
+    return posted.at(-1);
+  };
+  const first = await attach('account-a', 'Acre Hollow');
+  expect(await attach('account-a', 'Second Name')).toEqual(first);
+  const second = await attach('account-b', 'Brook River');
+  expect(second.name).toBe('Brook River');
+  expect(second.uploadId).not.toBe(first.uploadId);
+});
+it('never repeats an attachment that names no account', async () => {
+  const { attachLocal } = await import('../src/services/cloudProfile');
+  townStorage.account({ id: 'account-b' });
+  configureSync({});
+  const { profile, meta } = townStorage.active();
+  const first = { townId: meta.id, name: 'Acre Hollow', uploadId: crypto.randomUUID(), profile };
+  townStorage.attachment(first, meta.sequence);
+  fetch.mockRejectedValue(new Error('Offline'));
+  await expect(attachLocal('Brook River')).rejects.toThrow();
+  const posted = JSON.parse(fetch.mock.calls[0][1].body);
+  expect(posted.name).toBe('Brook River');
+  expect(posted.uploadId).not.toBe(first.uploadId);
+  expect(townStorage.active().meta.attachment.owner).toBe('account-b');
+});
+it('attaches a town only once its progress is stored', async () => {
+  const { attachLocal } = await import('../src/services/cloudProfile');
+  townStorage.account({ id: 'account-a' });
+  let stored = false,
+    full = true;
+  // The game's last save failed; saving again works once the device has room.
+  configureSync({ canApply: () => stored, retrySave: () => (stored = !full) });
+  fetch.mockRejectedValue(new Error('Offline'));
+  await expect(attachLocal('Acre Hollow')).rejects.toThrow('Your progress is not saving.');
+  expect(fetch).not.toHaveBeenCalled();
+  expect(townStorage.active().meta.attachment).toBeFalsy();
+  full = false;
+  await expect(attachLocal('Acre Hollow')).rejects.toThrow('could not be reached');
+  expect(fetch).toHaveBeenCalledOnce();
+});
+it('finishes an attachment whose progress could not be stored during the request', async () => {
+  const { attachLocal } = await import('../src/services/cloudProfile');
+  const account = { id: 'account-a' },
+    posted = [];
+  townStorage.account(account);
+  let stored = true;
+  configureSync({ canApply: () => stored });
+  const { id } = townStorage.active().meta;
+  fetch.mockImplementation(async (url, options) => {
+    if (options.method === 'POST') {
+      posted.push(JSON.parse(options.body));
+      // The device fills up while the server answers the first request.
+      stored = posted.length > 1;
+    }
+    const remote = { ...posted[0], revision: 1, updatedAt: 10 };
+    return {
+      ok: true,
+      json: async () =>
+        url.endsWith('/account') ? { account, towns: [remote], csrf: 'test' } : remote,
+    };
+  });
+  await expect(attachLocal('Acre Hollow')).rejects.toThrow('Your progress is not saving.');
+  expect(townStorage.active().meta).toMatchObject({ id, attachment: { owner: 'account-a' } });
+  stored = true;
+  cloud.towns = [{ townId: id }];
+  await attachLocal('Another Name');
+  expect(posted[1]).toEqual(posted[0]);
+  expect(townStorage.active().meta).toMatchObject({ id, owner: 'account-a', attachment: null });
+});
+it('never saves over another town that was opened while an attachment waited', async () => {
+  const { townCoordinator } = await import('../src/services/townCoordinator');
+  const { attachLocal } = await import('../src/services/cloudProfile');
+  townStorage.account({ id: 'account-a' });
+  const retrySave = vi.fn();
+  configureSync({ canApply: () => true, retrySave });
+  const { profile, meta } = townStorage.active();
+  // The account's own copy of this town, with the same ID.
+  townStorage.remember({ townId: meta.id, name: 'Acre Hollow', revision: 2, profile }, 'account-a');
+  let release;
+  const holding = townCoordinator.run(
+    townStorage.selectedKey(),
+    () => new Promise((resolve) => (release = resolve)),
+  );
+  const refused = expect(attachLocal('Acre Hollow')).rejects.toThrow('The selected town changed.');
+  await vi.waitFor(() => expect(release).toBeDefined());
+  townStorage.select(meta.id, 'account-a');
+  release();
+  await holding;
+  await refused;
+  expect(retrySave).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
+});
+it('copies a town only once its progress is stored', async () => {
+  const { copySelectedTown } = await import('../src/services/cloudProfile');
+  townStorage.account({ id: 'account-a' });
+  let stored = false;
+  configureSync({ canApply: () => stored });
+  fetch.mockRejectedValue(new Error('Offline'));
+  await expect(copySelectedTown('Acre Copy')).rejects.toThrow('Your progress is not saving.');
+  expect(fetch).not.toHaveBeenCalled();
+  expect(townStorage.state().creation).toBeNull();
+  stored = true;
+  await expect(copySelectedTown('Acre Copy')).rejects.toThrow('could not be reached');
+  expect(JSON.parse(fetch.mock.calls[0][1].body).profile.town.coins).toBe(5);
+});
+it.each(['attachment', 'creation'])(
+  'drops an %s that waited while another account signed in',
+  async (kind) => {
+    const { townCoordinator } = await import('../src/services/townCoordinator');
+    const { attachLocal, createAccountTown } = await import('../src/services/cloudProfile');
+    const signIn = (id) => {
+      townStorage.account({ id }, true);
+      configureSync({});
+    };
+    signIn('account-a');
+    let release;
+    const key = kind === 'attachment' ? townStorage.selectedKey() : 'account-creation:account-a';
+    const holding = townCoordinator.run(key, () => new Promise((resolve) => (release = resolve)));
+    const task =
+      kind === 'attachment'
+        ? attachLocal('Private Name')
+        : createAccountTown('Private Name', townStorage.active().profile);
+    const dropped = expect(task).rejects.toThrow('The account changed. Sign in again.');
+    signIn('account-b');
+    await vi.waitFor(() => expect(release).toBeDefined());
+    release();
+    await holding;
+    await dropped;
+    expect(fetch).not.toHaveBeenCalled();
+    expect(townStorage.active().meta.attachment).toBeUndefined();
+    expect(townStorage.state().creation).toBeNull();
+  },
+);
 it('recovers a lost creation response under its original UUID even if the requested name changes', async () => {
   const account = { id: 'account-a' };
   townStorage.account(account);

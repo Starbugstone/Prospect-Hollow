@@ -194,6 +194,7 @@ import {
   refreshAccount,
   syncNow,
   createAccountTown,
+  copySelectedTown,
   attachLocal,
   cacheTown,
 } from '../../services/cloudProfile';
@@ -229,20 +230,31 @@ const active = computed(() => {
 const localTown = computed(() =>
   props.writable && active.value && !active.value.meta.owner ? active.value : null,
 );
+// The account has this town, but the device could not finish attaching it: it can try again.
+const unfinishedLocal = computed(
+  () =>
+    localTown.value?.meta.attachment?.owner === cloud.account?.id &&
+    !townStorage.get(localTown.value.meta.id, cloud.account.id),
+);
 const registeredLocal = computed(() =>
-  localTown.value ? cloud.towns.find((town) => town.townId === localTown.value.meta.id) : null,
+  localTown.value && !unfinishedLocal.value
+    ? cloud.towns.find((town) => town.townId === localTown.value.meta.id)
+    : null,
 );
 const missingTown = computed(
   () =>
     props.writable && active.value?.meta.owner === cloud.account.id && active.value.meta.missing,
 );
-const full = computed(() => cloud.towns.length >= SLOT_LIMIT);
+const full = computed(() => cloud.towns.length >= SLOT_LIMIT && !unfinishedLocal.value);
 // The player's own distinctions, for the one each town card may show.
 const distinctions = computed(() => receivedDistinctions(cloud.account));
 const emptySlots = computed(() => {
   const free = Math.max(0, SLOT_LIMIT - cloud.towns.length);
-  const attach = localTown.value && !registeredLocal.value && free > 0 ? ['attach'] : [];
-  return [...attach, ...Array.from({ length: free - attach.length }, (_, i) => i)];
+  const attach =
+    localTown.value && !registeredLocal.value && (free > 0 || unfinishedLocal.value)
+      ? ['attach']
+      : [];
+  return [...attach, ...Array.from({ length: Math.max(0, free - attach.length) }, (_, i) => i)];
 });
 const saveState = computed(() => (account?.accountTown.value ? account.saveState.value : null));
 const isCurrent = (town) =>
@@ -327,7 +339,7 @@ async function createTown() {
   await openTown(town);
 }
 async function copyMissingTown() {
-  const town = await createAccountTown(copyName.value, active.value.profile);
+  const town = await copySelectedTown(copyName.value);
   await openTown(town);
   copyName.value = '';
 }
