@@ -939,7 +939,8 @@ Moon's purchase) and verifies all four ranks from the server's own replay.
 every 1.3.0 commission. Bronze and silver keep their shipped two-site list, so two quirks follow,
 both accepted rather than changing shipped ranks: a player who sponsors only Moon commissions
 first earns no bronze until the Conservatory or the Commons, and a player with three commissions
-but not both shipped ones holds gold without silver. Silver arrives with the missing one.
+but not both shipped ones holds gold without silver. Silver arrives with the missing one. The text
+of both ranks therefore names the pair (requirement, popup and progress).
 
 Considered and rejected: a new Commissioner family for the later sites (one ladder is clearer,
 and Commissioner already reads "{goal} commissions sponsored"), and a rank per settlement

@@ -882,11 +882,22 @@ export function honourFamilies({
           metal: 'bronze',
           goal: 1,
           name: 'First Commission',
-          requirement: 'Choose the design of a commission and pay for its first stage.',
-          popup: 'Your first commission is under way',
+          // The first two ranks count only the shipped pair, so they name it: a player with
+          // other commissions can hold gold and still have these open.
+          requirement:
+            'Choose a design for the Earthlight Conservatory or the Homecoming Commons and pay for its first stage.',
+          popup: 'Earthlight Conservatory or Homecoming Commons sponsored',
+          progress: 'Conservatory or Commons: {value} / {goal}',
           since: 8,
         },
-        { metal: 'silver', goal: 2, since: 8 },
+        {
+          metal: 'silver',
+          goal: 2,
+          requirement: 'Sponsor both the Earthlight Conservatory and the Homecoming Commons.',
+          popup: 'Earthlight Conservatory and Homecoming Commons sponsored',
+          progress: 'Conservatory and Commons: {value} / {goal}',
+          since: 8,
+        },
         {
           metal: 'gold',
           goal: 3,

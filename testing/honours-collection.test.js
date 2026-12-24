@@ -18,6 +18,7 @@ import {
 } from '../src/data/honours';
 import { elementLevels } from '../src/data/honourLevels';
 import { POWERS } from '../src/data/campaign';
+import { PERSONAL_AREAS } from '../src/data/townLandmarks';
 import { villageHonours } from '../src/services/publicVillage';
 import { cardHonours } from '../src/services/townDirectory';
 import { setLocale } from '../src/i18n';
@@ -488,6 +489,48 @@ describe('The honour detail', () => {
     expect(shown).toContain('Still open · Silver · Fusion Master — 6 different fusions performed');
     expect(shown).not.toContain('Next rank');
   });
+
+  it.each([
+    [
+      'en',
+      ['Earthlight Conservatory or the Homecoming Commons', 'both the Earthlight Conservatory'],
+      ['Next rank · Silver', 'Earthlight Conservatory and Homecoming Commons sponsored'],
+      ['Conservatory or Commons: 0 / 1', 'Conservatory and Commons: 1 / 2'],
+    ],
+    [
+      'fr',
+      ['Lumière de Terre ou le Parc des Retrouvailles', 'Lumière de Terre et le Parc'],
+      ['Rang suivant · Argent', 'Lumière de Terre et Parc des Retrouvailles financés'],
+      ['Conservatoire ou Parc\u00a0: 0 / 1', 'Conservatoire et Parc\u00a0: 1 / 2'],
+    ],
+  ])(
+    'names the two commissions the open ranks count beside a gold one, in %s',
+    async (locale, requirements, next, progress) => {
+      setLocale(locale);
+      const sponsor = (...sites) => {
+        const design = (site) => PERSONAL_AREAS.find((area) => area.id === site).choices[0];
+        const areas = Object.fromEntries(sites.map((site) => [site, [design(site)]]));
+        campaign.town = { ...campaign.town, personalisation: { areas } };
+      };
+      // Three commissions hold gold, but only one of them is in the pair silver counts.
+      sponsor('earthlight-conservatory', 'schoolyard-court', 'crew-yard');
+      campaign.honours = earn(campaign.honours, ['commissioner-bronze', 'commissioner-gold']);
+      const [bronze, silver] = rungs(await detail('commissioner'));
+      expect(bronze).toContain(requirements[0]);
+      expect(silver).toContain(requirements[1]);
+      expect(silver).not.toContain('is-earned');
+      // Toward silver, the card and the bar name the pair too.
+      sponsor('earthlight-conservatory', 'crew-yard');
+      campaign.honours = earn(createHonours(), ['commissioner-bronze']);
+      expect(rungs(await detail('commissioner'))[1]).toContain(progress[1]);
+      const shown = card(await collection(campaign, { tab: 'town' }), 'commissioner');
+      for (const text of next) expect(shown).toContain(text);
+      // A commission outside the pair leaves bronze open.
+      sponsor('crew-yard');
+      campaign.honours = createHonours();
+      expect(rungs(await detail('commissioner'))[0]).toContain(progress[0]);
+    },
+  );
 
   it('summarises explored seams in the detail instead of listing every eligible level', async () => {
     campaign.honours.counts.continuousLevels = { 'level-1': 1, 'level-2': 1 };
