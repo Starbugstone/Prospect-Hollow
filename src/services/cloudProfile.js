@@ -201,6 +201,7 @@ export function refreshAccount() {
 // Waiting for that read, instead of starting another beside it, keeps it from landing last.
 // `checkSession` belongs to the change: another account may sign in during that wait.
 async function refreshAfterChange(checkSession) {
+  checkSession();
   await accountRefresh?.promise.catch(() => {});
   checkSession();
   return refreshAccount();
