@@ -22,6 +22,9 @@ const SCENARIOS = (env.PH_TOWN_SCENARIOS ?? 'start,finish-swap,finish-topology')
 const ERA = env.PH_TOWN_ERA ?? 'industrial';
 const THROTTLE = Number(env.PH_TOWN_THROTTLE ?? 4);
 const TIER = env.PH_TOWN_TIER ?? 'low';
+// The dev server reads every new shader's log, which stalls a frame; a production build
+// only does so when the renderer says so (TownRenderer). `0` measures without it.
+const SHADER_LOGS = env.PH_TOWN_SHADER_LOGS !== '0';
 const VIEWPORT = { width: 412, height: 732 };
 
 const fixture = fixturePage({
@@ -107,7 +110,7 @@ function sampleFrames(time) {
 requestAnimationFrame(sampleFrames);
 
 // Opens the scenario's town as TownScene does and returns what it will change.
-window.prepare = async (scenario, era, tier, wanted) => {
+window.prepare = async (scenario, era, tier, wanted, shaderLogs) => {
   localStorage.setItem('prospect.renderTier', tier);
   const options = constructions(era);
   const pick = wanted ? options.find(({ id }) => id === wanted)
@@ -125,6 +128,7 @@ window.prepare = async (scenario, era, tier, wanted) => {
     onSelect() {}, onLabels() {}, onCameraDistance() {}, onFirstFrame() {},
     onUnavailable: (error) => errors.push(String(error)),
   });
+  scene.renderer.debug.checkShaderErrors = shaderLogs;
   // A pinned tier keeps runs comparable: adaptive quality would change it mid-run.
   scene.renderQuality.sample = () => null;
   scene.setReducedMotion(false);
@@ -269,8 +273,8 @@ async function runOnce(browser, scenario, run) {
   await openFixture(page, 'town-construction-frames', fixture);
   await page.waitForFunction(() => typeof window.prepare === 'function');
   const pick = await page.evaluate(
-    ([scenario, era, tier, wanted]) => window.prepare(scenario, era, tier, wanted),
-    [scenario, ERA, TIER, env.PH_TOWN_BUILDING || null],
+    (args) => window.prepare(...args),
+    [scenario, ERA, TIER, env.PH_TOWN_BUILDING || null, SHADER_LOGS],
   );
   await page.waitForFunction(() => window.ready(), null, { polling: 250 });
   // Let the deferred life, animal and route work finish before measuring.
@@ -397,6 +401,7 @@ async function runOnce(browser, scenario, run) {
       era: ERA,
       throttle: THROTTLE,
       tier: TIER,
+      shaderLogs: SHADER_LOGS,
       viewport: VIEWPORT,
       cpus: os.cpus().length,
       summary,
