@@ -16,10 +16,31 @@ function clientBuild() {
   }
 }
 
+// Tests build towns synchronously, so the lazy mesh and footprint data must be ready as
+// soon as its module is. Loading it with the module, once per test file, spares the files
+// that never reach it from inflating every mesh and parsing 25 MB of footprints.
+const TOWN_DATA = {
+  '/src/game/town/assets/MeshCatalog.js': 'loadFamilies(ALL_MESH_FAMILIES)',
+  '/src/game/town/FootprintCatalog.js':
+    'loadFootprints({ buildingEras: Object.fromEntries(Object.keys(footprintLoaders).map((era) => [era, era])) })',
+};
+const preloadTownData = {
+  name: 'test-town-data',
+  transform(code, id) {
+    const file = Object.keys(TOWN_DATA).find((path) => id === __dirname + path);
+    if (file)
+      return {
+        code: `${code}\nif (globalThis.townDataToLoad?.delete('${file}')) await ${TOWN_DATA[file]};\n`,
+        map: null,
+      };
+  },
+};
+
 export default defineConfig({
   define: { __CLIENT_BUILD__: JSON.stringify(clientBuild()) },
   plugins: [
     vue(),
+    ...(process.env.VITEST ? [preloadTownData] : []),
     {
       name: 'town-landing-preloads',
       transformIndexHtml: {
