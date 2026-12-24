@@ -24,11 +24,25 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: node scripts/export-save-rules.mjs --check
-      - run: node scripts/export-public-content.mjs --check
-      - run: node scripts/create-integrity-fixtures.mjs --check
-      - run: npm run verify
+      # With the frontend-tests job, these are the steps of `npm run verify`.
+      - run: npm run verify:static
+      - run: npm run build
       - run: npm audit --audit-level=moderate
+  frontend-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test -- --shard=${{ matrix.shard }}/2
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -60,7 +74,10 @@ jobs:
           --health-interval 5s --health-timeout 3s --health-retries 30
     steps:
       - uses: actions/checkout@v7
+      # Only the hosting build needs Node. The frontend job checks the committed catalogs
+      # these tests read, so a stale one still fails the run.
       - uses: actions/setup-node@v7
+        if: matrix.database == 'postgres'
         with:
           node-version: 24
           cache: npm
@@ -69,10 +86,6 @@ jobs:
           php-version: '8.3'
           extensions: pdo_pgsql, pdo_mysql, intl, mbstring, xml, pcntl
           coverage: none
-      - run: npm ci
-      # Test the committed catalogs: a stale one fails instead of being regenerated.
-      - run: node scripts/export-public-content.mjs --check
-      - run: node scripts/export-save-rules.mjs --check
       - run: composer install --working-dir=backend --no-interaction --prefer-dist
       - name: Static analysis (PHPStan)
         if: matrix.database == 'postgres'
