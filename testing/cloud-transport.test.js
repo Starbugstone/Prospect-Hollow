@@ -573,6 +573,53 @@ it('does not read the account again when another one signed in during the older 
   await expect(attaching).rejects.toThrow('The selected town changed.');
   expect(fetch).toHaveBeenCalledTimes(2);
 });
+it.each(['creation', 'deletion', 'refused deletion'])(
+  'shows the town list as it is after a %s while an older read was under way',
+  async (change) => {
+    const { createAccountTown, deleteAccountTown, refreshAccount } =
+      await import('../src/services/cloudProfile');
+    const account = { id: 'account-a' };
+    townStorage.account(account);
+    configureSync({});
+    const reply = (data, status = 200) => ({
+      ok: status === 200,
+      status,
+      json: async () => data,
+    });
+    let answer,
+      towns = [{ townId: 'old', name: 'Old Town', revision: 1 }];
+    const before = towns;
+    fetch.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const earlier = refreshAccount();
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+    fetch.mockImplementation(async (_url, { method, body }) => {
+      if (method === 'GET') return reply({ account, towns });
+      if (method === 'POST') {
+        const town = { ...JSON.parse(body), revision: 1, updatedAt: 10 };
+        towns = [...before, town];
+        return reply(town);
+      }
+      // A refused deletion met a newer save from another device.
+      towns = change === 'deletion' ? [] : [{ ...before[0], revision: 2 }];
+      return change === 'deletion' ? reply({ ok: true }) : reply({ error: 'It changed.' }, 409);
+    });
+    const task =
+      change === 'creation'
+        ? createAccountTown('New Town', townStorage.active().profile)
+        : deleteAccountTown(before[0], 'Old Town');
+    const settled = task.catch(() => {});
+    await vi.waitFor(() => {
+      expect(towns).not.toBe(before);
+      if (change === 'creation') expect(townStorage.records(account.id)).toHaveLength(1);
+    });
+    // The reply has been handled by the next task; only the older read is left to wait for.
+    await new Promise((resolve) => setTimeout(resolve));
+    answer(reply({ account, towns: before }));
+    await earlier;
+    await settled;
+    expect(cloud.towns).toEqual(towns);
+  },
+);
 // Another tab signs in to account B and opens its town; this one has not heard of it.
 function otherTabSignsIn() {
   const town = {
