@@ -361,7 +361,7 @@ describe('The honours collection', () => {
     expect(card(html, 'gem-sapphire')).toContain('Aucun rang · 0 sur 4');
     const town = await collection(townState(), { tab: 'town' });
     expect(card(town, 'ages')).toContain(
-      'Ère actuelle : Ville connectée · prochaine étape : terminer « L’ère des lumières douces »',
+      'Ère actuelle : Ville connectée · prochaine étape : terminer « L’ère des lumières douces »',
     );
     expect(card(town, 'quartermaster')).toContain(`${fr['Clear Row']} à 26`);
   });
@@ -705,13 +705,14 @@ describe('Visiting a town’s honours', () => {
       earned: ['score-bronze', 'score-silver', 'stars-bronze', 'from-the-future'],
       showcase: ['score', 'from-the-future'],
     };
-    expect(cardHonours(honours).count).toBe(3);
+    // One per family, as the gallery this card opens counts them.
+    expect(cardHonours(honours).count).toBe(2);
     expect(cardHonours(honours).showcase.map((definition) => definition.id)).toEqual([
       'score-silver',
     ]);
     const html = await render(HonourCardRow, { honours });
     expect(html).toContain('aria-label="Showcase: Score Ace · Silver"');
-    expect(html).toContain('3 honours');
+    expect(html).toContain('2 honours');
   });
 });
 
