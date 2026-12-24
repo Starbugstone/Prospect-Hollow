@@ -43,7 +43,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: >-
-          npm test -- --shard=${{ matrix.shard }}/2
+          npm test -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
           --reporter=default --reporter=github-actions
           --reporter=junit --outputFile.junit=test-report-${{ matrix.shard }}.xml
       # Exact test names and times, to compare two runs test by test.
@@ -53,6 +53,25 @@ jobs:
           name: test-report-${{ matrix.shard }}
           path: test-report-${{ matrix.shard }}.xml
           retention-days: 14
+  # A shard that never ran fails nothing by itself, so compare the reports with the whole suite.
+  frontend-tests-complete:
+    needs: frontend-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: test-report-*
+          path: test-reports
+          merge-multiple: true
+      - run: npx vitest list --json=test-list.json
+      - run: node scripts/check-test-shards.mjs test-list.json test-reports/*.xml
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 20

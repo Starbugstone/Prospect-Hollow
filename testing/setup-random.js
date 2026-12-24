@@ -1,8 +1,12 @@
+import { randomInt } from 'node:crypto';
 import { beforeEach } from 'vitest';
 
 // Math.random follows a seed that is new on every run, so tests still meet varied rolls and
 // a failure can be repeated: run its whole file again with the TEST_SEED it printed.
-const runSeed = Number(process.env.TEST_SEED ?? Math.floor(Math.random() * 2 ** 32));
+const given = process.env.TEST_SEED;
+if (given !== undefined && !/^\d+$/.test(given))
+  throw new Error(`TEST_SEED must be a whole number, not "${given}".`);
+const runSeed = given === undefined ? randomInt(2 ** 32) : Number(given);
 
 // sfc32: 128 bits of state, so the streams of a file's tests do not overlap (Three.js
 // draws its object ids from Math.random).
@@ -23,8 +27,11 @@ function randomStream(name) {
 }
 
 let stream = randomStream('module');
-Math.random = () => stream();
+const seeded = () => stream();
+Math.random = seeded;
 beforeEach(({ task, onTestFailed }) => {
+  // Again for each test: one that replaced it and failed may not have put it back.
+  Math.random = seeded;
   stream = randomStream(task.id);
   onTestFailed(() => console.error(`Repeat this file with TEST_SEED=${runSeed}`));
 });
