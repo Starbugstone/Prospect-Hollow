@@ -791,6 +791,21 @@ describe('Saved honours', () => {
     ]);
     expect(friends.families.map((family) => family.id)).toEqual(['visitors', 'explorer']);
   });
+
+  it('names a skipped rank as the next goal once every higher rank is earned', () => {
+    // 300 fusions can come before six different kinds: gold is held without silver.
+    const view = (ids) =>
+      honourCollection(
+        state({ honours: { ...creditRun(earned(ids), { fusions: { 'bomb+bomb': 300 } }) } }),
+      )
+        .flatMap((tab) => tab.families)
+        .find((family) => family.id === 'fusion');
+    expect(view(['fusion-bronze', 'fusion-gold'])).toMatchObject({
+      earned: { id: 'fusion-gold' },
+      next: { definition: { id: 'fusion-silver' }, progress: { value: 1, goal: 6 } },
+    });
+    expect(view(['fusion-bronze', 'fusion-silver', 'fusion-gold']).next).toBe(null);
+  });
 });
 
 describe('Extending the registry with later content', () => {

@@ -42,12 +42,11 @@ export function honourNotice(honours, catalog = HONOURS) {
   const entries = pendingAnnouncements(saved, catalog)
     .sort((a, b) => order(a) - order(b))
     .map((entry) => {
-      const below = catalog.familyById[entry.definition.family].ranks.slice(
-        0,
-        entry.definition.rank - 1,
-      );
-      const from = below.filter((rank) => saved.earned[rank.id]?.announced).at(-1) ?? null;
-      return { ...entry, from };
+      const held = catalog.familyById[entry.definition.family].ranks
+        .filter((rank) => saved.earned[rank.id]?.announced)
+        .at(-1);
+      // A rank skipped on the way to a finer one already held is no promotion.
+      return { ...entry, from: held && held.rank < entry.definition.rank ? held : null };
     });
   if (!entries.length) return null;
   return {

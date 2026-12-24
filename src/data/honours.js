@@ -1399,8 +1399,10 @@ export function pendingAnnouncements(honours, catalog = HONOURS) {
 function familyView(family, state, honours) {
   const earned = family.ranks.filter((definition) => honours.earned[definition.id]);
   const top = earned.at(-1) ?? null;
-  const next =
-    family.ranks.slice(top?.rank ?? 0).find((definition) => !honours.earned[definition.id]) ?? null;
+  // The next rank up, or once the top is earned a rank skipped on the way: Fusion Virtuoso's
+  // 300 fusions can come before Fusion Master's six kinds.
+  const open = family.ranks.filter((definition) => !honours.earned[definition.id]);
+  const next = open.find((definition) => definition.rank > (top?.rank ?? 0)) ?? open[0] ?? null;
   return {
     id: family.id,
     tab: family.tab,
