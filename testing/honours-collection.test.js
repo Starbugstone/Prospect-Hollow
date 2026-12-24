@@ -654,7 +654,7 @@ describe('Visiting a town’s honours', () => {
     expect(villageHonours(village([]))).toBeNull();
     const empty = villageHonours(village({ version: 1, earned: {}, showcase: [] }));
     expect(empty).toEqual({ version: 1, earned: {}, received: {}, showcase: [] });
-    const html = await render(HonourGallery, { honours: empty, town: 'Willowbrook' });
+    const html = await render(HonourGallery, { honours: empty });
     expect(html).toContain('No honours earned yet');
     expect(html).not.toContain('honour-gallery-group');
   });
@@ -684,8 +684,10 @@ describe('Visiting a town’s honours', () => {
     expect(normalized.earned['ages-bronze']).toEqual({ at: null });
     expect(normalized.earned['score-silver'].evidence).toEqual(SCORE_EVIDENCE);
     expect(normalized.showcase).toEqual(['score', 'stars', 'ages']);
-    const html = await render(HonourGallery, { honours: normalized, town: 'Willowbrook' });
+    const html = await render(HonourGallery, { honours: normalized });
     expect(html).toContain('3 honours earned');
+    // The dialog around it is already titled with the town's name.
+    expect(html).not.toContain('town-kicker');
     expect(html).toContain('Score Ace');
     expect(html).not.toContain('Score Hunter');
     expect(html).toContain('Silver · 2 of 3');
