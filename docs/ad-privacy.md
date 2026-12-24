@@ -10,26 +10,29 @@ left in it, and someone qualified should check it first.
 Read on 24 December 2026 from Playgama's
 [data protection agreement](https://playgama.com/publisher-dpa) (updated 27 November 2026),
 [publisher terms](https://playgama.com/publisher-terms) and
-[privacy policy](https://playgama.com/confidential).
+[privacy policy](https://playgama.com/confidential), its
+[FAQ](https://wiki.playgama.com/playgama-ad/integration/playgama-ad-mcp#consent-and-ad-categories)
+and [announcement](https://playgama.com/blog/main/playgama-opens-its-ad-network-to-any-game-site-and-lets-owners-manage-it-from-their-ai-assistant/).
 
-| Point         | Playgama's documents                                                                                                                                | Still needed                                       |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| Who           | LeadToChanges L.L.C-FZ, Dubai. It and the game each answer separately for their own use (DPA 2.1, annex 1)                                          | —                                                  |
-| Data          | IP address, browser and device, page address, country and city, consent signals, ad views and clicks, and an advertising profile "where applicable" | —                                                  |
-| Purposes      | Auctions, serving, profiles and personalised ads, sending requests to bidders, measurement, improving its own systems                               | Which of these a non-personalised request removes  |
-| Recipients    | "Demand partners, bidders, SSPs/DSPs/ad exchanges and service providers"                                                                            | **The names**                                      |
-| Kept          | "Only for as long as necessary"                                                                                                                     | **A period, or how it is decided, per partner**    |
-| Outside EU    | United Arab Emirates and United States, with a transfer mechanism such as standard contractual clauses "where required"                             | **Which mechanism is used** (DPA 11.4: on request) |
-| Consent       | The game collects it, records it and sends it with each request, through a consent tool or IAB TCF "when applicable" (terms 5.4)                    | **How the SDK receives it**                        |
-| Device access | Not described                                                                                                                                       | **Cookies and storage used, and their lifetimes**  |
+| Point          | What is known                                                                                                                                                           | Still needed                                                    |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Who            | LeadToChanges L.L.C-FZ, Dubai. It and the game each answer separately for their own use (DPA 2.1, annex 1)                                                              | —                                                               |
+| Data           | IP address, browser and device, page address, country and city, consent signals, ad views and clicks, and an advertising profile "where applicable"                     | —                                                               |
+| Purposes       | Auctions, serving, profiles and personalised ads, sending requests to bidders, measurement, improving its own systems. The first tiers serve non-personalised ads (FAQ) | Which purposes remain without personalisation                   |
+| Recipients     | First tier: ads from Playgama's own platform (announcement of 11 December). DPA: "Demand partners, bidders, SSPs/DSPs/ad exchanges and service providers"               | **The names, or confirmation that there are none on this tier** |
+| Other services | Not described, for example against fraud or robots                                                                                                                      | **Each one, its role and retention**                            |
+| Kept           | "Only for as long as necessary"                                                                                                                                         | **A period, or how it is decided**                              |
+| Outside EU     | United Arab Emirates and United States, with a transfer mechanism such as standard contractual clauses "where required"                                                 | **Which mechanism is used** (DPA 11.4: on request)              |
+| Consent        | The game collects it, records it and sends it with each request, through a consent tool, IAB TCF "or equivalent mechanisms when applicable" (terms 5.4)                 | **[What it accepts](ad-breaks.md#consent)**                     |
+| Device access  | Prebid's page: the cookie `_pgid`, 90 days. Nothing for the SDK                                                                                                         | **The complete list, with lifetimes**                           |
 
 Playgama must hear 15 business days before a game becomes child-directed (terms 5.6).
 
 ## Decisions for the owner
 
-- **Personalised ads or not.** The draft assumes ads are not personalised, the
-  smaller intrusion. That holds only if Playgama confirms a way to enforce it. If they are
-  personalised, the purposes must say so and be accepted separately.
+- **Personalised ads or not.** The draft says they are not, as Playgama's FAQ does for the
+  first tiers. That ends if the account ever moves to Google's programme (MCM), which would
+  need a new notice and new consent.
 - **Players under 15.** The draft tells them to leave ads off, because in France agreement
   under 15 also needs a parent. The game does not ask anyone's age.
 
@@ -78,7 +81,8 @@ Playgama must hear 15 business days before a game becomes child-directed (terms 
 **Cookies and storage on your device**, added
 
 > If you allow ads, Playgama and its partners may also store or read data on this device:
-> **[blank: names, purposes and lifetimes]**. Nothing of theirs loads before you agree.
+> **[blank: names, purposes and lifetimes]**.
+> Nothing of theirs loads before you agree.
 
 **Children**, added
 
