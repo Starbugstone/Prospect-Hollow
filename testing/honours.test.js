@@ -938,6 +938,15 @@ describe('Campaign store honours state', () => {
     showing(['nebula', 'stars']);
     campaign.setHonourShowcase(['stars']);
     expect(campaign.honours.showcase).toEqual(['stars']);
+    // Part of a known family's ID is not a later family.
+    for (const id of ['gem', 'new', 'mine']) {
+      campaign.honours = {
+        ...earned(['stars-bronze', 'gem-ruby-bronze', 'new-hollow-bronze', 'mine-relics-gold']),
+        showcase: [id, 'stars'],
+      };
+      campaign.setHonourShowcase(['stars']);
+      expect(campaign.honours.showcase, id).toEqual(['stars']);
+    }
   });
 
   it('records the guestbook’s social counts', () => {
