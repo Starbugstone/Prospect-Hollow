@@ -61,6 +61,10 @@ and persisted state where the change affects saving. Use synthetic accounts and
 isolated test state. Record blocked journeys as blocked.
 
 Run all local checks in Docker using the commands in [AGENTS.md](../AGENTS.md).
+While iterating, run the changed test files and `npm run test:quick`, which leaves out
+the files listed as `HEAVY_TESTS` in `vite.config.js` (`npm run test:heavy` runs only
+those). Before handing over, run `npm test` or `npm run verify`: both run every file, as
+CI does.
 For level, star-target, scoring or bonus changes, run `npm run test:levels` as
 required there; ordinary `npm test` and CI skip these slow simulations. The
 [campaign simulator](../testing/helpers/campaignSimulation.js) already seeds its

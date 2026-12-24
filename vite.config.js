@@ -36,6 +36,37 @@ const preloadTownData = {
   },
 };
 
+// Test files that took over 5 s on CI. `npm run test:quick` leaves them out while iterating;
+// `npm test` and CI run both lanes, so every file is in exactly one of them.
+const HEAVY_TESTS = [
+  'casual-progression',
+  'chain-reaction-invariants',
+  'cinematic-terrain',
+  'city-eras',
+  'deep-mine-levels',
+  'hollow-mine-levels',
+  'issue41',
+  'monument-construction',
+  'save-rules',
+  'save-transfer',
+  'town-animal-clearance',
+  'town-animals',
+  'town-clipping',
+  'town-construction-stutter',
+  'town-mine-sign-catalog',
+  'town-mine-tap',
+  'town-navigation',
+  'town-plot-cache',
+  'town-purpose-module-handover',
+  'town-resident-doors',
+  'town-retained-navigation',
+  'town-roads',
+  'town-setback-catalog',
+].map((name) => `testing/${name}.test.js`);
+// Whole-campaign level simulations are slow and only change with the levels: run them
+// locally with `npm run test:levels` (vitest.levels.config.js), not on every push.
+const NOT_IN_SUITE = [...configDefaults.exclude, 'testing/levels/**'];
+
 export default defineConfig({
   define: { __CLIENT_BUILD__: JSON.stringify(clientBuild()) },
   plugins: [
@@ -109,9 +140,16 @@ export default defineConfig({
   test: {
     environment: 'node',
     setupFiles: ['testing/setup-locale.js', 'testing/setup-meshes.js'],
-    include: ['testing/**/*.test.js'],
-    // Whole-campaign level simulations are slow and only change with the levels: run them
-    // locally with `npm run test:levels` (vitest.levels.config.js), not on every push.
-    exclude: [...configDefaults.exclude, 'testing/levels/**'],
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'quick',
+          include: ['testing/**/*.test.js'],
+          exclude: [...NOT_IN_SUITE, ...HEAVY_TESTS],
+        },
+      },
+      { extends: true, test: { name: 'heavy', include: HEAVY_TESTS, exclude: NOT_IN_SUITE } },
+    ],
   },
 });
