@@ -39,10 +39,11 @@ const OUTPUT = 'output/playwright/era-progression';
           }),
         );
       });
-    // The saloon's label follows the camera, so its place on screen shows a turn.
-    const label = page.locator('.town-map-label[data-town-plot="saloon"]');
+    // The mine's label follows the camera, so its place on screen shows a turn.
+    const label = page.locator('.scene-mine-button');
     const dragTurnsCamera = async () => {
-      const place = () => label.evaluate((element) => element.getBoundingClientRect().x);
+      const place = async () => (await label.boundingBox())?.x;
+      await label.waitFor();
       const start = await page.locator('.town-scene > canvas').evaluate((canvas) => {
         const box = canvas.getBoundingClientRect();
         for (let y = box.top + 40; y < box.bottom; y += 20)
@@ -55,7 +56,7 @@ const OUTPUT = 'output/playwright/era-progression';
       assert.ok(Math.abs((await place()) - before) < 1, 'The camera rests before the drag');
       await page.mouse.move(start.x, start.y);
       await page.mouse.down();
-      await page.mouse.move(start.x - 200, start.y, { steps: 10 });
+      await page.mouse.move(start.x - 80, start.y, { steps: 10 });
       await page.mouse.up();
       await page.waitForTimeout(3000);
       return Math.abs((await place()) - before) > 20;
