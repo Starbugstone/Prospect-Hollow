@@ -18,6 +18,7 @@ window.app=createApp({render(){return h('div',{style:'position:relative;width:10
 app.mount('#fixture');
 window.getScene=()=>app._instance.subTree.children[0].component.setupState.scene;
 `);
+const LIST_ELEMENTS = 'details,summary,ul,ol,select,dialog';
 (async () => {
   const browser = await chromium.launch({ headless: true, args: ['--enable-unsafe-swiftshader'] });
   try {
@@ -62,8 +63,8 @@ window.getScene=()=>app._instance.subTree.children[0].component.setupState.scene
         ]);
         await activate(page.getByRole('button', { name: 'Back to the valley' }));
         assert.equal(await page.evaluate(() => window.events.close), 1);
-        // Letters from New Hollow live in the Story tab, never over the Moon map.
-        assert.equal(await page.locator('.town-moon-letters').count(), 0);
+        // Letters and other lists live in the Story and Build tabs, never over the Moon map.
+        assert.equal(await page.locator(`#fixture :is(${LIST_ELEMENTS})`).count(), 0);
         await lot.focus();
         await page.keyboard.press('Enter');
         assert.equal(await page.evaluate(() => window.events.inspect.length), 3);
@@ -141,6 +142,46 @@ window.getScene=()=>app._instance.subTree.children[0].component.setupState.scene
         await page.waitForFunction(
           () => !window.getScene().viewChanged && !window.getScene().cameraFrame,
         );
+        // With building names off, the parcel itself is the only target.
+        const parcel = 'settlerDomes';
+        await page.locator('#fixture').evaluate((map) => map.classList.add('town-labels-hidden'));
+        assert.equal(await page.locator(`[data-moon-lot="${parcel}"]:visible`).count(), 0);
+        const ground = await page.evaluate((id) => {
+          const scene = window.getScene(),
+            box = scene.canvas.getBoundingClientRect(),
+            { x, z } = scene.parcels.get(id);
+          const p = scene.earth.position.clone().set(x, 0.3, z).project(scene.camera);
+          const center = {
+            x: box.left + ((p.x + 1) * box.width) / 2,
+            y: box.top + ((1 - p.y) * box.height) / 2,
+          };
+          for (const dx of [0, -8, 8, -16, 16])
+            for (const dy of [0, -8, 8, -16, 16]) {
+              const point = { x: center.x + dx, y: center.y + dy };
+              if (
+                document.elementFromPoint(point.x, point.y) === scene.canvas &&
+                !scene.hitsEarth({ clientX: point.x, clientY: point.y }) &&
+                scene.pick({ clientX: point.x, clientY: point.y }) === id
+              )
+                return point;
+            }
+          throw new Error(`No exposed tap target on ${id}`);
+        }, parcel);
+        const view = () =>
+          page.evaluate(() => {
+            const { camera, controls } = window.getScene();
+            return [...camera.position.toArray(), ...controls.target.toArray()];
+          });
+        const still = await view();
+        if (touch) await page.touchscreen.tap(ground.x, ground.y);
+        else await page.mouse.click(ground.x, ground.y);
+        await page.waitForFunction(() => window.events.inspect.length === 4);
+        assert.equal(await page.evaluate(() => window.events.inspect.at(-1)), parcel);
+        await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => done())));
+        assert.deepEqual(await view(), still, 'Tapping an unnamed parcel must not move the camera');
+        await page
+          .locator('#fixture')
+          .evaluate((map) => map.classList.remove('town-labels-hidden'));
         const earth = await page.evaluate(() => {
           const scene = window.getScene(),
             box = scene.canvas.getBoundingClientRect();
@@ -177,7 +218,7 @@ window.getScene=()=>app._instance.subTree.children[0].component.setupState.scene
           path: `output/playwright/moon-input/${width}-${touch ? 'touch' : 'mouse'}.png`,
         });
         console.log(
-          `${width}x${height} ${touch ? 'Touch' : 'Mouse'}: first/repeated lot, Back, no letters overlay, keyboard, Escape, label drag, orbit/release, Earth and document events passed.`,
+          `${width}x${height} ${touch ? 'Touch' : 'Mouse'}: first/repeated lot, Back, no list over the map, keyboard, Escape, label drag, orbit/release, unnamed parcel, Earth and document events passed.`,
         );
         await context.close();
       }
