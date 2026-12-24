@@ -1067,6 +1067,33 @@ it('keeps the helmeted animal when the town re-settles', async () => {
   expect(helmeted(d)).toEqual([settled]);
 });
 
+it('instances a refreshed cast even when its last pause is cancelled', async () => {
+  const d = fixture();
+  addTownAnimals(d, d.town);
+  const drawn = [];
+  Object.assign(d, {
+    deferLife: true,
+    generation: 1,
+    rebuildActors: () => drawn.push(d.animals),
+    render() {},
+  });
+  const before = d.animals;
+  // The slice runs up to the commit and ends at the pause right after it.
+  const clock = vi
+    .spyOn(performance, 'now')
+    .mockImplementation(() => (d.animals === before ? 0 : 1000));
+  try {
+    addTownAnimals(d, d.town);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(d.animals).not.toBe(before);
+    expect(drawn).toEqual([]);
+    d.cancelAnimalWork();
+    expect(drawn).toEqual([d.animals]);
+  } finally {
+    clock.mockRestore();
+  }
+});
+
 it('plans again only the animal route that a new building now blocks', () => {
   const d = fixture();
   addTownAnimals(d, d.town);

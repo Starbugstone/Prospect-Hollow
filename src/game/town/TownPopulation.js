@@ -7,9 +7,10 @@ import { addTownLife } from './TownLife';
 import { addCommissionResidents } from './TownCommissionResidents';
 import { addLeisureActivity } from './TownLeisure';
 import { addEraActivity, trackTransport } from './TownEraActivity';
-import { addTownVisitors } from './TownActivity';
+import { townVisitorSteps } from './TownActivity';
 import { addMotorActivity } from './TownMotorActivity';
 import { motorTraffic } from './TownEvolution';
+import { renderSoon } from './TownRenderer';
 import { LANE_X, atPlot, SHERIFF_PATROL } from './TownLayout';
 import { BUILDINGS } from '../../data/town';
 
@@ -89,7 +90,7 @@ export function* populateLife(d, town) {
   yield;
   addMotorActivity(d, town);
   yield;
-  addTownVisitors(d, town);
+  yield* townVisitorSteps(d, town);
   yield;
   addTownLife(d, town);
   yield;
@@ -97,8 +98,13 @@ export function* populateLife(d, town) {
   yield;
   trackTransport(d, 'airport', town, addAviationActivity(d, town));
   yield;
-  for (const { from, home, ...resident } of RESIDENTS)
-    if (household >= from) d.person(resident).home = residentHome(town, home);
+  // Every villager plans a street walk, so each joins in a step of its own: together they
+  // held a phone's main thread for over half a second after a layout change (issue #54).
+  for (const { from, home, ...resident } of RESIDENTS) {
+    if (household < from) continue;
+    d.person(resident).home = residentHome(town, home);
+    yield;
+  }
   if (town.buildings.farm) {
     const farmer = d.person({
       color: '#809267',
@@ -110,6 +116,7 @@ export function* populateLife(d, town) {
     });
     farmer.root.name = 'Farmer tending crops';
     addWorkBreak(d, farmer, 'farm', { work: 18, rest: 4, door: true });
+    yield;
   }
   if (town.buildings.saloon) {
     const host = d.person({
@@ -123,6 +130,7 @@ export function* populateLife(d, town) {
     });
     host.root.name = 'Saloon host';
     addWorkBreak(d, host, 'saloon', { work: 14, rest: 4, door: true });
+    yield;
   }
   if (town.buildings.sheriff) {
     const sheriff = d.person({
@@ -136,6 +144,7 @@ export function* populateLife(d, town) {
     });
     // Each beat leaves the office door, walks the patrol and returns for a short rest.
     Object.assign(sheriff, { home: 'sheriff', patrol: true });
+    yield;
   }
   // Townsfolk walk out to use a finished commission the way its outcome promises. The
   // village may have changed in place since this population began: `d.town` is current.
@@ -146,7 +155,7 @@ export function* populateLife(d, town) {
     d.horse(...atPlot('stable', 2.65, -0.9), -0.9, 0.85);
   }
   d.vipArrivals ??= new TownVipArrivals(d);
-  d.vipArrivals.attach(town);
+  yield* d.vipArrivals.attachSteps(town);
   for (const actor of [...d.actors, ...d.vipArrivals.actors]) yield* d.itineraries.prepare(actor);
 
   d.actors.forEach((actor) => {
@@ -156,10 +165,11 @@ export function* populateLife(d, town) {
   d.vipArrivals.update();
   for (const actor of d.retainedActors?.values() ?? []) d.clearGroup(actor.root);
   d.retainedActors?.clear();
+  yield;
   d.navigation?.settle?.();
   d.lifeReady = true;
   d.liveVisitors?.attach();
   d.rebuildActors();
   d.renderer.shadowMap.needsUpdate = true;
-  d.render();
+  renderSoon(d);
 }

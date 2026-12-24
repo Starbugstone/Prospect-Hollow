@@ -1,5 +1,6 @@
 import { beginItinerary } from './TownItineraries';
 import { prepareActorWalk } from './TownNavigation';
+import { finishWork } from '../PresentationWork';
 import { villagerIdentity } from '../../data/villagers';
 import { guestVipIdentity } from '../../data/guestVip';
 import { PerspectiveCamera, Vector3, Vector4 } from 'three';
@@ -26,8 +27,13 @@ export class TownVipArrivals {
     this.focus = new Vector3();
   }
   attach(town) {
+    finishWork(this.attachSteps(town));
+  }
+  // One visitor per step: each plans a whole street walk.
+  *attachSteps(town) {
     this.actors = [];
     this.attachGuest(town);
+    yield;
     for (const id of visitorPopulation(town) > 0 ? VISITOR_TRANSPORTS : []) {
       if (!town.buildings[id]) continue;
       const retained = this.d.retainedVipActors?.get(id);
@@ -36,6 +42,7 @@ export class TownVipArrivals {
         this.d.world.add(retained.root);
         prepareActorWalk(this.d, retained);
         this.actors.push(retained);
+        yield;
         continue;
       }
       const [x, z] = PLOTS[id];
@@ -64,6 +71,7 @@ export class TownVipArrivals {
       actor.root.name = 'Arriving VIP visitor';
       actor.root.visible = false;
       this.actors.push(actor);
+      yield;
     }
     for (const actor of this.d.retainedVipActors?.values() ?? []) this.d.clearGroup(actor.root);
     this.d.retainedVipActors?.clear();

@@ -209,6 +209,7 @@ export function* townVisitorSteps(d, town) {
         mounted.animate(time + n, !mounted.root.userData.trafficWaiting);
         animateVehicle(mounted.root, distance);
       });
+      yield;
     }
   if (visitorPopulation(town) > 0)
     for (let n = 0; n < Math.min(4, visitorPopulation(town)); n++) {
@@ -230,6 +231,7 @@ export function* townVisitorSteps(d, town) {
       });
       actor.root.name = 'Town visitor';
       actor.duration += 3;
+      yield;
     }
 }
 
