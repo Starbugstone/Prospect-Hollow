@@ -14,11 +14,14 @@ const decode = (text) =>
   );
 export const listedTests = (json, root = process.cwd()) =>
   JSON.parse(json).map(({ file, name }) => `${relative(root, file)} > ${name}`);
+/** The tests a JUnit report says it ran. One that skipped itself did not run. */
 export const reportedTests = (xml) =>
-  [...xml.matchAll(/<testcase\s([^>]*)>/g)].map(([, attributes]) => {
-    const read = (key) => decode(attributes.match(new RegExp(`(?:^|\\s)${key}="([^"]*)"`))[1]);
-    return `${read('classname')} > ${read('name')}`;
-  });
+  [...xml.matchAll(/<testcase\s((?:[^>"]|"[^"]*")*?)(?:\/>|>(.*?)<\/testcase>)/gs)]
+    .filter(([, , result]) => !/<skipped\b/.test(result ?? ''))
+    .map(([, attributes]) => {
+      const read = (key) => decode(attributes.match(new RegExp(`(?:^|\\s)${key}="([^"]*)"`))[1]);
+      return `${read('classname')} > ${read('name')}`;
+    });
 
 // Titles can repeat within a file, so tests are counted, not only looked up.
 const count = (tests) => {

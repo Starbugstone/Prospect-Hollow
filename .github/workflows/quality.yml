@@ -53,12 +53,17 @@ jobs:
           name: test-report-${{ matrix.shard }}
           path: test-report-${{ matrix.shard }}.xml
           retention-days: 14
+          # A failed shard that runs again replaces its first report.
+          overwrite: true
   # A shard that never ran fails nothing by itself, so compare the reports with the whole suite.
   frontend-tests-complete:
     needs: frontend-tests
+    # A skipped job counts as passed where a check is required, so a failed shard fails this too.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - run: test "${{ needs.frontend-tests.result }}" = success
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
@@ -70,6 +75,8 @@ jobs:
           pattern: test-report-*
           path: test-reports
           merge-multiple: true
+      # What `npm test` generates first; without it many files cannot be listed.
+      - run: node scripts/split-mesh-catalogs.mjs
       - run: npx vitest list --json=test-list.json
       - run: node scripts/check-test-shards.mjs test-list.json test-reports/*.xml
   backend:
