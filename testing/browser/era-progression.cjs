@@ -39,6 +39,27 @@ const OUTPUT = 'output/playwright/era-progression';
           }),
         );
       });
+    // The saloon's label follows the camera, so its place on screen shows a turn.
+    const label = page.locator('.town-map-label[data-town-plot="saloon"]');
+    const dragTurnsCamera = async () => {
+      const place = () => label.evaluate((element) => element.getBoundingClientRect().x);
+      const start = await page.locator('.town-scene > canvas').evaluate((canvas) => {
+        const box = canvas.getBoundingClientRect();
+        for (let y = box.top + 40; y < box.bottom; y += 20)
+          for (let x = box.left + 300; x < box.right - 40; x += 20)
+            if (document.elementFromPoint(x, y) === canvas) return { x, y };
+      });
+      assert.ok(start, 'Part of the map must be free to drag');
+      const before = await place();
+      await page.waitForTimeout(2000);
+      assert.ok(Math.abs((await place()) - before) < 1, 'The camera rests before the drag');
+      await page.mouse.move(start.x, start.y);
+      await page.mouse.down();
+      await page.mouse.move(start.x - 200, start.y, { steps: 10 });
+      await page.mouse.up();
+      await page.waitForTimeout(3000);
+      return Math.abs((await place()) - before) > 20;
+    };
     await page.goto(`${testOrigin()}/play`);
     await page.waitForFunction(() => !!window.stores()?.get('campaign'));
     // A finished Frontier town, imported the way a backup file is.
@@ -93,6 +114,8 @@ const OUTPUT = 'output/playwright/era-progression';
     assert.equal(opened.era, 'river-rail');
     assert.equal(opened.transition.pending, false);
     await page.screenshot({ path: `${OUTPUT}/river-rail.png` });
+    await closeTownPanel(page);
+    assert.ok(await dragTurnsCamera(), 'Dragging turns the camera after the era opens');
 
     console.log('Railway: build the station with a hammer and watch it open');
     await page.locator('.town-tab-build').click();
@@ -108,6 +131,11 @@ const OUTPUT = 'output/playwright/era-progression';
     assert.equal(built.station, 1);
     assert.equal(built.railway, 'seen');
     assert.equal(built.hammers, opened.hammers - 1);
+    // Reported at the end, so one run shows every effect of a broken opening.
+    await closeTownPanel(page);
+    const turnsAfterRailway = await dragTurnsCamera();
+    await page.screenshot({ path: `${OUTPUT}/after-railway.png` });
+    if (!turnsAfterRailway) errors.push('Dragging does not turn the camera after the railway opens');
 
     await page.reload();
     await page.locator('.town-tab-build').click();
@@ -115,6 +143,7 @@ const OUTPUT = 'output/playwright/era-progression';
     await closeTownPanel(page);
     assert.deepEqual(await town(), built, 'The era and the railway survive a reload');
     assert.equal(await page.locator('dialog[open].town-cinematic').count(), 0);
+    assert.ok(await dragTurnsCamera(), 'Dragging turns the camera after a reload');
     assert.deepEqual(errors, []);
     fs.writeFileSync(`${OUTPUT}/result.json`, JSON.stringify({ opened, built }, null, 2));
     console.log('PASS: era advance and railway opening played, acknowledged and saved.');
