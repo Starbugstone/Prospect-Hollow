@@ -86,7 +86,10 @@
           <p v-if="playingRaid.bellRung" class="town-bell-feedback">
             {{ t('Bell rung · remaining loss: {coins} coins', { coins: playingRaid.loss }) }}
           </p>
-          <div v-if="readyRaidDefenses.length || canRingTownBell(town)" class="town-raid-defenses">
+          <div
+            v-if="readyRaidDefenses.length || canRingTownBell(eventTown)"
+            class="town-raid-defenses"
+          >
             <button
               v-for="id in readyRaidDefenses"
               :key="id"
@@ -95,7 +98,7 @@
             >
               {{ t('Finish {building}', { building: t(BUILDING_BY_ID[id].shortName) }) }}
             </button>
-            <button v-if="canRingTownBell(town)" class="town-secondary" @click="ringBell">
+            <button v-if="canRingTownBell(eventTown)" class="town-secondary" @click="ringBell">
               <TownIcon name="bell" />{{ t('Ring town bell · halve the loss') }}
             </button>
           </div>
@@ -392,7 +395,7 @@
         </p>
         <TownNextStep
           class="town-build-next"
-          :town="town"
+          :town="eventTown"
           :hammers="campaign.builderHammers"
           @select="selectBuilding"
           @inspect="inspectBuilding"
@@ -582,7 +585,7 @@
         v-else
         :key="selected"
         :id="selected"
-        :town="town"
+        :town="eventTown"
         :hammers="campaign.builderHammers"
         :bonus-limit="campaign.bonusLimit"
         :powers="campaign.powers"
@@ -936,7 +939,7 @@ const needChips = computed(() => campaign.needChips.filter((chip) => chip.map));
 const incomeRate = computed(() => saloonIncomeRate(town.value));
 const activeProjects = computed(() => Object.values(town.value.projects));
 const goal = computed(() => campaign.townGoal);
-const gate = computed(() => eraGate(town.value));
+const gate = computed(() => eraGate(eventTown.value));
 const directoryPlots = computed(() =>
   availableParcels(town.value, campaign.builderHammers, campaign.openOffers),
 );
@@ -1098,7 +1101,7 @@ const sceneTown = computed(() => {
   ];
   let preview = personalCommands.value.reduce(
     (value, command) => personaliseTown(value, command, CREST_EMBLEM_IDS, earned) ?? value,
-    town.value,
+    eventTown.value,
   );
   // A design being considered for an open monument site stands there before it is bought.
   const site = monumentPreview.value;
@@ -1611,7 +1614,7 @@ async function selectBuilding(id, locate = true) {
     beginEra();
     return;
   }
-  if (id === 'square' && canRingTownBell(town.value)) {
+  if (id === 'square' && canRingTownBell(eventTown.value)) {
     ringBell();
     return;
   }

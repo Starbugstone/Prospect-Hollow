@@ -463,6 +463,26 @@ it('replays an unsaved raid in the next session, unpaid until then', async () =>
   expect(saved.coins).toBe(town.coins);
 });
 
+it('leaves a closed raid as the player closed it once saving works again', async () => {
+  const town = createTown();
+  town.coins = 600;
+  Object.assign(town.buildings, { home: 1, well: 1, farm: 1, square: 3, sheriff: 2 });
+  town.nextRaidRun = 0;
+  const raided = banditEncounter(normalizeTown(town));
+  raided.projects.bank = { id: 'bank', stage: 1, wins: 1, required: 1 };
+  const { loss, outcome } = raided.events[BANDIT_EVENT];
+  expect(outcome).toBe('stolen');
+  const { store, view } = await village(raided);
+  view.enterVillage();
+  view.finishRaid();
+  expect(view.gate.value.pendingRaid).toBe(false);
+  full = false;
+  // A defence finished now belongs to the next raid.
+  expect(store.finishConstruction('bank', 1)).toBe(true);
+  expect(store.town.events[BANDIT_EVENT]).toMatchObject({ loss, outcome, seen: true, bounty: 0 });
+  expect(store.town.coins).toBe(raided.coins);
+});
+
 // Every event the stage can play over the village has a failed-save case above, so a new
 // kind cannot trap the player the way the railway opening, eras and raids each did.
 it('covers every event that can cover the village', () => {

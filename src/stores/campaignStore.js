@@ -492,6 +492,7 @@ export const useCampaignStore = defineStore('campaign', {
     },
     advanceEra(expectedEra) {
       if (this.activeRun) return false;
+      this.settleHeld();
       const at = Date.now();
       const next = advanceEra(this.town, expectedEra);
       return (
@@ -554,6 +555,11 @@ export const useCampaignStore = defineStore('campaign', {
       if (!this.heldAcknowledgements.includes(key)) this.heldAcknowledgements.push(key);
       this.heldTown = this.loadedTown;
       return false;
+    },
+    // What the player already dismissed is settled before a change that would read or alter
+    // it, such as a sheriff's office finished after its raid was closed.
+    settleHeld() {
+      if (this.heldAcknowledgements.length) this.save();
     },
     canPlay(id, mode = 'normal') {
       return (
@@ -1014,6 +1020,7 @@ export const useCampaignStore = defineStore('campaign', {
       return true;
     },
     finishConstruction(id, expectedStage) {
+      this.settleHeld();
       const at = Date.now();
       const next = finishConstruction(this.town, id, expectedStage);
       return (
@@ -1036,6 +1043,7 @@ export const useCampaignStore = defineStore('campaign', {
     },
     useBuilderHammer(id, expectedStage) {
       if (this.builderHammers < 1) return false;
+      this.settleHeld();
       const at = Date.now();
       const next = buildWithHammer(this.town, id, expectedStage);
       return (
