@@ -8,6 +8,7 @@ import { GARDEN_PARCELS } from '../../data/townGardenDistrict';
 import { pavedTown, motorTraffic } from './TownEvolution';
 import { addRoadSurfaces } from './TownRoads';
 import { motorVehicle, animateVehicle } from './TownVehicles';
+import { finishWork } from '../PresentationWork';
 import { incidentScript, phaseAt } from '../../data/townEvents';
 
 // Scratch vectors for the raid's per-frame rope pose.
@@ -131,11 +132,16 @@ export function mountedRider(
 }
 
 export function addTownRoads(d, town, plots) {
+  return finishWork(townRoadSteps(d, town, plots));
+}
+/** The same roads in resumable steps, for a layout change that builds them ahead. */
+export function* townRoadSteps(d, town, plots) {
   const level = roadLevel(town);
   const roads = d.group(d.world);
   const paved = pavedTown(town);
   roads.name = paved ? 'Paved village roads' : 'Village dirt tracks';
   const surfaces = addRoadSurfaces(d, roads, town);
+  yield;
   for (const [id, [x, z]] of Object.entries(plots)) {
     if (id === 'mine' || id === 'bridge' || !town.buildings[id]) continue;
     const parcel = GARDEN_PARCELS[id];
@@ -169,13 +175,18 @@ export function addTownRoads(d, town, plots) {
       d.box(roads, 0.25, 0.06, 0.25, x, 2.52, z, '#61746d');
     }
   roads.userData.static = true;
-  d.batch(roads);
+  yield;
+  yield* d.batchWork(roads);
   // Batching owns the merged copies; release the temporary road buffers.
   for (const mesh of surfaces) if (!mesh.parent) mesh.geometry.dispose();
   return roads;
 }
 
 export function addTownVisitors(d, town) {
+  finishWork(townVisitorSteps(d, town));
+}
+// The stable's traffic and the visitors on foot, one per step.
+export function* townVisitorSteps(d, town) {
   if (town.buildings.stable)
     for (let n = 0; n < town.buildings.stable; n++) {
       const mounted = motorTraffic(town)

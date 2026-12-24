@@ -17,6 +17,7 @@ import {
   matureEnvelopeFor,
   signMountFor,
 } from './FootprintCatalog';
+import { disposeBatch } from './TownStatics';
 import { drawNavigation } from './NavigationDebug';
 import { hasElectricity } from '../../data/industrial';
 import { mineGrowth } from '../../data/mineGrowth';
@@ -455,7 +456,14 @@ export function changeTown(
       labels,
       mineProgress,
       constructionId: reveal ? constructionId : null,
-      prepared: { id: constructionId, group: probe, movingPart, footprint, scenery: new Map() },
+      prepared: {
+        id: constructionId,
+        group: probe,
+        movingPart,
+        footprint,
+        scenery: new Map(),
+        batches: new Map(),
+      },
       immediate: instant,
     });
     // The new layout's roads, wires and lamps are built ahead, one root per idle slice,
@@ -497,12 +505,17 @@ export function discardPlotWork(d) {
   if (active?.kind === 'rebuild') {
     discardScenery(d, active.prepared);
     discardDrops(d, active.prepared);
+    discardBatches(active.prepared);
   }
   plotWork(d).active = null;
 }
 function discardScenery(d, prepared) {
   for (const { group } of prepared?.scenery?.values() ?? []) d.clearGroup(group);
   prepared?.scenery?.clear();
+}
+function discardBatches(prepared) {
+  prepared?.batches?.forEach(disposeBatch);
+  prepared?.batches?.clear();
 }
 function discardDrops(d, prepared) {
   d.clearGroup(prepared?.drops?.root);
@@ -523,6 +536,10 @@ function* prepareRebuild(d, { town, labels, prepared }) {
   const root = yield* serviceDropsWork(d, grid, groups, null, new THREE.Group());
   root?.removeFromParent();
   prepared.drops = { grid, groups, root };
+  // Their static batches too, one source mesh per step; the rebuild only places them.
+  for (const { group } of prepared.scenery.values())
+    if (group?.userData.static)
+      prepared.batches.set(group, yield* d.buildingRenderer.prepare([group]));
 }
 
 function swapPlot(d, id, town, labels, { construction = false, immediate = false } = {}) {
@@ -1115,8 +1132,12 @@ export function rebuildTown(
   const placementRoads = townTracks(town).filter((road) => road.width >= 0.85);
   for (const actors of retainedActorGroups) revalidateRetainedActors(d, actors, placementRoads);
   timeTown('update-statics', () =>
-    d.buildingRenderer.sync(d.world.children.filter((child) => child.userData.static)),
+    d.buildingRenderer.sync(
+      d.world.children.filter((child) => child.userData.static),
+      prepared?.batches,
+    ),
   );
+  discardBatches(prepared);
   d.renderer.shadowMap.needsUpdate = true;
   // A town grown by a tap keeps the camera where the player left it.
   if (d.overview && !d.keepCamera) d.frameTown();
