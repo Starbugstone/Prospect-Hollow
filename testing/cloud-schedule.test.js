@@ -11,10 +11,17 @@ vi.mock('../src/services/syncIdle', () => ({ deferSync() {}, waitForSyncIdle: as
 vi.mock('../src/services/recoveryStore', () => ({
   recoveryStore: { put: async () => {}, removeUpload: async () => {}, list: async () => [] },
 }));
+// Shows what it loaded for the account it was opened with, as the real one does.
+const CommunityPanel = {
+  setup() {
+    const { id } = shell.cloud.account;
+    return () => `Favourites of ${id}`;
+  },
+};
 const settle = async () => {
   for (let i = 0; i < 8; i++) await nextTick();
 };
-let full, unmount, campaign, game, townStorage;
+let full, unmount, campaign, game, townStorage, shell, root;
 
 const remote = (revision, coins) => ({
   townId: '11111111-1111-4111-8111-111111111111',
@@ -23,7 +30,7 @@ const remote = (revision, coins) => ({
   updatedAt: revision,
   profile: { ...freshProfile(), town: { ...createTown(), coins } },
 });
-let cloudTown;
+let cloudTown, account, refused;
 // The real game shell with an account town open. Loading it takes seconds on a busy machine.
 beforeEach(async ({ task }) => {
   const guest = task.name.includes('attached');
@@ -46,21 +53,28 @@ beforeEach(async ({ task }) => {
   vi.stubGlobal('window', new EventTarget());
   vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false, title: '' }));
   vi.stubGlobal('location', new URL('https://hollow.test/'));
+  // Vue asks which document a text field is in.
+  vi.stubGlobal('Document', class {});
+  vi.stubGlobal('ShadowRoot', class {});
   vi.stubGlobal('history', { replaceState() {} });
   vi.stubGlobal('navigator', {
     locks: { request: async (name, options, callback) => callback({ name }) },
   });
-  const account = { id: 'account-a' };
+  account = { id: 'account-a' };
+  refused = false;
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url) => ({
-      ok: true,
+      ok: !refused,
+      status: refused ? 409 : 200,
       json: async () =>
-        structuredClone(
-          url.endsWith('/account')
-            ? { account, towns: guest ? [] : [cloudTown], csrf: 'test' }
-            : cloudTown,
-        ),
+        refused
+          ? { error: 'The account changed.', code: 'account_changed' }
+          : structuredClone(
+              url.endsWith('/account') || url.endsWith('/auth/confirm')
+                ? { account, towns: guest ? [] : [cloudTown], csrf: 'test' }
+                : cloudTown,
+            ),
     })),
   );
   ({ townStorage } = await import('../src/services/townStorage'));
@@ -71,15 +85,24 @@ beforeEach(async ({ task }) => {
     townStorage.select(cloudTown.townId, account.id);
   }
   const { default: CloudRoot } = await import('../src/components/CloudRoot.vue');
+  const { default: OfficePanel } = await import('../src/components/account/AccountPanel.vue');
   const { clientComponent, mountComponent } = await import('./helpers/componentMount');
+  const AccountPanel = clientComponent(OfficePanel, 'src/components/account/AccountPanel.vue');
   const { createPinia, setActivePinia } = await import('pinia');
   const pinia = createPinia();
   setActivePinia(pinia);
-  let shell;
-  const Root = clientComponent(CloudRoot, 'src/components/CloudRoot.vue', '<p></p>', (state) => {
+  // The shell with its real panel tags; the game itself stays out.
+  const path = 'src/components/CloudRoot.vue';
+  const { find, sfc } = await import('./helpers/componentFragments');
+  const panels = ['AccountPanel', 'CommunityPanel'].map(
+    (tag) => find(sfc(path).template.ast, (node) => node.tag === tag).loc.source,
+  );
+  const Root = clientComponent(CloudRoot, path, panels.join(''), (state) => {
     shell = state;
+    state.CommunityPanel = CommunityPanel;
+    state.AccountPanel = AccountPanel;
   });
-  ({ unmount } = mountComponent(Root, {}, { pinia }));
+  ({ root, unmount } = mountComponent(Root, {}, { pinia }));
   campaign = (await import('../src/stores/campaignStore')).useCampaignStore();
   game = (await import('../src/stores/gameStore')).useGameStore();
   await vi.waitFor(() => expect(shell.ready.value && !shell.cloud.busy).toBe(true));
@@ -129,6 +152,202 @@ it('saves again before a sync, so a newer cloud save can load after a failed sav
   expect(campaign.town.coins).toBe(20);
 });
 
+const comeBack = async () => {
+  document.dispatchEvent(new Event('visibilitychange'));
+  await settle();
+};
+const accountReads = () => fetch.mock.calls.filter(([url]) => url.endsWith('/account')).length;
+
+it('follows the account stored for every tab on return, even when its event was missed', async () => {
+  const { nodeText } = await import('./helpers/componentMount');
+  const { cloud } = shell;
+  shell.communityOpen.value = true;
+  await settle();
+  expect(nodeText(root)).toContain('Favourites of account-a');
+  account = { id: 'account-b' };
+  townStorage.account(account, true);
+  await comeBack();
+  expect(cloud.account?.id).toBe('account-b');
+  // The community panel holds nothing of the first account any more.
+  expect(nodeText(root)).toContain('Favourites of account-b');
+  townStorage.logout();
+  await comeBack();
+  expect(cloud.account).toBeNull();
+  expect(nodeText(root)).not.toContain('Favourites');
+  // A signed-out tab has no account of its own to check.
+  account = { id: 'account-a' };
+  townStorage.account(account, true);
+  await comeBack();
+  expect(cloud.account?.id).toBe('account-a');
+});
+
+it('follows a new sign-in to the same account, whose session replaced this tab’s', async () => {
+  const { cloud } = shell;
+  cloud.sessionExpired = true;
+  cloud.csrf = 'old-session';
+  townStorage.account(account, true);
+  await comeBack();
+  expect(cloud.sessionExpired).toBe(false);
+  await vi.waitFor(() => expect(cloud.csrf).toBe('test'));
+});
+
+// A sign-in link belongs to whoever was here when it was opened or pasted.
+const FORM = 'Email me a sign-in link',
+  OPENED = 'You opened a sign-in link.';
+const signInElsewhere = () => {
+  account = { id: 'account-b' };
+  townStorage.account(account, true);
+};
+const CHANGES = {
+  'puts it away': async ({ press }) => press('Not now'),
+  'follows a sign-in and a sign-out elsewhere': async ({ signedIn }) => {
+    signInElsewhere();
+    await comeBack();
+    signedIn();
+    townStorage.logout();
+    await comeBack();
+  },
+  'slept through both': async () => {
+    signInElsewhere();
+    townStorage.logout();
+    await comeBack();
+  },
+  'slept while another session came and expired': async () => {
+    signInElsewhere();
+    townStorage.expireSession();
+    await comeBack();
+  },
+  'slept while its player signed in again and that session expired': async () => {
+    townStorage.account({ id: 'account-a' }, true);
+    townStorage.expireSession();
+    await comeBack();
+  },
+  'slept while a full device could not keep another sign-in': async () => {
+    townStorage.renewSession();
+    await comeBack();
+  },
+  'signs in and out here': async ({ service, signedIn }) => {
+    account = { id: 'account-b' };
+    await service.confirmLogin('another-link');
+    await settle();
+    signedIn();
+    service.disconnect();
+  },
+  'signs out here': async ({ service }) => service.disconnect(),
+  'is told by the server that another player is signed in': async ({ service }) => {
+    refused = true;
+    await expect(service.refreshAccount()).rejects.toMatchObject({ status: 409 });
+  },
+};
+const signedOut = [
+  'follows a sign-in and a sign-out elsewhere',
+  'slept through both',
+  'slept while another session came and expired',
+  'slept while a full device could not keep another sign-in',
+  'signs in and out here',
+];
+const AGAIN = 'slept while its player signed in again and that session expired';
+// Those end with somebody signed in, or need nobody to be.
+const signedIn = Object.keys(CHANGES).filter(
+  (change) =>
+    ![
+      'puts it away',
+      'signs in and out here',
+      'slept while a full device could not keep another sign-in',
+    ].includes(change),
+);
+// Only the form takes a pasted link, so somebody signed in has none; "Not now" is about an
+// opened one.
+it.each([
+  ...['puts it away', ...signedOut].map((change) => ['opened', 'signed out', change]),
+  ...signedOut.map((change) => ['pasted', 'signed out', change]),
+  ['opened', 'signed in and expired', AGAIN],
+  ['pasted', 'signed in and expired', AGAIN],
+  ...signedIn.map((change) => ['opened', 'signed in', change]),
+])('forgets a link that was %s while %s once the tab %s', async (how, before, change) => {
+  const { findNode, nodeText } = await import('./helpers/componentMount');
+  const service = await import('../src/services/cloudProfile');
+  const text = () => nodeText(root);
+  const field = (type) => findNode(root, (node) => node.type === type);
+  const press = (label) =>
+    findNode(
+      root,
+      (node) => node.type === 'button' && nodeText(node).trim() === label,
+    ).props.onClick();
+  const expectSignedIn = () => {
+    expect(shell.cloud.account?.id).toBe('account-b');
+    expect(text()).not.toContain(FORM);
+    expect(text()).not.toContain(OPENED);
+  };
+  if (before !== 'signed in') {
+    if (before === 'signed out') townStorage.logout();
+    else townStorage.expireSession();
+    await comeBack();
+  }
+  if (how === 'opened') {
+    location.hash = '#login=link-of-the-first-player';
+    window.dispatchEvent(new Event('hashchange'));
+    location.hash = '';
+    if (before !== 'signed in') await vi.waitFor(() => expect(text()).toContain(OPENED));
+  } else {
+    shell.accountOpen.value = true;
+    await vi.waitFor(() => expect(text()).toContain(FORM));
+    field('input').props['onUpdate:modelValue']('ada@example.test');
+    field('form').props.onSubmit({ preventDefault() {} });
+    await vi.waitFor(() => expect(text()).toContain('Check your inbox'));
+    field('input').props['onUpdate:modelValue']('#login=link-of-the-first-player');
+  }
+  await settle();
+  await CHANGES[change]({ press, service, signedIn: expectSignedIn });
+  await settle();
+  const offered = () => {
+    expect(text()).not.toContain(OPENED);
+    expect(text()).toContain(FORM);
+  };
+  offered();
+  // Nor when the panel opens again.
+  shell.accountOpen.value = false;
+  await settle();
+  shell.accountOpen.value = true;
+  await settle();
+  offered();
+});
+
+it('keeps the sign-in link of a player whose own session ended in another tab', async () => {
+  const { nodeText } = await import('./helpers/componentMount');
+  location.hash = '#login=link-of-the-same-player';
+  window.dispatchEvent(new Event('hashchange'));
+  location.hash = '';
+  townStorage.expireSession();
+  await comeBack();
+  expect(shell.cloud.sessionExpired).toBe(true);
+  await vi.waitFor(() => expect(nodeText(root)).toContain('You opened a sign-in link.'));
+});
+
+it('stays out of an account it had to leave until another sign-in is stored', async () => {
+  const { cloud } = shell;
+  const { refreshAccount } = await import('../src/services/cloudProfile');
+  const { ACCOUNT_KEY } = await import('../src/services/townStorage');
+  const stored = () =>
+    window.dispatchEvent(Object.assign(new Event('storage'), { key: ACCOUNT_KEY }));
+  refused = true;
+  await expect(refreshAccount()).rejects.toMatchObject({ status: 409 });
+  expect(cloud.account).toBeNull();
+  // The sign-in form stays as it is, with the link the player is about to paste.
+  const reads = accountReads();
+  await comeBack();
+  townStorage.account({ ...account, distinctions: {} });
+  stored();
+  await settle();
+  expect(cloud.account).toBeNull();
+  expect(accountReads()).toBe(reads);
+  refused = false;
+  townStorage.account(account, true);
+  stored();
+  await vi.waitFor(() => expect(cloud.csrf).toBe('test'));
+  expect(cloud.account.id).toBe('account-a');
+});
+
 it('keeps progress made while a town is attached, though the device was full then', async () => {
   const { attachLocal } = await import('../src/services/cloudProfile');
   campaign.town.coins = 250;
@@ -145,4 +364,27 @@ it('keeps progress made while a town is attached, though the device was full the
   expect(townStorage.active().meta.owner).toBe('account-a');
   expect(townStorage.active().profile.town.buildings.well).toBe(1);
   await vi.waitFor(() => expect(campaign.town.buildings.well).toBe(1));
+});
+
+it('saves a town marked missing again when it is opened and the account has it', async () => {
+  const { townKey, TOWN_CHANGED } = await import('../src/services/townStorage');
+  const other = { ...cloudTown, townId: '22222222-2222-4222-8222-222222222222', name: 'Other' };
+  const open = async ({ townId }) => {
+    townStorage.select(townId, account.id);
+    window.dispatchEvent(new Event(TOWN_CHANGED));
+    await vi.waitFor(() =>
+      expect(shell.ready.value && shell.loadedKey).toBe(townKey(townId, account.id)),
+    );
+  };
+  const { townCoordinator } = await import('../src/services/townCoordinator');
+  const store = (id, write) => townCoordinator.run(townKey(id, account.id), async () => write());
+  await store(other.townId, () => townStorage.remember(other, account.id));
+  await open(other);
+  await store(cloudTown.townId, () =>
+    townStorage.mutate(cloudTown.townId, account.id, (entry) => {
+      entry.meta.missing = true;
+    }),
+  );
+  await open(cloudTown);
+  await vi.waitFor(() => expect(townStorage.activeMeta().missing).toBe(false));
 });

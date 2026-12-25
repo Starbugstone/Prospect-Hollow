@@ -57,8 +57,17 @@ vi.mock('../src/composables/useNativeDialog', async () => {
 });
 vi.mock('../src/components/account/AccountSignIn.vue', () => ({ default: { render: () => null } }));
 vi.mock('../src/components/account/MayorOffice.vue', () => ({ default: { render: () => null } }));
-vi.mock('../src/components/account/TownManage.vue', () => ({ default: { render: () => null } }));
-vi.mock('../src/components/account/DeviceCopies.vue', () => ({ default: { render: () => null } }));
+// These keep what they were opened with, like a real form.
+const viewOf = vi.hoisted(() => (name) => async () => {
+  const { cloud } = await import('../src/services/cloudProfile');
+  const setup = () => {
+    const { id } = cloud.account;
+    return () => `${name} of ${id}. `;
+  };
+  return { default: { setup } };
+});
+vi.mock('../src/components/account/TownManage.vue', viewOf('Settings'));
+vi.mock('../src/components/account/DeviceCopies.vue', viewOf('Copies'));
 
 // Vite's Node transform supplies SSR components. Compile their client render
 // functions so this renderer exercises the real event handlers and prop updates.
@@ -406,4 +415,78 @@ it('consumes a confirmed email link even if refreshing the account fails afterwa
   mount({ render: () => h(AccountPanel, { emailLink: 'good-token', onEmailLinkUsed: used }) });
   await settle();
   expect(used).toHaveBeenCalledOnce();
+});
+
+it('confirms a new address without showing it, and forgets the message with the account', async () => {
+  confirmEmailChange.mockResolvedValue({ email: 'new@example.test' });
+  const root = mount({ render: () => h(AccountPanel, { emailLink: 'good-token' }) });
+  await settle();
+  expect(text(root)).toContain('new email address is confirmed');
+  expect(text(root)).not.toContain('new@example.test');
+  cloud.account = { id: 'other' };
+  cloud.error = '';
+  await settle();
+  expect(text(root)).not.toContain('is confirmed');
+});
+
+it('carries nothing typed or opened for one account to the next', async () => {
+  state.active = {
+    meta: { id: 'local', name: 'Acre Hollow' },
+    profile: { town: { era: 'frontier' } },
+  };
+  const root = mount({ render: () => h(AccountPanel, { writable: true }) });
+  await settle();
+  button(root, 'Back up “Acre Hollow”').props.onClick();
+  await settle();
+  expect(text(root)).toContain('Back it up');
+  cloud.error = 'The first account’s problem';
+  cloud.account = { id: 'other' };
+  await settle();
+  expect(text(root)).not.toContain('Back it up');
+  expect(text(root)).not.toContain('The first account’s problem');
+  expect(text(root)).toContain('Copies of other.');
+  // The settings of a town too, when the next account plays one under the same name.
+  state.active = { ...state.active, meta: { id: 'playing', owner: 'other', name: 'Acre' } };
+  cloud.storageVersion++;
+  await settle();
+  const settings = mount({
+    render: () => h(AccountPanel, { writable: true, section: 'sharing' }),
+  });
+  await settle();
+  expect(text(settings)).toContain('Settings of other.');
+  state.active = { ...state.active, meta: { ...state.active.meta, owner: 'owner' } };
+  cloud.account = { id: 'owner' };
+  cloud.storageVersion++;
+  await settle();
+  expect(text(settings)).toContain('Settings of owner.');
+});
+
+it('does not call a refused account a changed town when deleting one', async () => {
+  cloud.towns = [{ townId: 'playing', name: 'Playing Town', revision: 1 }];
+  deleteAccountTown.mockRejectedValueOnce(
+    Object.assign(new Error('The account changed. Sign in again.'), {
+      status: 409,
+      data: { code: 'account_changed' },
+    }),
+  );
+  const root = mount({
+    setup() {
+      provideAccountContext({ changed() {}, close() {}, community() {} });
+      return () => h(TownSlots, { writable: true });
+    },
+  });
+  find(root, (entry) => entry.props['aria-label'] === 'More for Playing Town').props.onClick();
+  await settle();
+  button(root, 'Delete from the cloud').props.onClick();
+  await settle();
+  find(root, (entry) => entry.type === 'input').props['onUpdate:modelValue']('Playing Town');
+  await settle();
+  find(
+    root,
+    (entry) => entry.type === 'form' && entry.props.class === 'account-body',
+  ).props.onSubmit({ preventDefault() {} });
+  await settle();
+  expect(text(root)).toContain('The account changed. Sign in again.');
+  expect(text(root)).not.toContain('Check its latest details');
+  expect(syncNow).not.toHaveBeenCalled();
 });
