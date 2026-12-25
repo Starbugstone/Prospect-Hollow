@@ -1,9 +1,11 @@
 // The chest opening and results download with the board (src/game/phaser/loadBoard.js). This
 // check wins a puzzle on a slow connection and after the connection is lost, opens the
 // chests and reads the results, in English and French, with and without reduced motion. It
-// fails when anything the screen needs is requested after the win, when a frame after the win
-// shows a loading state or an unstyled screen, or when a chest sound is missing. It also
-// blocks the results download: the mine must offer "Reload the game" before play.
+// fails when a script, style, font or picture is requested after the win, when a prize has no
+// picture, when a frame after the win shows a loading state or an unstyled screen, or when a
+// chest sound is missing. It also blocks the results download while the village loads the
+// board early: the mine must then offer "Reload the game" before play, even if the
+// connection is back. A connection lost before the pictures arrive is not covered.
 // Run it on a production build: serve `dist` with `vite preview` in place of the dev server in
 // docs/deep-mine-levels.md#board-motion-check. ONLY=lost-phone-fr runs one case. Captures and
 // each case's computed styles, for comparing two builds, go to CAPTURES.
@@ -59,17 +61,21 @@ async function blocked(page, { name, block, locale }) {
     return route.abort();
   });
   await page.goto(`${testOrigin()}/play`, { timeout: 90000 });
+  // The village loads the board early; the connection is back before the player enters.
+  await page.locator('.town-tab-mine').waitFor({ timeout: 90000 });
+  for (let i = 0; i < 300 && !refused; i++) await page.waitForTimeout(200);
+  assert(refused > 0, `${name}: nothing was blocked`);
+  await page.waitForTimeout(500);
+  await page.unroute(block);
   await enterMine(page);
   const status = page.locator('.board-frame .game-view-status[role=alert]');
   await status.waitFor({ timeout: 30000 });
-  assert(refused > 0, `${name}: nothing was blocked`);
   const game = await page.evaluate(() => {
     const { renderer, moves, levelCleared } = window.stores().get('game');
     return { board: !!renderer, moves, levelCleared };
   });
   assert.deepEqual(game, { board: false, moves: 0, levelCleared: false }, `${name}: play began`);
   await page.screenshot({ path: `${OUTPUT}/${name}.png` });
-  await page.unroute(block);
   await status
     .getByRole('button', { name: locale ? 'Recharger le jeu' : 'Reload the game' })
     .click();
@@ -95,6 +101,10 @@ async function won(page, { name, connection, reducedMotion }) {
   const context = page.context();
   const network = await context.newCDPSession(page);
   await network.send('Network.enable');
+  const waiting = new Set();
+  page.on('request', (request) => waiting.add(request));
+  for (const end of ['requestfinished', 'requestfailed'])
+    page.on(end, (request) => waiting.delete(request));
   if (connection === 'slow')
     await network.send('Network.emulateNetworkConditions', {
       offline: false,
@@ -113,10 +123,16 @@ async function won(page, { name, connection, reducedMotion }) {
     if (await close.isVisible().catch(() => false)) await close.click();
     await page.waitForTimeout(150);
   }
+  // The prize pictures download beside the board, which does not wait for them.
+  for (let quiet = 0, i = 0; quiet < 10 && i < 300; i++) {
+    await page.waitForTimeout(100);
+    quiet = waiting.size ? 0 : quiet + 1;
+  }
   if (connection === 'lost') await context.setOffline(true);
   const late = [];
   page.on('request', (request) => {
-    if (['script', 'stylesheet', 'font'].includes(request.resourceType())) late.push(request.url());
+    if (['script', 'stylesheet', 'font', 'image'].includes(request.resourceType()))
+      late.push(request.url());
   });
 
   // The store settles the run as it does after the last move of a puzzle.
@@ -169,6 +185,10 @@ async function won(page, { name, connection, reducedMotion }) {
     if (!reducedMotion) await page.locator('.slot-strip.rolling').waitFor();
     else assert.equal(await page.locator('.slot-strip.rolling').count(), 0);
     await page.locator('.slot-machine.landed').waitFor();
+    const missing = await page
+      .locator('.reward-art img')
+      .evaluateAll((images) => images.filter((image) => !image.naturalWidth).map(({ src }) => src));
+    assert.deepEqual(missing, [], `${name}: prizes without a picture`);
     if (!index) {
       await page.waitForTimeout(700);
       styles.opened = await computedStyles(page);
@@ -180,6 +200,7 @@ async function won(page, { name, connection, reducedMotion }) {
   await page.waitForTimeout(700);
   styles.results = await computedStyles(page);
   await page.screenshot({ path: `${OUTPUT}/${name}-3-results.png` });
+  fs.writeFileSync(`${OUTPUT}/${name}-styles.json`, JSON.stringify(styles));
   const cues = await page.evaluate(() => window.cues);
   const expected = reducedMotion
     ? ['chest-charge', 'jackpot']
@@ -190,7 +211,6 @@ async function won(page, { name, connection, reducedMotion }) {
     `${name}: chest sounds`,
   );
   assert.deepEqual(late, [], `${name}: requested after the win`);
-  fs.writeFileSync(`${OUTPUT}/${name}-styles.json`, JSON.stringify(styles));
   return { name, chests, firstFrameMs: frames[0].ms, cues: cues.length };
 }
 

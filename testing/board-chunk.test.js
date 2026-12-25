@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { expect, it, vi } from 'vitest';
+import { resolveConfig } from 'vite';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The puzzle board draws with Phaser and loads with it (game/phaser/loadBoard.js). Whatever
 // the page imports statically downloads before the first screen, so the board's animation
@@ -43,20 +44,76 @@ it('keeps the chest opening and results out of what the page loads at startup', 
     expect(startup).not.toContain(`src/components/${name}.vue`);
 });
 
-// The board waits for the screen that ends the puzzle, so a lost connection shows "Reload
-// the game" before play and never hides a chest the player has won.
-it('opens the board only once the chest opening and results have loaded', async () => {
-  const victory = vi
-    .fn()
-    .mockRejectedValueOnce(new Error('offline'))
-    .mockResolvedValue({ default: {} });
-  vi.doMock('../src/components/VictoryModal.vue', victory);
-  vi.doMock('../src/components/BoardCanvas.vue', () => ({ default: { board: true } }));
-  const { loadBoard } = await import('../src/game/phaser/loadBoard');
-  await expect(loadBoard()).rejects.toThrow();
-  expect((await loadBoard()).default.board).toBe(true);
-  await loadBoard();
-  expect(victory).toHaveBeenCalledTimes(2);
+describe('opening the board', () => {
+  const victory = vi.fn(async () => ({ default: {} }));
+  const pictures = [];
+  let loader;
+  beforeEach(async () => {
+    vi.resetModules();
+    victory.mockClear();
+    pictures.length = 0;
+    vi.stubGlobal(
+      'Image',
+      class {
+        set src(src) {
+          pictures.push(src);
+        }
+      },
+    );
+    vi.doMock('../src/components/VictoryModal.vue', victory);
+    vi.doMock('../src/components/BoardCanvas.vue', () => ({ default: { board: true } }));
+    loader = await import('../src/game/phaser/loadBoard');
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('brings the chest opening, the results and every prize picture, once', async () => {
+    await loader.prefetchBoard();
+    expect((await loader.loadBoard()).default.board).toBe(true);
+    expect(victory).toHaveBeenCalledOnce();
+    const { CHEST_DROPS, COIN_TIERS, rewardArt } = await import('../src/data/rewards');
+    const art = [...CHEST_DROPS, ...COIN_TIERS].map(rewardArt);
+    expect([...pictures].sort()).toEqual([...new Set(art)].sort());
+    for (const src of pictures) expect(existsSync(path.join(root, 'public', src))).toBe(true);
+  });
+
+  it('stays closed when the results did not load, also after a failed prefetch', async () => {
+    victory.mockRejectedValueOnce(new Error('offline'));
+    await loader.prefetchBoard();
+    await expect(loader.loadBoard()).rejects.toThrow();
+  });
+
+  // The helper Vite puts around every lazy import of a build, taken from the installed Vite.
+  async function vitePreload() {
+    const { plugins } = await resolveConfig({ configFile: false, logLevel: 'silent' }, 'build');
+    const { load } = plugins.find(({ name }) => name === 'vite:build-import-analysis');
+    const environment = { config: { base: '/', build: { modulePreload: { polyfill: true } } } };
+    const { code } = load.handler.call({ environment }, '\0vite/preload-helper.js');
+    const source = code.replaceAll('__VITE_IS_MODERN__', 'true');
+    return (await import(/* @vite-ignore */ `data:text/javascript,${encodeURIComponent(source)}`))
+      .__vitePreload;
+  }
+  it('stays closed after a stylesheet failed, which Vite reports as loaded the next time', async () => {
+    const links = [];
+    vi.stubGlobal('window', new EventTarget());
+    vi.stubGlobal('document', {
+      getElementsByTagName: () => links,
+      querySelector: () => null,
+      createElement: () => new EventTarget(),
+      head: {
+        appendChild(link) {
+          links.push(link);
+          queueMicrotask(() => link.dispatchEvent(new Event('error')));
+        },
+      },
+    });
+    const preload = await vitePreload();
+    const results = () => preload(async () => 'results', ['assets/results.css']);
+    const load = loader.sharedLoader(results);
+    await expect(load()).rejects.toThrow('Unable to preload CSS');
+    await expect(results()).resolves.toBe('results');
+    await expect(load()).rejects.toThrow('Unable to preload CSS');
+    expect(links).toHaveLength(1);
+  });
 });
 
 it('reaches the board renderer through the board chunk', () => {
