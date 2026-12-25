@@ -278,6 +278,23 @@ try {
     check($honourCount() === 3, 'an honour held in two towns counts once');
     $db->get()->update('towns', ['deleted_at' => time()], ['id' => $second]);
     check($honourCount() === 2, 'a deleted town’s honours are not counted');
+    // A long-played town: every rank of the catalog among more unknown IDs than are kept.
+    $ranks = App\PublicTown::schema()['honours']['definitions'];
+    $known = array_keys($ranks);
+    $mixed = [];
+    foreach ($known as $index => $id) {
+        array_push($mixed, "later-$index-gold", $id);
+    }
+    $db->get()->delete('towns', ['player_id' => $collector['id']]);
+    $honoured('Full Seam', $mixed);
+    $every = count(array_unique(array_column($ranks, 'family')));
+    check(count($known) > 40 && $honourCount() === $every, 'every honour of a long save counts');
+    $card = status(200, dataApi('GET', 'account', null, $collector), 'town card')['towns'][0];
+    $earned = $card['summary']['honours']['earned'];
+    check(
+        array_diff($known, $earned) === [] && count($earned) === count($known) + 32,
+        'the town card lists every known rank and a bounded number of unknown ones',
+    );
     $db->get()->insert('helmet_finds', [
         'player_id' => $named['id'],
         'found_at' => time() - 60,
