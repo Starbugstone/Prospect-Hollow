@@ -5,35 +5,25 @@ Doctor: `bash scripts/verify-gameplay.sh doctor "$RUN"`.
 Cleanup: `bash scripts/verify-gameplay.sh cleanup "$RUN"` (preview with `--dry-run`).
 Evidence: the printed `output/verification/run-*` directory, outside Docker volumes.
 
-| Feature                                                                             | Journey                                                | Entry point                                   | Source anchors                                                                                                                                                                              | Last full pass                               |
-| ----------------------------------------------------------------------------------- | ------------------------------------------------------ | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| Free valley construction, Town & saves menu, device persistence                     | [Valley](journeys/valley.md)                           | `/play` → Build                               | `src/components/town/TownView.vue`, `src/components/SaveStatusPill.vue`, `src/composables/useNextStepAction.js`, `src/data/guidance.js`, `src/stores/campaignStore.js`                      | 2026-12-25                                   |
-| Bug-report run log, free reshuffle, win past move 150 and the speed target          | [Puzzle](journeys/puzzle.md)                           | `/play` → Build → level 1                     | `src/stores/gameStore.js`, `src/components/MineHeader.vue`, `src/components/SettingsDrawer.vue`, `src/components/VictoryModal.vue`                                                          | 2026-12-25                                   |
-| Mine tips, celebrations, power targeting                                            | [Mine](journeys/mine.md)                               | `/` → prepared mine level                     | `src/App.vue`, `src/components/MineTip.vue`, `src/components/ArcadeBanner.vue`, `src/components/PowerUpBar.vue`, `src/components/GuidanceTip.vue`                                           | 2026-12-25                                   |
-| Museum continuous replay and local records                                          | [Continuous replay](journeys/continuous-navigation.md) | `/play` → More → Museum                       | `src/components/town/TownMuseum.vue`, `src/App.vue`, `src/stores/campaignStore.js`                                                                                                          | 2026-12-25                                   |
-| Next era, railway opening, saved cinematic state                                    | [Eras](journeys/eras.md)                               | `/play` → Build → Next era                    | `src/components/town/TownView.vue`, `src/components/town/TownScene.vue`, `src/game/town/TownPresentation.js`, `src/game/town/TownRailwayOpening.js`                                         | 2026-12-25 |
-| Moon parcel label and hidden-name tap, Enter/Escape and drag orbit                  | [Moon input](journeys/moon-input.md)                   | `/moon-input-test` (fixture)                  | `src/components/town/TownMoonView.vue`, `src/game/town/moon/MoonScene.js`, `src/game/town/TownTapGesture.js`, `src/game/town/TownControls.js`                                               | 2026-12-25                                   |
-| Moon label layout and the Quiet Stone with names off                                | [Moon labels](journeys/moon-labels.md)                 | `/moon-label-test` (fixture)                  | `src/components/town/TownMoonView.vue`, `src/game/town/moon/MoonLabelLayout.js`, `src/styles/town.css`                                                                                      | 2026-12-25                                   |
-| Moonstone sale, cancellation, collection and saved counters                         | [Moonstones](journeys/moonstones.md)                   | `/moonstone-resource-test` (fixture)          | `src/components/town/TownMoonstoneWorkshop.vue`, `src/components/town/TownMoonView.vue`, `src/game/town/moon/MoonLotStatus.js`, `src/stores/campaignStore.js`, `src/data/moonstones.js`     | 2026-12-25                                   |
-| Cinematic terrain clearance and reduced-motion camera hold                          | [Cinematics](journeys/cinematics.md)                   | `/cinematic-terrain-{valley,moon}` (fixtures) | `src/game/town/TownPresentation.js`, `src/game/town/TownLandscape.js`, `testing/browser/cinematic-terrain.cjs`                                                                              | 2026-12-25                                   |
-| Account by email link, cloud save, second device, backup file, share link, sign-out | [Cloud saves](journeys/cloud-save.md)                  | `/play` → Town & saves (packaged game)        | `src/components/SaveStatusPill.vue`, `src/components/account/`, `src/services/syncService.js`, `src/composables/useSaveImport.js`, `src/components/community/VisitRoot.vue`, `backend/src/` | 2026-12-25                                   |
-| Save history restore on two devices                                                 | [Save history](journeys/cloud-restore.md)              | Town & saves → My towns → Save history        | `src/components/account/TownManage.vue`, `src/services/syncService.js`, `src/services/recoveryDatabase.js`                                                                                  | **Never** ([known failure](#known-failures)) |
-| Share-link visit, privacy page reload, newer saves kept read-only                   | [Public pages](journeys/public-pages.md)               | `/visit`, `/privacy`, `/play`                 | `src/components/community/VisitRoot.vue`, `src/components/privacy/PrivacyPage.vue`, `src/services/appRoute.js`                                                                              | 2026-12-25                                   |
+| Feature                                                                             | Journey                                                | Entry point                                   | Source anchors                                                                                                                                                                              | Last full pass |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------ | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| Free valley construction, Town & saves menu, device persistence                     | [Valley](journeys/valley.md)                           | `/play` → Build                               | `src/components/town/TownView.vue`, `src/components/SaveStatusPill.vue`, `src/composables/useNextStepAction.js`, `src/data/guidance.js`, `src/stores/campaignStore.js`                      | 2026-12-25     |
+| Bug-report run log, free reshuffle, win past move 150 and the speed target          | [Puzzle](journeys/puzzle.md)                           | `/play` → Build → level 1                     | `src/stores/gameStore.js`, `src/components/MineHeader.vue`, `src/components/SettingsDrawer.vue`, `src/components/VictoryModal.vue`                                                          | 2026-12-25     |
+| Mine tips, celebrations, power targeting                                            | [Mine](journeys/mine.md)                               | `/` → prepared mine level                     | `src/App.vue`, `src/components/MineTip.vue`, `src/components/ArcadeBanner.vue`, `src/components/PowerUpBar.vue`, `src/components/GuidanceTip.vue`                                           | 2026-12-25     |
+| Museum continuous replay and local records                                          | [Continuous replay](journeys/continuous-navigation.md) | `/play` → More → Museum                       | `src/components/town/TownMuseum.vue`, `src/App.vue`, `src/stores/campaignStore.js`                                                                                                          | 2026-12-25     |
+| Next era, railway opening, saved cinematic state                                    | [Eras](journeys/eras.md)                               | `/play` → Build → Next era                    | `src/components/town/TownView.vue`, `src/components/town/TownScene.vue`, `src/game/town/TownPresentation.js`, `src/game/town/TownRailwayOpening.js`                                         | 2026-12-25     |
+| Moon parcel label and hidden-name tap, Enter/Escape and drag orbit                  | [Moon input](journeys/moon-input.md)                   | `/moon-input-test` (fixture)                  | `src/components/town/TownMoonView.vue`, `src/game/town/moon/MoonScene.js`, `src/game/town/TownTapGesture.js`, `src/game/town/TownControls.js`                                               | 2026-12-25     |
+| Moon label layout and the Quiet Stone with names off                                | [Moon labels](journeys/moon-labels.md)                 | `/moon-label-test` (fixture)                  | `src/components/town/TownMoonView.vue`, `src/game/town/moon/MoonLabelLayout.js`, `src/styles/town.css`                                                                                      | 2026-12-25     |
+| Moonstone sale, cancellation, collection and saved counters                         | [Moonstones](journeys/moonstones.md)                   | `/moonstone-resource-test` (fixture)          | `src/components/town/TownMoonstoneWorkshop.vue`, `src/components/town/TownMoonView.vue`, `src/game/town/moon/MoonLotStatus.js`, `src/stores/campaignStore.js`, `src/data/moonstones.js`     | 2026-12-25     |
+| Cinematic terrain clearance and reduced-motion camera hold                          | [Cinematics](journeys/cinematics.md)                   | `/cinematic-terrain-{valley,moon}` (fixtures) | `src/game/town/TownPresentation.js`, `src/game/town/TownLandscape.js`, `testing/browser/cinematic-terrain.cjs`                                                                              | 2026-12-25     |
+| Account by email link, cloud save, second device, backup file, share link, sign-out | [Cloud saves](journeys/cloud-save.md)                  | `/play` → Town & saves (packaged game)        | `src/components/SaveStatusPill.vue`, `src/components/account/`, `src/services/syncService.js`, `src/composables/useSaveImport.js`, `src/components/community/VisitRoot.vue`, `backend/src/` | 2026-12-25     |
+| Save history restore on two devices                                                 | [Save history](journeys/cloud-restore.md)              | Town & saves → My towns → Save history        | `src/components/account/TownManage.vue`, `src/services/syncService.js`, `src/services/recoveryDatabase.js`                                                                                  | 2026-12-25     |
+| Share-link visit, privacy page reload, newer saves kept read-only                   | [Public pages](journeys/public-pages.md)               | `/visit`, `/privacy`, `/play`                 | `src/components/community/VisitRoot.vue`, `src/components/privacy/PrivacyPage.vue`, `src/services/appRoute.js`                                                                              | 2026-12-25     |
 
 Each journey uses a fresh browser context. The fixtures create Twin Hollows or
 Quiet Signal towns directly. The mine, puzzle and era journeys use prepared saves or
 change counters, boards and celebrations in the live stores. Campaign completion and
 unlocks require separate evidence.
-
-## Known failures
-
-This journey fails because of a product defect, not because of its recipe. Report a failure
-at the step named here as known, and any other failure as new. When it ends in `PASS`, date
-its row, and delete it from this list and the notice in its recipe.
-
-- [Save history](journeys/cloud-restore.md): **Restore this save** cannot store its
-  upload and leaves cloud saving at **Backup paused**. PR #111
-  (`fix/save-history-restore`) fixes it; it is not on `preprod` yet.
 
 ## Not covered
 
@@ -76,29 +66,28 @@ Outcome: **changed**. A read-only source pass covered every existing journey, th
 journey ran through the runner, in several isolated stacks. All run directories below are
 under `output/verification/`.
 
-| Journey | Result | Commit | Run |
-| --- | --- | --- | --- |
-| Valley | changed (notes), passed | `e8fda1a1` | `run-20261225-050951-PAb8IA` |
-| Puzzle | new, passed | @PC@ | @PR@ |
-| Mine | changed (notes), passed: 120 scenarios | `68e65716` | `run-20261225-060652-PjG8qr` |
-| Continuous replay | changed (notes), passed | `e8fda1a1` | `run-20261225-050951-PAb8IA` |
-| Eras | new, passed | `351e3460` | `run-20261225-040957-5Ic2kV` |
-| Moon input | changed (checks), passed | `e8fda1a1` | `run-20261225-050951-PAb8IA` |
-| Moon labels | changed (checks), passed | `351e3460` | `run-20261225-040957-5Ic2kV` |
-| Moonstones | changed (notes), passed | `351e3460` | `run-20261225-040957-5Ic2kV` |
-| Cinematics | changed (notes), passed: 48 shots | `68e65716` | `run-20261225-060652-PjG8qr` |
-| Cloud saves | new, passed | `68e65716` | `run-20261225-060652-PjG8qr` |
-| Save history | new, **product defect** | `e8fda1a1` | `run-20261225-050951-PAb8IA` |
-| Public pages | added to the runner, passed | `9cc40c6c` | `run-20261225-005344-OyXyTg` |
+| Journey           | Result                                 | Commit     | Run                          |
+| ----------------- | -------------------------------------- | ---------- | ---------------------------- |
+| Valley            | changed (notes), passed                | `e8fda1a1` | `run-20261225-050951-PAb8IA` |
+| Puzzle            | new, passed                            | `88f41f00` | `run-20261225-072412-7PO1oS` |
+| Mine              | changed (notes), passed: 120 scenarios | `68e65716` | `run-20261225-060652-PjG8qr` |
+| Continuous replay | changed (notes), passed                | `e8fda1a1` | `run-20261225-050951-PAb8IA` |
+| Eras              | new, passed                            | `351e3460` | `run-20261225-040957-5Ic2kV` |
+| Moon input        | changed (checks), passed               | `e8fda1a1` | `run-20261225-050951-PAb8IA` |
+| Moon labels       | changed (checks), passed               | `351e3460` | `run-20261225-040957-5Ic2kV` |
+| Moonstones        | changed (notes), passed                | `351e3460` | `run-20261225-040957-5Ic2kV` |
+| Cinematics        | changed (notes), passed: 48 shots      | `68e65716` | `run-20261225-060652-PjG8qr` |
+| Cloud saves       | new, passed                            | `68e65716` | `run-20261225-060652-PjG8qr` |
+| Save history      | new, passed                            | `88f41f00` | `run-20261225-072412-7PO1oS` |
+| Public pages      | added to the runner, passed            | `88f41f00` | `run-20261225-072412-7PO1oS` |
 
-- The same Save history recipe passed on `f71cfb7e`, this branch merged with
-  `fix/save-history-restore`, in `run-20261225-060337-nfW0md`. That is proof of
-  the recipe and the fix, not a pass on `preprod`.
+- Save history first failed on `e8fda1a1` (`run-20261225-050951-PAb8IA`) with the defect
+  that PR #111 fixes.
 - Eras first failed on `e49c7e2c` (`run-20261224-194121-tamPAm`) with the railway error that
   PR #105 fixes.
 - Injected failures: dropped uploads failed Cloud saves at the level 1 well
   (`run-20261225-055737-GKHU3F`), and the move cap failed Puzzle at the next move
-  (@IR@). An earlier cap allowed one more move and did not fail when that move won.
+  (`run-20261225-071842-NgPT6W`). An earlier cap allowed one more move and did not fail when that move won.
 - Repaired checks: Moon input and labels tested for elements the game no longer has.
   They now reject any list or dialog over the map; Moon input also taps a parcel with
   names off. The first new cloud journeys shared one account, so the second always failed;

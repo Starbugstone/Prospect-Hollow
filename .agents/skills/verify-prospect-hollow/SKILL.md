@@ -17,8 +17,8 @@ Node 24, software WebGL, and a fresh PostgreSQL database. All checks run in Dock
 Accounts are created in that database, and sign-in emails go to a mailbox inside the
 stack. These journeys do not prove delivery by a real mail provider, full campaign
 completion, or every settlement interaction. The map lists what is
-[not covered](feature-map.md#not-covered) and which journeys are
-[known failures](feature-map.md#known-failures); `all` exits 1 while one of them fails.
+[not covered](feature-map.md#not-covered). When a journey finds a product defect, keep it
+strict and record it in the map as a known failure with its cause, never as a pass.
 
 `all` starts a fresh stack, migrates it, runs the read-only doctor, runs each journey,
 and removes this run's containers, network and volumes even on failure. Docker image

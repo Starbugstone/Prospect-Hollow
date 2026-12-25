@@ -1,9 +1,5 @@
 # Save history: restore an earlier save on two devices
 
-**Known failure (product defect).** This journey fails until the game is fixed; a failure
-at step 2 is the expected result today, not a broken recipe. Never record it as passed
-without a run that ends in `PASS`.
-
 **Prerequisites:** those of [Cloud saves](cloud-save.md), including a fresh `start` after
 a frontend change.
 **Command:** `bash scripts/verify-gameplay.sh run "$RUN" cloud-restore`.
@@ -17,12 +13,12 @@ a frontend change.
 3. The phone reloads and offers **Build for free** again. It rebuilds the well, which
    uploads and shows **Saved**.
 
-**Cause:** `src/components/account/TownManage.vue` keeps the history and the chosen entry in
-deep `ref`s and passes the resulting Vue proxy to `restoreSave`. IndexedDB cannot
-clone a proxy (`DataCloneError`), so the upload is never staged. The laptop shows
-**Cloud saving is paused** and the save status **Backup paused**; the server keeps
-the newer save. `save-durability.cjs` passes because it calls `restoreSave` with a plain
-object instead of using the screen. PR #111 (`fix/save-history-restore`) fixes it.
+The first live runs of this journey found that **Restore this save** always failed: the
+screen passed a Vue proxy, which IndexedDB cannot store (fixed by PR #111). The status
+stayed at **Backup paused** and the server kept the newer save. `save-durability.cjs`
+missed it because it calls `restoreSave` with a plain object instead of using the screen.
+`testing/save-history.test.js` holds the focused regression.
 
-Evidence: `cloud-restore.log`, `artifacts/cloud-restore/` (`failure-1.png` is the laptop;
-`result.json` only after a pass).
+Evidence: `cloud-restore.log`, `artifacts/cloud-restore/` (`phone-saved.png`,
+`laptop-reloaded.png`, `result.json` with the revisions; `failure-N.png` per device after
+a failure).
