@@ -19,7 +19,7 @@ import { updateTownLocomotion } from './TownLocomotion';
 import { MINE_SHAFT, addMineShaft } from './TownMineShaft';
 import { mineHillsideHeight } from './TownMineHillside';
 import { TownPresentation } from './TownPresentation';
-import { cleanUp } from './TownEffect';
+import { cleanUp, discardEffect } from './TownEffect';
 import { ERA_CONSTRUCTION } from '../../data/mineEvolution';
 
 import {
@@ -609,10 +609,7 @@ export class TownDiorama extends TownPrimitives {
       this.tryActivatePlot();
       if (this.construction?.update(this.activeElapsed)) this.finishConstruction();
       this.advanceRaid(() => {
-        if (!this.raid.update(this.elapsed)) return;
-        this.raid = null;
-        restoreEventCamera(this);
-        this.rebuildActors();
+        if (this.raid.update(this.elapsed)) this.stopRaid();
       });
       const eventCameraMoved = updateEventCamera(this);
       // Advance life during camera motion too; its scheduled render draws the new pose.
@@ -627,6 +624,7 @@ export class TownDiorama extends TownPrimitives {
       slowEnd('slow-tick', slow);
     }
   }
+  // Without its raid the story still goes on, and the map stays.
   playRaid(event, onPhase, onComplete, onCue) {
     this.stopRaid();
     try {
@@ -645,8 +643,7 @@ export class TownDiorama extends TownPrimitives {
       this.rebuildActors();
       this.render();
     } catch (error) {
-      this.abandonRaid();
-      throw error;
+      this.endRaid(error, onPhase);
     }
   }
   updateRaid(event) {
@@ -665,31 +662,29 @@ export class TownDiorama extends TownPrimitives {
     try {
       step();
     } catch (error) {
-      console.error('Raid unavailable.', error);
-      this.abandonRaid();
-      cleanUp(() => raid.onPhase('The raid has passed'));
+      this.endRaid(error, raid.onPhase);
     }
   }
-  // The one way to take a raid off the map early. The villagers return and the raid is
-  // hidden first, so neither depends on a cleanup or a redraw that may fail as well.
-  abandonRaid() {
+  endRaid(error, onPhase) {
+    console.error('Raid unavailable.', error);
+    this.takeRaidAway();
+    cleanUp(() => onPhase('The raid has passed'));
+  }
+  // The one way to take a raid off the map. The villagers return and the raid is hidden
+  // first, so neither depends on a cleanup or a redraw that may fail as well.
+  takeRaidAway() {
     const { raid } = this;
     this.raid = null;
     cleanUp(
       () => raid?.civilians?.forEach(([actor, visible]) => (actor.visible = visible)),
-      () => {
-        if (!raid) return;
-        raid.root.visible = false;
-        raid.root.removeFromParent();
-      },
-      () => raid?.dispose(),
+      () => raid && discardEffect(raid),
       () => restoreEventCamera(this),
       () => this.rebuildActors(),
       () => this.render(),
     );
   }
   stopRaid() {
-    if (this.raid) this.abandonRaid();
+    if (this.raid) this.takeRaidAway();
   }
   setPresentation(definition) {
     const { presentation } = this;
@@ -809,12 +804,19 @@ export class TownDiorama extends TownPrimitives {
     this.cancelFinishWork?.();
     this.cancelRouteWork?.();
     this.disposed = true;
+    // First what would still act: it must end even if freeing something below fails.
+    this.unwatchContext?.();
+    this.renderer.setAnimationLoop(null);
+    cancelAnimationFrame(this.cameraFrame);
+    cancelAnimationFrame(this.hoverFrame);
+    this.observer.disconnect();
+    this.controls.removeEventListener('change', this.cameraChanged);
+    this.controls.removeEventListener('start', this.beginCameraGesture);
+    this.controls.removeEventListener('end', this.endCameraGesture);
+    this.controls.dispose();
     releaseNavigation(this);
     this.cinematic?.presentation.dispose();
     this.presentation?.dispose();
-    this.unwatchContext?.();
-    cancelAnimationFrame(this.cameraFrame);
-    cancelAnimationFrame(this.hoverFrame);
     this.frameCache.dispose();
     disposeInsetCache(this);
     this.upgradeGlow.dispose();
@@ -823,12 +825,6 @@ export class TownDiorama extends TownPrimitives {
     this.buildingRenderer.dispose();
     this.sceneryRenderer.dispose();
     this.raid?.dispose();
-    this.renderer.setAnimationLoop(null);
-    this.observer.disconnect();
-    this.controls.removeEventListener('change', this.cameraChanged);
-    this.controls.removeEventListener('start', this.beginCameraGesture);
-    this.controls.removeEventListener('end', this.endCameraGesture);
-    this.controls.dispose();
     if (this.selection) {
       this.selection.geometry.dispose();
       this.selection.material.dispose();

@@ -5,7 +5,7 @@ import { RECOVERY_ATTEMPTS, useGraphicsRecovery } from '../src/composables/useGr
 // Every settlement map (the valley's TownScene, the Moon's TownMoonView) recovers its
 // renderer through this one policy: a lost context rebuilds the scene on a fresh canvas
 // with the same camera, a limited number of times; anything else shows the fallback.
-function harness() {
+function harness({ restores = () => true } = {}) {
   const made = [];
   const make = () => ({
     camera: { position: new Vector3(0, 26, 66) },
@@ -27,7 +27,7 @@ function harness() {
     restart: () => {
       scene = make();
       made.push(scene);
-      recovery.restorePose(scene);
+      if (restores()) recovery.restorePose(scene);
     },
     fail,
   });
@@ -63,6 +63,15 @@ it('keeps the player’s own view when the context is lost during a scene', asyn
   expect(current().camera.position.toArray()).toEqual([10, 12, 30]);
   expect(current().controls.target.toArray()).toEqual([5, 0, -3]);
   expect(current().overview).toBe(false);
+});
+
+it('keeps the player’s own view when the rebuilt scene is lost before it took it over', async () => {
+  const { recovery, made, current } = harness({ restores: () => made.length > 2 });
+  made[0].camera.position.set(10, 12, 30);
+  await recovery.recover(new Error('lost'), true);
+  expect(current().camera.position.toArray()).toEqual([0, 26, 66]);
+  await recovery.recover(new Error('lost'), true);
+  expect(current().camera.position.toArray()).toEqual([10, 12, 30]);
 });
 
 it('rebuilds even when the lost scene cannot be disposed', async () => {

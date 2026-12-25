@@ -773,6 +773,9 @@ function resetSceneState() {
   lastConstruction = undefined;
   anchors.value = [];
   anchorLayout = '';
+  for (const drawn of [eventInset, villagerLabel, plaqueLabel]) drawn.value = null;
+  // An update still waiting for a frame or a download was for that scene.
+  updateGeneration++;
 }
 // A lost context rebuilds the valley on a fresh canvas, as every map does.
 const recovery = useGraphicsRecovery({
@@ -869,7 +872,9 @@ async function initialize() {
     scene.setCovered(shown.value !== HOME_SETTLEMENT);
     scene.setLiveVisitors(props.liveVisitors, props.liveVisitorTownId);
     scene.showSkyMoon(moon.value.lights);
+    const opening = scene;
     await update();
+    if (scene !== opening) return;
     scene.vipArrivals?.reset(true);
     startRaid();
     graphicsReady.value = true;
@@ -877,6 +882,8 @@ async function initialize() {
     showUnavailable(error);
   } finally {
     initializing = false;
+    // The context was lost before the scene was ready: the rebuild waited for this.
+    if (!scene) initialize();
   }
 }
 const visibilityChanged = () => {

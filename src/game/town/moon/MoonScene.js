@@ -1330,23 +1330,24 @@ export class MoonScene extends TownPrimitives {
   }
   dispose() {
     this.disposed = true;
-    cancelAnimationFrame(this.hoverFrame);
-    this.presentation?.dispose();
-    this.saucer.dispose();
-    this.districtLayer?.dispose();
-    this.vipArrivals?.dispose();
-    this.renderer.setAnimationLoop(null);
-    cancelAnimationFrame(this.cameraFrame);
-    this.observer.disconnect();
-    this.unwatchContext?.();
-    this.controls.removeEventListener('change', this.cameraChanged);
+    // First what would still act: it must end even if freeing something below fails.
     this.surface.removeEventListener('pointerdown', this.onPointerDown);
     this.surface.removeEventListener('pointerup', this.onPointerUp);
     this.surface.removeEventListener('pointermove', this.onPointerMove);
     this.surface.removeEventListener('pointerleave', this.onPointerLeave);
     this.surface.removeEventListener('pointercancel', this.onPointerCancel);
     this.surface.removeEventListener('lostpointercapture', this.onPointerCancel);
+    this.unwatchContext?.();
+    this.renderer.setAnimationLoop(null);
+    cancelAnimationFrame(this.cameraFrame);
+    cancelAnimationFrame(this.hoverFrame);
+    this.observer.disconnect();
+    this.controls.removeEventListener('change', this.cameraChanged);
     this.controls.dispose();
+    this.presentation?.dispose();
+    this.saucer.dispose();
+    this.districtLayer?.dispose();
+    this.vipArrivals?.dispose();
     this.construction.dispose();
     this.endLotReveals();
     this.upgradeGlow.dispose();

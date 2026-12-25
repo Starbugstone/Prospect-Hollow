@@ -45,7 +45,8 @@ export function useGraphicsRecovery({ scene, release, restart, fail }) {
       }
       recovering = true;
       const current = scene();
-      if (current) {
+      // A scene lost again before it took that view over does not have it to give.
+      if (current && !pose) {
         // During a scene the player's own view is the one its camera flight will return to.
         const view = current.eventCamera ?? {
           position: current.camera.position,

@@ -311,13 +311,25 @@ it('flies on to the next unveiling, which has the same id', () => {
   returned(d, view);
 });
 
-it.each(['bandits', 'workshop-fire'])('gives the camera back when a %s cannot start', (kind) => {
+it.each(
+  ['bandits', 'workshop-fire'].flatMap((kind) => [
+    [kind, 'the raid'],
+    [kind, 'its cleanup too'],
+  ]),
+)('gives the camera back when a %s cannot start (failing: %s)', (kind, broken) => {
   const d = valley(createTown(), true),
     view = d.camera.position.clone(),
-    before = [...d.scene.children];
-  const update = kind === 'bandits' ? TownRaid : TownEraIncident;
-  vi.spyOn(update.prototype, 'update').mockImplementation(failing);
-  expect(() => d.playRaid({ ...RAID, kind }, quietly, quietly)).toThrow('No tunnel');
+    before = [...d.scene.children],
+    phases = [];
+  const logged = vi.spyOn(console, 'error').mockImplementation(quietly);
+  quiet();
+  const { prototype } = kind === 'bandits' ? TownRaid : TownEraIncident;
+  vi.spyOn(prototype, 'update').mockImplementation(failing);
+  if (broken !== 'the raid') vi.spyOn(prototype, 'dispose').mockImplementation(failing);
+  d.playRaid({ ...RAID, kind }, (phase) => phases.push(phase), quietly);
+  expect(logged).toHaveBeenCalledOnce();
+  // The story goes on without it.
+  expect(phases.at(-1)).toBe('The raid has passed');
   expect(d.raid).toBeNull();
   expect(d.scene.children).toEqual(before);
   returned(d, view);
@@ -358,11 +370,20 @@ const BROKEN = {
   'its cleanup': (d) => vi.spyOn(d.raid, 'dispose').mockImplementation(failing),
   'the redraw of the villagers': (d) => vi.spyOn(d, 'rebuildActors').mockImplementation(failing),
 };
-it.each(Object.keys(BROKEN))('takes a skipped raid off the map when %s fails', (broken) => {
+const ENDINGS = {
+  'is skipped': (d) => d.stopRaid(),
+  'ends by itself': (d) => {
+    vi.spyOn(d.raid, 'update').mockReturnValue(true);
+    d.tick(1200);
+  },
+};
+it.each(
+  Object.keys(ENDINGS).flatMap((ending) => Object.keys(BROKEN).map((broken) => [ending, broken])),
+)('takes a raid that %s off the map when %s fails', (ending, broken) => {
   const warned = quiet();
   const { d, over } = openRaid();
   BROKEN[broken](d);
-  d.stopRaid();
+  ENDINGS[ending](d);
   expect(warned).toHaveBeenCalledOnce();
   over();
 });
@@ -551,30 +572,91 @@ it('goes from one unveiling straight to the next, though both have the same id',
   await vi.waitFor(() => expect(toRaw(d.presentation.definition)).toBe(next));
 });
 
+// The map opens its scenes itself, as in play and after a lost graphics context.
+function openMap(given = {}) {
+  const made = [],
+    events = [];
+  opened.make = (options) => {
+    const d = valley(createTown(), true);
+    for (const method of ['setCovered', 'setLiveVisitors', 'showSkyMoon', 'projectLabels'])
+      d[method] = quietly;
+    made.push(
+      Object.assign(d, {
+        options,
+        overview: true,
+        beginConstructionCue: vi.fn(),
+      }),
+    );
+    return d;
+  };
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  const props = reactive({
+    active: true,
+    town: createTown(),
+    nextLevel: 1,
+    presentation: null,
+    raid: null,
+    onRaidPhase: (phase) => events.push(phase),
+    onCinematicUnavailable: () => events.push('unavailable'),
+    ...given,
+  });
+  let state;
+  const Valley = clientComponent(TownScene, SCENE, '<p></p>', (own) => (state = own));
+  const map = ref(null);
+  const Shell = { setup: () => () => h(Valley, { ...props, ref: map }) };
+  ({ unmount } = mountComponent(Shell, {}, { pinia }));
+  return { made, events, props, map, state };
+}
+const lose = (d) => d.options.onUnavailable(new Error('Context lost'), true);
+
+it('opens the valley without a waiting raid that cannot start', async () => {
+  vi.spyOn(console, 'error').mockImplementation(quietly);
+  vi.spyOn(TownRaid.prototype, 'update').mockImplementation(failing);
+  const { made, events, state } = openMap({ raid: RAID });
+  await vi.waitFor(() => expect(state.graphicsReady.value).toBe(true), { timeout: 8000 });
+  expect(made).toHaveLength(1);
+  expect(events).toEqual(['The raid has passed']);
+});
+
+it.each(['opens', 'builds'])(
+  'rebuilds a valley whose context is lost again while it %s',
+  async (moment) => {
+    quiet();
+    // The hammer waits two frames before the town is rebuilt; the context is lost in between.
+    const construction = { id: 'saloon', serial: 1, instant: false, keepCamera: true };
+    const { made, events, props, state } = openMap(moment === 'opens' ? { construction } : {});
+    if (moment === 'builds') {
+      await vi.waitFor(() => expect(state.graphicsReady.value).toBe(true), { timeout: 8000 });
+      Object.assign(props, {
+        construction,
+        town: { ...props.town, buildings: { ...props.town.buildings, saloon: 1 } },
+      });
+    }
+    await vi.waitFor(() => expect(made[0]?.beginConstructionCue).toHaveBeenCalled(), {
+      timeout: 8000,
+      interval: 1,
+    });
+    state.eventInset.value = { x: 0, y: 0, width: 10, height: 10, label: 'VIP' };
+    lose(made[0]);
+    // Nothing stays of what the lost scene drew: an empty inset would swallow taps.
+    expect(state.eventInset.value).toBeNull();
+    await vi.waitFor(
+      () => {
+        expect(made).toHaveLength(2);
+        expect(state.graphicsReady.value).toBe(true);
+      },
+      { timeout: 8000 },
+    );
+    expect(events).not.toContain('unavailable');
+  },
+  30000,
+);
+
 it.each(['presentation', 'raid'])(
   'returns to the player’s view when the graphics are lost during a %s',
   async (kind) => {
-    const made = [];
-    opened.make = (options) => {
-      const d = valley(createTown(), true);
-      for (const method of ['setCovered', 'setLiveVisitors', 'showSkyMoon', 'projectLabels'])
-        d[method] = quietly;
-      made.push(Object.assign(d, { options, overview: true }));
-      return d;
-    };
-    const pinia = createPinia();
-    setActivePinia(pinia);
-    const props = reactive({
-      active: true,
-      town: createTown(),
-      nextLevel: 1,
-      presentation: null,
-      raid: null,
-    });
-    const Valley = clientComponent(TownScene, SCENE, '<p></p>');
-    const map = ref(null);
-    const Shell = { setup: () => () => h(Valley, { ...props, ref: map }) };
-    ({ unmount } = mountComponent(Shell, {}, { pinia }));
+    const { made, props, map } = openMap();
     await vi.waitFor(() => expect(made).toHaveLength(1), { timeout: 8000 });
     const [first] = made;
     props[kind] = kind === 'raid' ? RAID : CELEBRATION;
@@ -591,7 +673,7 @@ it.each(['presentation', 'raid'])(
     // Without a context the lost scene may not be able to free what it holds.
     quiet();
     first.dispose = failing;
-    first.options.onUnavailable(new Error('Context lost'), true);
+    lose(first);
     await vi.waitFor(() => expect(made[1]?.[kind]).toBeTruthy(), { timeout: 8000 });
     const d = made[1];
     if (kind === 'presentation') {
