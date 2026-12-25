@@ -117,6 +117,35 @@ afterEach(() => {
   }
 });
 describe('passive VIP transport arrivals', () => {
+  it('keeps a walking visitor through a rebuild interrupted after any arrival', () => {
+    const { d, frame, arrival } = fixture('airport');
+    d.town.buildings.railDepot = 1;
+    frame(arrival);
+    const walker = d.vipArrivals.active.actor;
+    const rebuild = () => {
+      d.retainedVipActors = new Map(d.vipArrivals.actors.map((a) => [a.source, a]));
+      return d.vipArrivals.attachSteps(d.town);
+    };
+    // Stopped right after the rail visitor is created, then after every later step.
+    const first = rebuild();
+    while (!d.vipArrivals.actors.some(({ source }) => source === 'railDepot'))
+      expect(first.next().done).toBe(false);
+    expect(d.vipArrivals.actors).toContain(walker);
+    first.return();
+    const steps = [...rebuild()].length;
+    expect(steps).toBeGreaterThan(2);
+    for (let stop = 1; stop <= steps; stop++) {
+      const work = rebuild();
+      for (let n = 0; n < stop; n++) {
+        work.next();
+        expect(d.vipArrivals.actors).toContain(walker);
+      }
+      work.return();
+    }
+    for (const step of rebuild()) void step;
+    expect(d.vipArrivals.actors.map(({ source }) => source)).toEqual(['railDepot', 'airport']);
+    expect(d.vipArrivals.active.actor).toBe(walker);
+  });
   it.each(VISITOR_TRANSPORTS)(
     'starts at the real %s vehicle stop, wanders, and returns to its source',
     (source) => {
