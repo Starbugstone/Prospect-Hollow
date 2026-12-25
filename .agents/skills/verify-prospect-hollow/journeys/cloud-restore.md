@@ -22,7 +22,7 @@ deep `ref`s and passes the resulting Vue proxy to `restoreSave`. IndexedDB canno
 clone a proxy (`DataCloneError`), so the upload is never staged. The laptop shows
 **Cloud saving is paused** and the save status **Backup paused**; the server keeps
 the newer save. `save-durability.cjs` passes because it calls `restoreSave` with a plain
-object instead of using the screen.
+object instead of using the screen. Branch `fix/save-history-restore` fixes it.
 
 Evidence: `cloud-restore.log`, `artifacts/cloud-restore/` (`failure-1.png` is the laptop;
 `result.json` only after a pass).

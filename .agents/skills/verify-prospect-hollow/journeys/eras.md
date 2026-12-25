@@ -20,13 +20,14 @@ a finished Frontier town with 60 wins and one hammer through the game's save imp
 4. Reload. The era, station, hammer count and seen states are unchanged, no cinematic
    replays and dragging turns the camera.
 
-The camera check drags a free part of the map and expects the mine's label to move.
-Page and console errors fail the check, with their stacks in the log. A camera that stays
-fixed after the railway is reported with them at the end, so one run shows both.
+Before the era, after each opening and after the reload, the script waits until no scene
+holds the camera, drags a free part of the map and expects the camera to move. It logs
+each result and reports a fixed camera at the end, together with page and console errors
+and their stacks, so one run shows every effect.
 
 **Cause:** for a layout change the town defers its new layout, but `TownScene.vue` starts the
 presentation at once. `TownRailwayOpening.js` then builds the rails for a town that has
-none yet and reads `null.traverse`.
+none yet and reads `null.traverse`. PR #105 (`fix/railway-opening-new-station`) fixes it.
 
 Evidence: `eras.log`, `artifacts/era-progression/` (`era-working.png`, `river-rail.png`,
 `railway.png`, `result.json`). Look at the screenshots: the script checks captions and

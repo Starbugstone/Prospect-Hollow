@@ -32,9 +32,11 @@ failure at the step named here as known, and any other failure as new. When one 
 `PASS`, date its row, and delete it from this list and the notice in its recipe.
 
 - [Eras](journeys/eras.md): the railway opening throws
-  `Cannot read properties of null (reading 'traverse')`.
+  `Cannot read properties of null (reading 'traverse')`. Fixed by
+  PR #105 (`fix/railway-opening-new-station`), not yet on `preprod`.
 - [Save history](journeys/cloud-restore.md): **Restore this save** cannot store its
-  upload and leaves cloud saving at **Backup paused**.
+  upload and leaves cloud saving at **Backup paused**. Fixed by branch
+  `fix/save-history-restore`, not yet on `preprod`.
 
 ## Not covered
 
