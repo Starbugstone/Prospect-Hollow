@@ -115,7 +115,6 @@
         v-else-if="inspected === 'honours'"
         :class="{ 'honour-contrast': settings.highContrastMode }"
         :honours="honours ?? { earned: {}, showcase: [], received: {} }"
-        :town="current.name"
       />
       <TownMonumentSite v-else-if="AREA_BY_ID[inspected]" :id="inspected" :town="town" read-only />
       <section v-else-if="inspected === 'mine'" class="town-building-details">
