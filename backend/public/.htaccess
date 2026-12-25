@@ -27,8 +27,8 @@ Header always set X-Robots-Tag "noindex, nofollow"
 </Files>
 </IfModule>
 
-# The host compresses scripts but not JSON, and the game's data files (building footprints,
-# French text) are large. This matches files by name: API answers also are JSON, but come
+# The game's data files (building footprints, French text) are large. The live host ignores
+# this rule and compresses by type: assets/.htaccess covers it there. This matches files by name: API answers also are JSON, but come
 # from index.php, and must stay uncompressed because they carry session secrets.
 <IfModule mod_deflate.c>
 <FilesMatch "\.json$">

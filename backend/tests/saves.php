@@ -1075,6 +1075,26 @@ try {
                     ]) === 0,
             $flowName . ': no step of the restore or the next sync is corrected or refused',
         );
+        // A save from before the journal has none: the answer brings the one its receipt names.
+        $unsealed = $upload($older);
+        unset($unsealed->integrity);
+        $sealed = status(
+            200,
+            callApi(
+                'PUT',
+                'towns/' . $townId . '/resolve',
+                ['baseRevision' => 6, 'uploadId' => uuid(), 'profile' => $unsealed],
+                $landmarked,
+            ),
+            $flowName . ': restore of a save without a journal',
+        );
+        $journal = $sealed['profile']['integrity'];
+        check(
+            $journal['epoch'] === $sealed['integrity']['epoch'] &&
+                $journal['baseSequence'] === $sealed['integrity']['ackSequence'] &&
+                $journal['actions'] === [],
+            $flowName . ': the restored save carries the journal of its receipt',
+        );
     }
     // A save from before the game moved to schema 5 stays restorable from cloud history
     // once the town has synced under schema 5; an unknown older-schema save does not.

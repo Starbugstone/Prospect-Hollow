@@ -388,7 +388,7 @@ describe('Player distinction badges and the Player tab', () => {
         },
       },
     });
-    const gallery = await render(HonourGallery, { honours, town: 'Alpha Ridge' });
+    const gallery = await render(HonourGallery, { honours });
     expect(gallery).toContain('Alpha Player');
     expect(gallery).toContain('Received');
     const row = await render(HonourCardRow, {

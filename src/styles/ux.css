@@ -467,3 +467,91 @@
     display: none;
   }
 }
+
+/* The chapter gift (JourneyProgress) shows in the village and in the results, which load
+   apart. A stylesheet of its own could fail in one and be missing in the other. */
+.journey-trail {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0 2px;
+  color: inherit;
+}
+.journey-promise {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-right: auto;
+}
+.journey-promise > svg {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+.journey-promise > svg:nth-child(2) {
+  width: 12px;
+}
+.journey-promise span {
+  font-size: 11px;
+  font-weight: 700;
+  margin-left: 5px;
+}
+.journey-promise small {
+  display: block;
+  font-size: 9px;
+  font-weight: 400;
+  margin-top: 2px;
+}
+.journey-stamps {
+  display: flex;
+  gap: 3px;
+}
+.journey-stamps i {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 8px;
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  font: 800 12px sans-serif;
+  opacity: 0.45;
+}
+.journey-stamps i.complete {
+  background: #64866a;
+  color: #fff6dc;
+  border: 1px solid #64866a;
+  opacity: 1;
+}
+.journey-trail > img {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+}
+@media (max-width: 420px) {
+  .journey-trail {
+    gap: 6px;
+  }
+  .journey-promise > svg:first-child,
+  .journey-promise > svg:nth-child(2) {
+    display: none;
+  }
+  .journey-promise span {
+    font-size: 9px;
+  }
+  .journey-promise small {
+    font-size: 8px;
+  }
+  .journey-stamps i {
+    width: 13px;
+    height: 8px;
+  }
+  .journey-trail > img {
+    width: 27px;
+    height: 27px;
+  }
+}
+@media (max-height: 500px) and (min-width: 480px) {
+  .journey-trail {
+    display: none;
+  }
+}

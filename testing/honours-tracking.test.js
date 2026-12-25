@@ -784,6 +784,29 @@ describe('Replacing a town copy', () => {
       expect(townStorage.active().meta.dirty).toBe(false);
     });
 
+    it('reads the server’s verified list as bookkeeping, not as progress made here', async () => {
+      // The stored copy adds `verified`; the game never keeps it, so its next save omits it.
+      const cloudCopy = (coins) => {
+        const data = profile({
+          honours: { ...honours('stars-bronze', 5, 12), verified: ['stars-bronze'] },
+        });
+        data.town.coins = coins;
+        return data;
+      };
+      api.mockResolvedValue(remote(2, cloudCopy(1)));
+      await sync.sync();
+      const opened = structuredClone(townStorage.active().profile);
+      opened.honours = normalizeHonours(opened.honours);
+      townStorage.save(opened);
+      expect(townStorage.active().meta.dirty).toBe(false);
+      // An idle device therefore loads another device's progress without a conflict.
+      api.mockResolvedValue(remote(3, cloudCopy(9)));
+      await sync.sync();
+      expect(townStorage.active().profile.town.coins).toBe(9);
+      expect(townStorage.active().meta.recovery).toBeUndefined();
+      expect(townStorage.active().meta.desyncNotice).toBeFalsy();
+    });
+
     it('keeps honours from a diverged local copy when the server copy wins', async () => {
       townStorage.save(profile({ honours: honours('stars-bronze', 5, 30) }));
       api.mockResolvedValue(
@@ -799,7 +822,8 @@ describe('Replacing a town copy', () => {
 
     it('restores an older save without losing honours earned since', async () => {
       api.mockImplementation(async (_, body) => (body ? remote(2, body.profile) : remote(1)));
-      await sync.restore(townStorage.active().meta.id, profile());
+      const { id, sequence, baseRevision } = townStorage.active().meta;
+      await sync.restore(id, profile(), { sequence, baseRevision });
       const uploaded = api.mock.calls.at(-1)[1].profile;
       expect(earned(uploaded.honours)).toEqual(['stars-bronze']);
       expect(uploaded.honours.counts.gems.ruby).toBe(10);
