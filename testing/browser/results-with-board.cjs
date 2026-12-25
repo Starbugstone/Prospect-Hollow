@@ -2,14 +2,15 @@
 // check wins a puzzle on a slow connection and after the connection is lost, opens the
 // chests and reads the results, in English and French, with and without reduced motion. It
 // fails when a script, style, font or picture is requested after the win, when a prize has no
-// picture, when a frame after the win shows a loading state or an unstyled screen, or when a
-// chest sound is missing. It follows the focus and the chapter gift's styles, and returns to
+// picture, when a frame after the win shows a loading state or an unstyled screen, or when the
+// game does not ask for a chest sound (nothing here listens to one). It follows the focus and the chapter gift's styles, and returns to
 // the village, where an honour earned in the puzzle must be announced.
 // It also blocks the results download while the village loads the board early. Once the
 // connection is back, the mine must open after a failed script, or offer the reload in a
 // browser that does not ask for a failed script twice; it must offer "Reload the game"
 // after a failed stylesheet; without a connection it offers the reload too. Last, a puzzle
-// that arrives from another window already won must show one notice until its results load.
+// that arrives from another window already won must show one notice until its results load, and
+// offer the reload when they cannot.
 // A connection lost before the pictures arrive is not covered.
 // Run it on a production build: serve `dist` with `vite preview` in place of the dev server in
 // docs/deep-mine-levels.md#board-motion-check. ONLY=lost-phone-fr runs one case. Captures and
@@ -42,6 +43,7 @@ const CASES = [
   { name: 'blocked-script', viewport: phone, block: SCRIPT },
   { name: 'dropout-style-fr', viewport: phone, block: STYLE, back: true, ...french },
   { name: 'arrives-won-fr', viewport: phone, arrives: true, ...french },
+  { name: 'arrives-won-blocked-fr', viewport: phone, arrives: true, block: SCRIPT, ...french },
 ].filter(({ name }) => !process.env.ONLY || process.env.ONLY.split(',').includes(name));
 
 // The village behind the mine keeps a hidden notice of its own while its map is not drawn yet.
@@ -227,10 +229,13 @@ async function won(page, { name, connection, reducedMotion }) {
     if (!reducedMotion) await page.locator('.slot-strip.rolling').waitFor();
     else assert.equal(await page.locator('.slot-strip.rolling').count(), 0);
     await page.locator('.slot-machine.landed').waitFor();
-    const missing = await page
+    const pictures = await page
       .locator('.reward-art img')
-      .evaluateAll((images) => images.filter((image) => !image.naturalWidth).map(({ src }) => src));
-    assert.deepEqual(missing, [], `${name}: prizes without a picture`);
+      .evaluateAll((images) => images.map(({ src, naturalWidth }) => ({ src, naturalWidth })));
+    assert(
+      pictures.length > 0 && pictures.every(({ naturalWidth }) => naturalWidth),
+      `${name}: prizes without a picture: ${JSON.stringify(pictures)}`,
+    );
     if (!index) {
       await page.waitForTimeout(700);
       styles.opened = await computedStyles(page);
@@ -268,14 +273,39 @@ async function won(page, { name, connection, reducedMotion }) {
   assert.deepEqual(
     cues.filter((cue, index) => cue !== cues[index - 1]),
     Array.from({ length: chests }, () => expected).flat(),
-    `${name}: chest sounds`,
+    `${name}: chest sounds requested`,
   );
   assert.deepEqual(lateAfterWin, [], `${name}: requested after the win`);
   return { name, chests, firstFrameMs: frames[0].ms, cues: cues.length };
 }
 
+// The notice becomes an alert over the mine with the focus on its button, which brings the
+// results back.
+async function resultsBlocked(page, name) {
+  const alert = page.locator('dialog.game-view-status[role=alertdialog]:modal');
+  await alert.waitFor({ timeout: 90000 });
+  const reload = alert.getByRole('button', { name: 'Recharger le jeu' });
+  for (const key of [null, 'Tab', 'Escape', 'Escape']) {
+    if (key) await page.keyboard.press(key);
+    await page.waitForTimeout(100);
+    assert.equal(await page.locator(NOTICE).count(), 1);
+    assert(await alert.isVisible(), `${name}: after ${key}`);
+    if (key !== 'Tab')
+      assert(await reload.evaluate((node) => node === document.activeElement), `${name}: ${key}`);
+    else await page.keyboard.press('Shift+Tab');
+  }
+  await page.screenshot({ path: `${OUTPUT}/${name}.png` });
+  await page.unroute(SCRIPT);
+  await reload.click();
+  await page
+    .locator('dialog[open] .chest-trigger, dialog[open] #victory-title')
+    .first()
+    .waitFor({ timeout: 90000 });
+  return { name };
+}
+
 // A puzzle won in another window: this one restores it while its results still download.
-async function arrivesWon(page, { name }) {
+async function arrivesWon(page, { name, block }) {
   await page.goto(`${testOrigin()}/play`, { timeout: 90000 });
   await enterMine(page);
   await boardReady(page);
@@ -288,7 +318,7 @@ async function arrivesWon(page, { name }) {
   });
   let release;
   const held = new Promise((resolve) => (release = resolve));
-  await page.route(SCRIPT, (route) => held.then(() => route.continue()));
+  await page.route(SCRIPT, (route) => (block ? route.abort() : held.then(() => route.continue())));
   // The other window left the puzzle in the save: the game restores it, then mounts the mine.
   await page.evaluate((snapshot) => {
     sessionStorage.setItem('handoff', JSON.stringify(snapshot));
@@ -325,6 +355,7 @@ async function arrivesWon(page, { name }) {
     afterFrame();
   });
   await page.reload({ timeout: 90000 });
+  if (block) return resultsBlocked(page, name);
   await page.waitForFunction(() => window.noticeFrames?.length >= 40, null, { timeout: 90000 });
   const frames = await page.evaluate(() => window.noticeFrames);
   assert(
