@@ -2191,6 +2191,7 @@
   "Return to the village to review your preserved save.": "Retournez au village pour examiner votre sauvegarde conservée.",
   "Sync this town before reviewing the preserved save.": "Synchronisez cette ville avant d’examiner la sauvegarde conservée.",
   "Your save changed. Review it before confirming another overwrite.": "Votre sauvegarde a changé. Examinez-la avant de confirmer un nouveau remplacement.",
+  "The cloud save changed first, so the save you chose was not restored. You can choose it again.": "La sauvegarde en ligne a changé entre-temps : la sauvegarde choisie n’a pas été restaurée. Vous pouvez la choisir à nouveau.",
   "The cloud save changed again. Review it before confirming another overwrite.": "La sauvegarde en ligne a encore changé. Examinez-la avant de confirmer un nouveau remplacement.",
   "The cloud reply is older than this device. Your local save has been kept.": "La réponse du serveur est antérieure à la version de cet appareil. Votre sauvegarde locale a été conservée.",
   "Bonuses": "Bonus",

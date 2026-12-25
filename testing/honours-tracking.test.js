@@ -799,7 +799,8 @@ describe('Replacing a town copy', () => {
 
     it('restores an older save without losing honours earned since', async () => {
       api.mockImplementation(async (_, body) => (body ? remote(2, body.profile) : remote(1)));
-      await sync.restore(townStorage.active().meta.id, profile());
+      const { id, sequence, baseRevision } = townStorage.active().meta;
+      await sync.restore(id, profile(), { sequence, baseRevision });
       const uploaded = api.mock.calls.at(-1)[1].profile;
       expect(earned(uploaded.honours)).toEqual(['stars-bronze']);
       expect(uploaded.honours.counts.gems.ruby).toBe(10);

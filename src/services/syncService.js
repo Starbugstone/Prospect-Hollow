@@ -6,6 +6,8 @@ import { progressKey } from './townStorage';
 const applicationKey = (profile) => progressKey(profile, { includeIncomeCheckpoint: true });
 const queues = new WeakMap();
 const CHANGED_SINCE_REVIEW = 'Your save changed. Review it before confirming another overwrite.';
+const NOT_RESTORED =
+  'The cloud save changed first, so the save you chose was not restored. You can choose it again.';
 const LEAVE_MINE_TO_REVIEW = 'Return to the village to review your preserved save.';
 const WRONG_TOWN = 'The server returned a different town.';
 // Formats the server will never accept: it records no comparison support could approve.
@@ -343,6 +345,7 @@ export function createSyncService({
             'The cloud save changed again. Review it before confirming another overwrite.',
             { cause: error },
           );
+        if (pending.replace) throw new Error(NOT_RESTORED, { cause: error });
       } else if (error.status === 404 && current(owner))
         await storage.mutate(id, owner, (r) => {
           if (r.meta.pending?.body.uploadId !== pending.body.uploadId) return false;
@@ -548,7 +551,8 @@ export function createSyncService({
         await upload(id, owner, await stage(id, owner, pending), true);
       });
     },
-    restore(id, profile) {
+    // `review` is the town the player saw when confirming: { sequence, baseRevision }.
+    restore(id, profile, review) {
       const owner = account()?.id;
       return run(id, owner, async () => {
         const local = await entry(id, owner);
@@ -558,6 +562,12 @@ export function createSyncService({
           throw new Error(
             'Sync or resolve your current progress before restoring a previous save.',
           );
+        // A pull that was already queued may have loaded another save meanwhile.
+        if (
+          local.meta.sequence !== review?.sequence ||
+          local.meta.baseRevision !== review.baseRevision
+        )
+          throw new Error(CHANGED_SINCE_REVIEW);
         const pending = {
           resolve: true,
           replace: true,

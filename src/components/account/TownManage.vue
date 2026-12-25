@@ -267,7 +267,8 @@ async function loadHistory() {
   }
 }
 async function restoreHistory() {
-  await restoreSave(meta.value.id, choice.value.profile);
+  const { id, sequence, baseRevision } = meta.value;
+  await restoreSave(id, choice.value.profile, { sequence, baseRevision });
   choice.value = null;
   await loadHistory();
 }

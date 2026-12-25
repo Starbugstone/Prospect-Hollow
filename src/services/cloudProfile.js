@@ -459,8 +459,8 @@ export async function overwriteRecovery(id, review) {
   }
 }
 
-export async function restoreSave(id, profile) {
-  await service.restore(id, profile);
+export async function restoreSave(id, profile, review) {
+  await service.restore(id, profile, review);
   cloud.storageVersion++;
 }
 // Metadata changes use the same per-town queue as uploads and resolutions.
