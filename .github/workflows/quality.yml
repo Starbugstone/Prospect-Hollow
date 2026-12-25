@@ -135,6 +135,12 @@ jobs:
           curl --fail --retry 10 --retry-delay 2 --retry-all-errors http://localhost:8094/api/v1/health
           curl --fail http://localhost:8094/ > /dev/null
           TEST_HTTP_ORIGIN=http://localhost:8094 php backend/tests/api-http.php
+      - name: Check that data files are compressed and API answers are not
+        run: |
+          encoding() { curl -sSf -H 'Accept-Encoding: gzip' -o /dev/null -w '%header{content-encoding}' "http://localhost:8094/$1"; }
+          data=$(docker compose exec -T app sh -c 'cd public && ls assets/footprints-*.json | head -1')
+          [ "$(encoding "$data")" = gzip ] || { echo "::error::$data is sent uncompressed (backend/public/.htaccess)"; exit 1; }
+          [ -z "$(encoding api/v1/health)" ] || { echo "::error::API answers must not be compressed (backend/public/.htaccess)"; exit 1; }
       - if: failure()
         run: docker compose logs --tail=100
       - if: always()
