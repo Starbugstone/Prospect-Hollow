@@ -264,8 +264,8 @@ it('reprojects action anchors during event zoom and return, then stops updating 
   expect(zoomed.x).toBeCloseTo((projected.x + 1) * 50, 6);
   expect(zoomed.y).toBeCloseTo((1 - projected.y) * 50, 6);
   expect(Math.hypot(zoomed.x - original.x, zoomed.y - original.y)).toBeGreaterThan(1);
-  restoreEventCamera(d);
   d.raid = null;
+  restoreEventCamera(d);
   for (let i = 181; i <= 250; i++) d.tick(1000 + i * 20);
   expect(d.eventCamera).toBeNull();
   const restored = d.onLabels.mock.lastCall[0][0].collection;

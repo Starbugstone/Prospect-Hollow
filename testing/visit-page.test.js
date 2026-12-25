@@ -6,7 +6,13 @@ import VillageVisit from '../src/components/community/VillageVisit.vue';
 import { cloud } from '../src/services/cloudProfile';
 import { SAVE_KEY } from '../src/services/townStorage';
 import { createTown } from '../src/data/town';
-import { clientComponent, mountComponent, nodeText, settle } from './helpers/componentMount';
+import {
+  findNode,
+  clientComponent,
+  mountComponent,
+  nodeText,
+  settle,
+} from './helpers/componentMount';
 import { find, sfc } from './helpers/componentFragments';
 
 // The share-link page, as a first-time visitor opens it: no save on this device, maybe no
@@ -111,6 +117,86 @@ describe('a first-time visitor on a share link', () => {
     const { root } = await mount(PublicProfile, PROFILE);
     expect(nodeText(root)).toContain('Mayor of Silver Creek');
   });
+
+  it('sends only the choices changed here', async () => {
+    visitor = {
+      profile: { displayName: 'Alice', visitingTownId: home.townId, anonymousVisits: false },
+      towns: [home],
+    };
+    let state;
+    const Profile = clientComponent(PublicProfile, PROFILE, '<p></p>', (setup) => (state = setup));
+    mounted.push(mountComponent(Profile).unmount);
+    await settle();
+    const sent = () => JSON.parse(fetch.mock.calls.at(-1)[1].body);
+    // Another device cleared the name and turned private visits on after this page loaded.
+    visitor = { profile: { displayName: '', anonymousVisits: true, visitingTownId: null } };
+    state.townId.value = null;
+    await state.save();
+    expect(sent()).toEqual({ visitingTownId: null });
+    expect(state.name.value).toBe('');
+    expect(state.anonymous.value).toBe(true);
+    state.anonymous.value = false;
+    await state.save();
+    expect(sent()).toEqual({ anonymousVisits: false });
+    state.name.value = 'Alicia ';
+    await state.save();
+    expect(sent()).toMatchObject({ displayName: 'Alicia' });
+  });
+
+  it('stores the first choice again when the reply to another one was lost', async () => {
+    visitor = {
+      profile: { displayName: 'Alice', visitingTownId: null, anonymousVisits: true },
+      towns: [home],
+    };
+    let state;
+    const Profile = clientComponent(PublicProfile, PROFILE, '<p></p>', (setup) => (state = setup));
+    mounted.push(mountComponent(Profile).unmount);
+    await settle();
+    const sent = () => JSON.parse(fetch.mock.calls.at(-1)[1].body);
+    state.anonymous.value = false;
+    fetch.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await state.save();
+    expect(state.message.value).not.toBe('Public profile saved.');
+    // The server may have stored the public choice, so private must be sent again.
+    state.anonymous.value = true;
+    await state.save();
+    expect(sent()).toEqual({ anonymousVisits: true });
+    expect(state.message.value).toBe('Public profile saved.');
+    state.name.value = 'Alicia';
+    await state.save();
+    expect(sent()).toEqual({ displayName: 'Alicia' });
+    // A refused save stored nothing: a choice taken back is not sent over another device's.
+    state.anonymous.value = !state.anonymous.value;
+    state.name.value = '!!';
+    fetch.mockResolvedValueOnce({
+      ok: false,
+      status: 422,
+      json: async () => ({ error: 'Choose another public name.' }),
+    });
+    await state.save();
+    state.anonymous.value = !state.anonymous.value;
+    state.name.value = 'Alina';
+    await state.save();
+    expect(sent()).toEqual({ displayName: 'Alina' });
+  });
+});
+
+it('takes no other choice while the public profile is being saved', async () => {
+  visitor = { profile: { displayName: 'Alice', visitingTownId: null }, towns: [home] };
+  const { root } = await mount(PublicProfile, PROFILE);
+  const disabled = () =>
+    [(n) => n.type === 'input', (n) => n.props.role === 'switch'].map(
+      (match) => !!findNode(root, match).props.disabled,
+    );
+  expect(disabled()).toEqual([false, false]);
+  let answer;
+  fetch.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+  findNode(root, (n) => n.type === 'form').props.onSubmit({ preventDefault() {} });
+  await settle();
+  expect(disabled()).toEqual([true, true]);
+  await vi.waitFor(() => expect(answer).toBeDefined());
+  answer({ ok: true, json: async () => visitor });
+  await vi.waitFor(() => expect(disabled()).toEqual([false, false]));
 });
 
 describe('a private visit', () => {
