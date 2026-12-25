@@ -28,8 +28,9 @@
             ><span v-if="rank.earned.dated" aria-hidden="true">✓ </span>{{ rank.earned.text
             }}<template v-if="rank.earned.evidence"> · {{ rank.earned.evidence }}</template></small
           >
-          <small v-else-if="rank.next" class="honour-detail-next">{{ t('Next rank') }}</small>
-          <small v-else>{{ t('Not yet earned') }}</small>
+          <small v-else :class="{ 'honour-detail-next': ahead(rank) }">{{
+            t(ahead(rank) ? 'Next rank' : 'Not yet earned')
+          }}</small>
         </span>
         <HonourProgress
           v-if="rank.next && (model.progress || model.chips || model.checks)"
@@ -53,7 +54,7 @@
               : t('Not reached yet: these levels are further into the mine.')
           }}
         </li>
-        <li>{{ t('Completed puzzles count, including museum replays.') }}</li>
+        <li>{{ t('Completed puzzles, museum replays and continuous play all count.') }}</li>
       </ul>
     </div>
     <button
@@ -111,6 +112,9 @@ const model = computed(
       canShare: props.canShare,
     }),
 );
+// The next rank up. A rank skipped below the metal held stays open, but is not "next".
+const ahead = (rank) =>
+  rank.next && (!model.value.earned || rank.definition.rank > model.value.definition.rank);
 const best = computed(() =>
   model.value?.definition.measure.kind === 'score' && family.value.next
     ? bestScoreRun(campaign.records)
@@ -186,7 +190,7 @@ function toggleShowcase() {
   list-style: none;
   text-align: left;
 }
-.honour-detail-ranks li {
+.honour-detail-ranks > li {
   display: grid;
   grid-template-columns: 40px minmax(0, 1fr);
   align-items: center;
@@ -196,10 +200,10 @@ function toggleShowcase() {
   border-radius: 10px;
   background: #f6f4ea;
 }
-.honour-detail-ranks li.is-earned {
+.honour-detail-ranks > li.is-earned {
   background: #fffcf2;
 }
-.honour-detail-ranks li.is-next {
+.honour-detail-ranks > li.is-next {
   border-style: dashed;
   border-color: #c9b278;
 }
