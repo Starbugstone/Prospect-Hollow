@@ -314,12 +314,11 @@ try {
         adminCall('POST', 'login/authenticator', ['code' => wrongCode($secret)], $s),
         'wrong enrollment code',
     );
+    $enrolled = code($secret);
     check(
-        status(
-            200,
-            adminCall('POST', 'login/authenticator', ['code' => code($secret)], $s),
-            'enroll',
-        )['stage'] === 'full',
+        status(200, adminCall('POST', 'login/authenticator', ['code' => $enrolled], $s), 'enroll')[
+            'stage'
+        ] === 'full',
         'enrolled',
     );
     $me = status(200, adminCall('GET', 'me', null, $s), 'me');
@@ -369,7 +368,7 @@ try {
     status(401, adminCall('GET', 'me', null, $s), 'logged out');
     $s = adminLogin($first['username'], $password);
     check($s['stage'] === 'totp', 'code required');
-    status(422, adminCall('POST', 'login/code', ['code' => code($secret)], $s), 'replayed code');
+    status(422, adminCall('POST', 'login/code', ['code' => $enrolled], $s), 'replayed code');
     status(422, adminCall('POST', 'login/code', ['code' => wrongCode($secret)], $s), 'wrong code');
     check(
         status(
