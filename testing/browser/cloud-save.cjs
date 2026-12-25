@@ -172,6 +172,14 @@ async function until(what, read, timeout = 90000) {
     await openNextStep(owner.page, 1);
     assert.equal(await freeBuild(owner).count(), builds, `${owner.name}: free well offered`);
   };
+  // Leaves Build open. A tab may show its older town until a save has arrived.
+  const offersFreeWell = (owner) =>
+    until(`the ${owner.name} to offer the free well`, async () => {
+      await openNextStep(owner.page, 1);
+      const offered = await freeBuild(owner).count();
+      if (!offered) await closeTownPanel(owner.page);
+      return offered;
+    });
   const saved = ({ page }) =>
     page.getByRole('button', { name: `${TOWN}, save status: Saved`, exact: true }).waitFor();
 
@@ -238,16 +246,14 @@ async function until(what, read, timeout = 90000) {
       assert.ok(revisions.restored > built.revision, 'A restore is a new revision');
       await closeAccount(laptop);
       await saved(laptop);
-      await play(laptop, 1);
-      await closeTownPanel(laptop.page);
+      await offersFreeWell(laptop);
+      // Without the server, a reload shows what this device itself has stored.
+      await laptop.page.route('**/api/**', (route) => route.abort());
+      await laptop.page.reload();
+      await offersFreeWell(laptop);
       await phone.page.reload();
       await saved(phone);
-      await until('the phone to load the restored save', async () => {
-        await openNextStep(phone.page, 1);
-        const offered = await freeBuild(phone).count();
-        if (!offered) await closeTownPanel(phone.page);
-        return offered;
-      });
+      await offersFreeWell(phone);
       await freeBuild(phone).click();
       await closeTownPanel(phone.page);
       await cloudWell(phone, 1);

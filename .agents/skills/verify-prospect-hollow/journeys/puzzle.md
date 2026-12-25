@@ -9,7 +9,7 @@
 2. In the mine, open **Level status and controls** → **Settings** → **More options** →
    **Copy this puzzle for a bug report**. The copied log holds level 1 and three
    swaps. `testing/run-replay.test.js` replays it to the same board, and the same log
-   with another seed must fail.
+   with another seed must end in a refused move or on another board.
 3. Recolour the board so that it has no legal match, then swipe. The status says
    **No moves left. A free shuffle to keep you going.** and a legal match exists again.
    Moves, run ID and power-ups are unchanged.
@@ -25,7 +25,7 @@ search, reshuffle, matches, victory and save are the game's own. The script stop
 "$RUN2" puzzle`, in another fresh run, makes the game refuse every swap once 150 moves
 are played. Step 4 must then fail waiting for the next move.
 
-Evidence: `puzzle.log`, `artifacts/puzzle-recovery/` (`replay.log`, `replayed-log.json`,
-`other-seed-log.json`, `reshuffle.png`, `victory.png`, `result.json`).
+Evidence: `puzzle.log`, `artifacts/puzzle-recovery/` (`replayed-log.json` and
+`other-seed-log.json`, each with the `.log` of its replay, `reshuffle.png`, `victory.png`, `result.json`).
 This covers one early board, not later mechanics. `testing/chapter-progression.test.js`
 covers the unlimited-move rule through the campaign.

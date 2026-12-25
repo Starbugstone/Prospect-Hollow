@@ -19,7 +19,7 @@ const DIAGNOSTIC_TURNS = 200;
 function replay(log, name) {
   const path = `${process.cwd()}/${OUTPUT}/${name}.json`;
   fs.writeFileSync(path, JSON.stringify(log));
-  return spawnSync(
+  const { status, stdout, stderr } = spawnSync(
     process.execPath,
     [
       'node_modules/vitest/vitest.mjs',
@@ -31,8 +31,11 @@ function replay(log, name) {
       // Dependencies are mounted read-only here, so Vite cannot bundle its config into them.
       '--configLoader=runner',
     ],
-    { env: { ...process.env, REPLAY_LOG: path }, encoding: 'utf8' },
+    { env: { ...process.env, REPLAY_LOG: path, NO_COLOR: '1' }, encoding: 'utf8' },
   );
+  const output = stdout + stderr;
+  fs.writeFileSync(`${process.cwd()}/${OUTPUT}/${name}.log`, output);
+  return { status, output };
 }
 
 (async () => {
@@ -80,6 +83,8 @@ function replay(log, name) {
         x: box.x + ((index % cols) + 0.5) * (box.width / cols),
         y: box.y + (Math.floor(index / cols) + 0.5) * (box.height / rows),
       }));
+      // A bonus gem that fires where it stands takes a double tap.
+      if (from === to) return page.mouse.dblclick(start.x, start.y);
       await page.mouse.move(start.x, start.y);
       await page.mouse.down();
       await page.mouse.move(end.x, end.y, { steps: 6 });
@@ -120,14 +125,12 @@ function replay(log, name) {
     assert.equal(log.level, 1);
     assert.equal(log.actions.filter(({ type }) => type === 'swap').length, 3);
     const replayed = replay(log, 'replayed-log');
-    fs.writeFileSync(`${OUTPUT}/replay.log`, replayed.stdout + replayed.stderr);
     assert.equal(replayed.status, 0, 'The copied log replays to the same board');
-    assert.match(replayed.stdout, /1 passed/);
-    assert.notEqual(
-      replay({ ...log, seed: (log.seed + 1) % 2 ** 32 }, 'other-seed-log').status,
-      0,
-      'A log with another seed must not pass as a replay',
-    );
+    assert.match(replayed.output, /1 passed/);
+    // The replay itself must report another game: a refused move or another board.
+    const reseeded = replay({ ...log, seed: (log.seed + 1) % 2 ** 32 }, 'other-seed-log');
+    assert.equal(reseeded.status, 1, 'A log with another seed must not pass as a replay');
+    assert.match(reseeded.output, /Replay diverged: .+ was refused|expected .+ to be .+/);
 
     console.log('Dead board: a refused swap triggers the free reshuffle');
     const before = await state();

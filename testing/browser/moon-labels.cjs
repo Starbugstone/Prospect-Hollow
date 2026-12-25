@@ -86,15 +86,18 @@ window.getMoon=()=>app._instance.subTree.component.setupState;
         );
         await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => done())));
         const layout = await page.locator('.town-moon-lot').evaluateAll((elements) =>
-          elements.map((el) => ({
-            id: el.dataset.moonLot,
-            box: el.getBoundingClientRect().toJSON(),
-            name: el.querySelector('.plot-name')?.textContent.trim(),
-            // A quiet "+" pin keeps its name in the page, hidden.
-            named: el
-              .querySelector('.plot-name')
-              ?.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
-          })),
+          elements.map((el) => {
+            const name = el.querySelector('.plot-name');
+            return {
+              id: el.dataset.moonLot,
+              box: el.getBoundingClientRect().toJSON(),
+              name: name?.textContent.trim(),
+              // A quiet "+" pin keeps its name in the page, hidden.
+              named:
+                name?.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+                name.getBoundingClientRect().width > 0,
+            };
+          }),
         );
         assert.equal(
           await page.locator('.town-moon-lot.town-map-label').count(),

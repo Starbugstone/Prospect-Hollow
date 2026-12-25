@@ -81,10 +81,9 @@ under `output/verification/`.
 | Save history      | new, passed                            | `42967618` | `run-20261225-102555-22a3c8` |
 | Public pages      | added to the runner, passed            | `88f41f00` | `run-20261225-072412-7PO1oS` |
 
-- Save history failed from its first run, on `e49c7e2c` (`run-20261224-194121-tamPAm`), then on
-  `351e3460` (`run-20261225-040957-5Ic2kV`) and `e8fda1a1`, with the defect that PR #111 fixes.
-- Eras first failed on `e49c7e2c` (`run-20261224-194121-tamPAm`) with the railway error that
-  PR #105 fixes.
+- Both journeys that found a defect failed from their first run, on `25df1390`
+  (`run-20261224-174433-d4CyxU`): Save history, then still part of `cloud-save`, on the defect
+  that PR #111 fixes, and Eras on the railway error that PR #105 fixes.
 - Injected failures: dropped uploads failed Cloud saves at the level 1 well
   (`run-20261225-055737-GKHU3F`), and the move cap failed Puzzle at the next move
   (`run-20261225-071842-NgPT6W`). An earlier cap allowed one more move and did not fail

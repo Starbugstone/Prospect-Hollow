@@ -47,6 +47,11 @@ const OUTPUT = 'output/playwright/era-progression';
           free: scene.controls.enabled && !scene.eventCamera,
         };
       });
+    const sceneReady = () =>
+      page.waitForFunction(
+        () =>
+          document.querySelector('.town-scene')?.__vueParentComponent.setupState.scene?.lifeReady,
+      );
     // Reported at the end with page errors, so one run shows every effect of a broken opening.
     const dragCamera = async (moment) => {
       const deadline = Date.now() + 30000;
@@ -108,9 +113,7 @@ const OUTPUT = 'output/playwright/era-progression';
     });
     await page.reload();
     assert.equal((await town()).era, 'frontier');
-    await page.waitForFunction(
-      () => document.querySelector('.town-scene')?.__vueParentComponent.setupState.scene?.lifeReady,
-    );
+    await sceneReady();
     await dragCamera('before the era');
 
     console.log('Next era: play the whole cinematic');
@@ -160,6 +163,7 @@ const OUTPUT = 'output/playwright/era-progression';
     await closeTownPanel(page);
     assert.deepEqual(await town(), built, 'The era and the railway survive a reload');
     assert.equal(await page.locator('dialog[open].town-cinematic').count(), 0);
+    await sceneReady();
     await dragCamera('after a reload');
     assert.deepEqual(errors, []);
     fs.writeFileSync(`${OUTPUT}/result.json`, JSON.stringify({ opened, built }, null, 2));
