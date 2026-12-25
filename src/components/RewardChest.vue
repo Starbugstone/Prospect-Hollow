@@ -259,7 +259,8 @@ const props = defineProps({
   totalChests: Number,
 });
 const emit = defineEmits(['continue', 'skip', 'claimed']);
-const texts = CHEST_TEXTS[props.reward.source];
+// A later release may add a kind this window does not know.
+const texts = CHEST_TEXTS[props.reward.source] ?? CHEST_TEXTS.score;
 const settings = useSettingsStore();
 const game = useGameStore();
 const phase = ref('closed');
@@ -742,7 +743,7 @@ onBeforeUnmount(clearTimers);
     padding-top: 8px;
   }
 }
-@media (max-height: 480px) and (min-width: 641px) {
+@media (max-height: 480px) and (min-width: 481px) {
   .chest-center {
     flex-direction: row;
   }
@@ -1153,7 +1154,7 @@ onBeforeUnmount(clearTimers);
     font-size: 16px;
   }
 }
-@media (max-height: 480px) and (min-width: 641px) {
+@media (max-height: 480px) and (min-width: 481px) {
   .slot-machine {
     --slot-row: clamp(28px, calc((100dvh - 290px) / 3), 52px);
     width: 250px;
@@ -1174,6 +1175,35 @@ onBeforeUnmount(clearTimers);
   }
   .chest-open-hint {
     min-height: 26px;
+  }
+}
+/* The smallest phones held sideways: the chest or the prize beside its heading, in one view. */
+@media (max-height: 480px) and (min-width: 481px) and (max-width: 640px) {
+  .chest-stage,
+  .opening .chest-stage,
+  .opened .chest-stage {
+    gap: 16px;
+    padding: 6px 0;
+  }
+  .chest-announcement {
+    flex: 0 1 280px;
+  }
+  .chest-announcement h2 {
+    font-size: 32px;
+  }
+  .chest-value,
+  .slot-marquee {
+    display: none;
+  }
+  .slot-machine {
+    width: 262px;
+    padding-block: 10px 8px;
+  }
+  .slot-result strong {
+    font-size: 12px;
+  }
+  .chest-next-hint {
+    min-height: 36px;
   }
 }
 </style>

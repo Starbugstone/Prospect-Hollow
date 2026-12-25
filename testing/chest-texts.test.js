@@ -6,13 +6,7 @@ import { CHEST_LABELS } from '../src/data/campaign';
 import { CHEST_TEXTS } from '../src/data/chestTexts';
 import { setLocale } from '../src/i18n';
 import fr from '../src/i18n/fr.json';
-import {
-  clientComponent,
-  findNode,
-  mountComponent,
-  nodeText,
-  settle,
-} from './helpers/componentMount';
+import { clientComponent, findNode, mountComponent, nodeText } from './helpers/componentMount';
 
 const KINDS = Object.keys(CHEST_LABELS);
 const chest = (source) => ({
@@ -66,16 +60,23 @@ it.each(KINDS)('opens the %s chest in French', (source) => {
   expect(byClass(root, 'chest-trigger').props['aria-label']).toBe(fr[texts.open]);
 });
 
+it('opens a chest of a kind this version does not know', () => {
+  const root = mount(RewardChest, 'src/components/RewardChest.vue', {
+    reward: { ...chest('score'), source: 'daily', label: 'Daily chest' },
+    chestIndex: 0,
+    totalChests: 1,
+  });
+  expect(byClass(root, 'chest-trigger').props['aria-label']).toBe(fr['Open score chest']);
+});
+
 it.each([
   [[], 'CONTINUEZ LA CASCADE'],
   [['speed'], '1 COFFRE GAGNÉ'],
   [['score', 'speed'], '2 COFFRES GAGNÉS'],
-])('counts the chests %j in French', async (sources, text) => {
+])('counts the chests %j in French', (sources, text) => {
   const root = mount(VictoryModal, 'src/components/VictoryModal.vue', {
     rewards: sources.map(chest),
   });
-  byClass(root, 'arcade-skip')?.props.onClick();
-  await settle();
   expect(words(byClass(root, 'arcade-kicker'))).toBe(`PARTIE TERMINÉE · ${text}`);
   for (const source of sources)
     expect(words(byClass(root, 'result-goals'))).toContain(fr[CHEST_TEXTS[source].result]);
