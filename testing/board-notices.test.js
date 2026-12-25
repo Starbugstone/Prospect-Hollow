@@ -203,13 +203,13 @@ it.each(WAITS)('waits for a slow %s download', async (name, loader, won, [loadin
   let arrive;
   loader.mockReturnValue(new Promise((resolve) => (arrive = resolve)));
   const { roles, notices, views: shown } = waiting(won);
-  for (const [seconds, reload] of [
-    [1, false],
-    [20, false],
-    [9, won],
-    [89, won],
+  // Just before 25 seconds, at 25 seconds and at 119.
+  for (const [wait, reload] of [
+    [24999, false],
+    [1, won],
+    [94000, won],
   ]) {
-    await vi.advanceTimersByTimeAsync(seconds * 1000);
+    await vi.advanceTimersByTimeAsync(wait);
     expect(roles()).toEqual([loading]);
     expect(!!reloadButton(notices()[0])).toBe(reload);
   }

@@ -202,6 +202,7 @@ describe('breakthrough chambers', () => {
     const held = match < 0 ? result.steps : result.steps.slice(0, match);
     expect(state.tiles[at(4, 2)].chainHealth).toBe(match < 0 ? 1 : 0);
     if (match < 0) expect(result.board[at(4, 2)]).toBe(spawn.gem);
+    else expect(result.board[at(4, 2)]?.type).toEqual(expect.any(String));
     for (const step of held)
       for (const drop of step.drops) expect([drop.from, drop.to]).not.toContain(at(4, 2));
     expect(held.flatMap((step) => step.spawns).filter((s) => s.index === at(4, 2))).toEqual([
