@@ -25,6 +25,8 @@ const TIER = env.PH_TOWN_TIER ?? 'low';
 // The dev server reads every new shader's log, which stalls a frame; a production build
 // only does so when the renderer says so (TownRenderer). `0` measures without it.
 const SHADER_LOGS = env.PH_TOWN_SHADER_LOGS !== '0';
+// Also traces the page's main thread in processor time, which a busy machine hardly changes.
+const CPU = env.PH_TOWN_CPU === '1';
 const VIEWPORT = { width: 412, height: 732 };
 
 const fixture = fixturePage({
@@ -242,6 +244,27 @@ function summarize(raw) {
   };
 }
 
+// The main thread's tasks in processor time (`tdur`): waiting for the software GPU or for a
+// turn on a busy machine does not count, so compare builds with these on a shared computer.
+function processorTime(trace) {
+  const { traceEvents } = JSON.parse(trace);
+  const threads = new Map();
+  for (const { name, pid, tid, args } of traceEvents)
+    if (name === 'thread_name' && args.name === 'CrRendererMain') threads.set(`${pid}:${tid}`, []);
+  for (const { name, pid, tid, tdur } of traceEvents)
+    if (name === 'RunTask' && tdur) threads.get(`${pid}:${tid}`)?.push(tdur / 1000);
+  const sum = (list) => list.reduce((total, ms) => total + ms, 0);
+  const tasks = [...threads.values()].sort((a, b) => sum(b) - sum(a))[0] ?? [];
+  if (!tasks.length) throw new Error('The trace holds no main-thread processor time.');
+  return {
+    total: round(sum(tasks)),
+    worst: round(Math.max(...tasks)),
+    over50: tasks.filter((ms) => ms > 50).length,
+    blocking: round(sum(tasks.map((ms) => Math.max(0, ms - 50)))),
+    longest: sorted(tasks).slice(-8).reverse().map(round),
+  };
+}
+
 // Orbits the camera with a held mouse until `stop()` resolves, like a player dragging.
 function orbit(page, box) {
   let running = true;
@@ -287,7 +310,7 @@ async function runOnce(browser, scenario, run) {
     await cdp.send('Profiler.setSamplingInterval', { interval: 250 });
   }
   const stop = orbit(page, await page.locator('#town').boundingBox());
-  let steady, raw, loadAverage;
+  let steady, raw, loadAverage, cpu;
   try {
     // Plain orbiting first: the camera-frame cost without construction work.
     await page.waitForTimeout(1500);
@@ -302,6 +325,10 @@ async function runOnce(browser, scenario, run) {
       }),
     );
     if (profiling) await cdp.send('Profiler.start');
+    if (CPU)
+      await browser.startTracing(page, {
+        categories: ['devtools.timeline', 'disabled-by-default-devtools.timeline'],
+      });
     loadAverage = os.loadavg()[0];
     await page.evaluate(() => window.trigger());
     await page
@@ -313,6 +340,7 @@ async function runOnce(browser, scenario, run) {
     // Animal and route repair continue after the shadow render; keep orbiting through them.
     await page.waitForTimeout(2500);
     raw = await page.evaluate(() => window.collect());
+    if (CPU) cpu = processorTime(await browser.stopTracing());
   } finally {
     await stop().catch(() => {});
   }
@@ -333,6 +361,7 @@ async function runOnce(browser, scenario, run) {
     settings,
     steady: steady.frames,
     ...summarize(raw),
+    ...(cpu ? { cpu } : {}),
   };
 }
 
@@ -358,7 +387,10 @@ async function runOnce(browser, scenario, run) {
         console.log(
           `${scenario} #${run} ${id} (${path}, load ${result.loadAverage}): worst frame ${frames.worst} ms, ` +
             `${frames.over50} frames >50 ms, ${longTasks.count} long tasks (worst ${longTasks.worst} ms, ` +
-            `blocking ${longTasks.blocking} ms), worst input delay ${input.worstDelay} ms`,
+            `blocking ${longTasks.blocking} ms), worst input delay ${input.worstDelay} ms` +
+            (result.cpu
+              ? `; processor time: worst task ${result.cpu.worst} ms, blocking ${result.cpu.blocking} ms`
+              : ''),
         );
       }
     const summary = {};
@@ -382,6 +414,9 @@ async function runOnce(browser, scenario, run) {
         worstLongTask: pick((r) => r.longTasks.worst),
         blocking: pick((r) => r.longTasks.blocking),
         worstInputDelay: pick((r) => r.input.worstDelay),
+        ...(CPU
+          ? { cpuWorst: pick((r) => r.cpu.worst), cpuBlocking: pick((r) => r.cpu.blocking) }
+          : {}),
         // Median of each stage's longest single call across runs.
         stages: Object.fromEntries(
           [...names].map((name) => [
