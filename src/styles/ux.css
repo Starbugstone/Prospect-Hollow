@@ -460,6 +460,15 @@
     grid-area: mode;
     width: 100%;
     min-height: 0;
+    /* The column beside the board is too narrow for the summary and its buttons in one row. */
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .app-shell.is-playing .continuous-banner strong {
+    white-space: normal;
+  }
+  .app-shell.is-playing .continuous-exit {
+    padding-inline: 6px;
   }
 }
 @media (max-width: 600px) {
