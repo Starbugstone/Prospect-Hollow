@@ -1,6 +1,8 @@
 <?php
 require __DIR__ . '/support.php';
-use App\{AdminAuth, AdminController, AdminService, ApiError, Totp};
+use App\{AdminAuth, AdminController, AdminService, ApiError, Database, Totp};
+use Doctrine\DBAL\{Configuration, Driver};
+use Doctrine\DBAL\Driver\Middleware\{AbstractConnectionMiddleware, AbstractDriverMiddleware};
 use Symfony\Component\HttpFoundation\Request;
 $admins = new AdminAuth($db, $auth);
 $adminApi = new AdminController($auth, $admins, new AdminService($db, $admins, $saves, $public));
@@ -42,6 +44,76 @@ function adminCall(
         'data' => json_decode($response->getContent(), true),
         'response' => $response,
     ];
+}
+// Runs `$action` once, just before the first statement starting with `$sql`: another admin's
+// request landing between this one's checks and its lock.
+final class Interruption implements Driver\Middleware
+{
+    public function __construct(private string $sql, private ?Closure $action) {}
+    public function meet(string $sql): void
+    {
+        if ($this->action && str_starts_with($sql, $this->sql)) {
+            [$action, $this->action] = [$this->action, null];
+            $action();
+        }
+    }
+    public function wrap(Driver $driver): Driver
+    {
+        return new class ($driver, $this) extends AbstractDriverMiddleware {
+            public function __construct(Driver $driver, private Interruption $interruption)
+            {
+                parent::__construct($driver);
+            }
+            public function connect(array $params): Driver\Connection
+            {
+                return new class (parent::connect($params), $this->interruption) extends
+                    AbstractConnectionMiddleware
+                {
+                    public function __construct(
+                        Driver\Connection $connection,
+                        private Interruption $interruption,
+                    ) {
+                        parent::__construct($connection);
+                    }
+                    public function prepare(string $sql): Driver\Statement
+                    {
+                        $this->interruption->meet($sql);
+                        return parent::prepare($sql);
+                    }
+                    public function query(string $sql): Driver\Result
+                    {
+                        $this->interruption->meet($sql);
+                        return parent::query($sql);
+                    }
+                };
+            }
+        };
+    }
+}
+function interruptedCall(string $sql, Closure $action, array $call): array
+{
+    global $adminApi, $auth, $saves, $public;
+    $usual = $adminApi;
+    // Requests made by the interruption are others: they use their own connection.
+    $meanwhile = function () use ($usual, $action) {
+        global $adminApi;
+        $adminApi = $usual;
+        $action();
+    };
+    $database = new Database(
+        (new Configuration())->setMiddlewares([new Interruption($sql, $meanwhile)]),
+    );
+    $admins = new AdminAuth($database, $auth);
+    $adminApi = new AdminController(
+        $auth,
+        $admins,
+        new AdminService($database, $admins, $saves, $public),
+    );
+    try {
+        return adminCall(...$call);
+    } finally {
+        $adminApi = $usual;
+    }
 }
 function adminLogin(string $username, string $password): array
 {
@@ -1643,6 +1715,88 @@ try {
         $out = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
         return [proc_close($process), $out];
     };
+    // Another admin resets or deletes an account between a request's checks and its lock.
+    // Its own address keeps the sign-in limit for the other checks.
+    $ip = '10.' . random_int(0, 255) . '.' . random_int(0, 255) . '.' . random_int(1, 254);
+    $raced = newAdmin('raced-');
+    $racedId = $adminIds[array_key_last($adminIds)];
+    $pending = adminLogin($raced['username'], $raced['password']);
+    $reset = null;
+    status(
+        401,
+        interruptedCall(
+            'SELECT * FROM admins WHERE id=? FOR UPDATE',
+            function () use (&$reset, $admins, $racedId) {
+                $reset = $admins->resetPassword(AdminAuth::SERVER, $racedId);
+            },
+            ['POST', 'password', ['password' => 'overwrites the reset password'], $pending],
+        ),
+        'password change after a reset',
+    );
+    check(
+        adminLogin($raced['username'], $reset['password'])['stage'] === 'change',
+        'the reset password still signs in',
+    );
+    // The first required change was sent twice: the second one cannot replace the password.
+    $twice = newAdmin('twice-');
+    $session = adminLogin($twice['username'], $twice['password']);
+    $first = 'the first password that was sent';
+    status(
+        403,
+        interruptedCall(
+            'SELECT * FROM admins WHERE id=? FOR UPDATE',
+            fn() => status(
+                200,
+                adminCall('POST', 'password', ['password' => $first], $session),
+                'first of two changes',
+            ),
+            ['POST', 'password', ['password' => 'the second password that was sent'], $session],
+        ),
+        'second of two changes',
+    );
+    check(
+        adminLogin($twice['username'], $first)['stage'] === 'enroll',
+        'the first of two changes keeps its password',
+    );
+    [, $remover] = fullAdmin('remover-', 'correct horse battery staple');
+    $gone = newAdmin('gone-');
+    $goneId = $adminIds[array_key_last($adminIds)];
+    status(
+        404,
+        interruptedCall(
+            'UPDATE admins SET password_hash',
+            fn() => $admins->delete(AdminAuth::SERVER, $goneId),
+            ['POST', "admins/$goneId/reset-password", (object) [], $remover],
+        ),
+        'password reset after a deletion',
+    );
+    check(
+        !$db
+            ->get()
+            ->fetchOne(
+                "SELECT id FROM admin_audit WHERE action='admin_password_reset' AND target=?",
+                [$gone['username']],
+            ),
+        'a reset of a deleted admin is not logged',
+    );
+    status(
+        404,
+        interruptedCall(
+            'SELECT id FROM admins ORDER BY id FOR UPDATE',
+            fn() => $admins->delete(AdminAuth::SERVER, $racedId),
+            ['DELETE', 'admins/' . $racedId, (object) [], $remover],
+        ),
+        'deletion after a deletion',
+    );
+    check(
+        (int) $db
+            ->get()
+            ->fetchOne(
+                "SELECT COUNT(*) FROM admin_audit WHERE action='admin_deleted' AND target=?",
+                [$raced['username']],
+            ) === 1,
+        'one deletion is logged once',
+    );
     $name = 'cli-' . bin2hex(random_bytes(3));
     [$exit, $out] = $cli('create', $name);
     $adminIds[] = $db->get()->fetchOne('SELECT id FROM admins WHERE username=?', [$name]);

@@ -52,6 +52,7 @@ const INTERNAL_ACTIONS = new Set([
   'transaction',
   'commit',
   'acknowledge',
+  'settleHeld',
   'recordAction',
   'completeProject',
   'rewardProjects',

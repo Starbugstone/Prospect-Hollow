@@ -1,6 +1,5 @@
 import { expect, it, vi } from 'vitest';
 import { Color, Fog, HemisphereLight, PerspectiveCamera, Scene, Vector3 } from 'three';
-import { TownPresentation } from '../src/game/town/TownPresentation';
 import { TownDiorama } from '../src/game/town/TownDiorama';
 import { TOWN_PRESENTATIONS } from '../src/data/townPresentations';
 
@@ -28,7 +27,7 @@ it('animates rockets and the finale, supports a still, and restores camera, ligh
   scene.fog = new Fog('#e9e8da', 125, 205);
   const light = new HemisphereLight('#ffffff', '#aaaaaa', 2);
   scene.add(light);
-  const d = {
+  const d = Object.assign(Object.create(TownDiorama.prototype), {
     scene,
     camera: new PerspectiveCamera(40, 1.6, 0.1, 400),
     controls: { target: new Vector3(), enabled: true },
@@ -39,12 +38,13 @@ it('animates rockets and the finale, supports a still, and restores camera, ligh
     renderer: { shadowMap: {} },
     frameCache: { valid: true },
     render() {},
-  };
+  });
   d.camera.position.set(12, 12, 25);
   const pose = d.camera.position.clone(),
     background = scene.background,
     fog = scene.fog.color.clone();
-  const presentation = new TownPresentation(d, TOWN_PRESENTATIONS['three-star-celebration']);
+  d.setPresentation(TOWN_PRESENTATIONS['three-star-celebration']);
+  const { presentation } = d;
   const effect = presentation.effect;
   const disposed = vi.spyOn(effect.bursts[0].geometry, 'dispose');
   expect(d.controls.enabled).toBe(false);
@@ -65,7 +65,7 @@ it('animates rockets and the finale, supports a still, and restores camera, ligh
   d.camera.aspect = 0.45;
   const portrait = effect.frame(12);
   expect(portrait.eye.distanceTo(portrait.focus)).toBeGreaterThan(60);
-  presentation.dispose();
+  d.setPresentation(null);
   expect(effect.root.parent).toBeNull();
   expect(disposed).toHaveBeenCalledOnce();
   expect(d.camera.position.equals(pose)).toBe(true);

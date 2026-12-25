@@ -8,6 +8,8 @@ use Symfony\Component\HttpFoundation\Request;
 final class VisitorService
 {
     public const LEASE_SECONDS = 45;
+    // What a visit shows of a visitor who is not named.
+    private const UNNAMED = ['name' => '', 'town_name' => null];
     private const PAGE_SIZE = 20;
 
     public function __construct(
@@ -76,33 +78,46 @@ final class VisitorService
     {
         SaveService::keys($body, ['displayName', 'visitingTownId', 'anonymousVisits']);
         $session = $this->auth->session($r, true);
-        if (!is_string($body['displayName'] ?? null)) {
-            throw new ApiError(422, 'Enter a public display name.');
-        }
-        $name = \Normalizer::normalize(trim($body['displayName']), \Normalizer::FORM_KC);
-        $name = preg_replace('/ +/u', ' ', $name);
-        if (
-            $name !== '' &&
-            (!preg_match("/^[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N} '\x{2019}-]{2,23}$/uD", $name) ||
-                !$this->public->guestName($name))
-        ) {
-            throw new ApiError(
-                422,
-                'Use a public name with 3–24 letters, numbers, spaces, apostrophes or hyphens.',
-            );
+        // Only the choices sent are changed: another device may have changed the others.
+        $values = [];
+        if (array_key_exists('displayName', $body)) {
+            if (!is_string($body['displayName'])) {
+                throw new ApiError(422, 'Enter a public display name.');
+            }
+            $name = \Normalizer::normalize(trim($body['displayName']), \Normalizer::FORM_KC);
+            $name = preg_replace('/ +/u', ' ', $name);
+            if (
+                $name !== '' &&
+                (!preg_match("/^[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N} '\x{2019}-]{2,23}$/uD", $name) ||
+                    !$this->public->guestName($name))
+            ) {
+                throw new ApiError(
+                    422,
+                    'Use a public name with 3–24 letters, numbers, spaces, apostrophes or hyphens.',
+                );
+            }
+            $values['display_name'] = $name;
         }
         $town = $body['visitingTownId'] ?? null;
         if ($town !== null && (!is_string($town) || !preg_match('/^[a-f0-9-]{36}$/D', $town))) {
             throw new ApiError(422, 'Choose one of your towns.');
         }
-        // Optional, so an older game that only sends the name keeps the player's choice.
+        if (array_key_exists('visitingTownId', $body)) {
+            $values['visiting_town_id'] = $town;
+        }
         $private = $body['anonymousVisits'] ?? null;
         if ($private !== null && !is_bool($private)) {
             throw new ApiError(422, 'Choose whether to visit privately.');
         }
+        if ($private !== null) {
+            $values['anonymous_visits'] = (int) $private;
+        }
+        if (!$values) {
+            return $this->profileData($session['player_id']);
+        }
         $this->database
             ->get()
-            ->transactional(function ($db) use ($session, $name, $town, $private) {
+            ->transactional(function ($db) use ($session, $values, $town, $private) {
                 $db->fetchOne('SELECT id FROM players WHERE id=? FOR UPDATE', [
                     $session['player_id'],
                 ]);
@@ -116,9 +131,6 @@ final class VisitorService
                 ) {
                     throw new ApiError(422, 'Choose one of your towns.');
                 }
-                $values =
-                    ['display_name' => $name, 'visiting_town_id' => $town] +
-                    ($private === null ? [] : ['anonymous_visits' => (int) $private]);
                 if (
                     $db->fetchOne('SELECT player_id FROM player_profiles WHERE player_id=?', [
                         $session['player_id'],
@@ -131,8 +143,32 @@ final class VisitorService
                         ['player_id' => $session['player_id']] + $values,
                     );
                 }
+                if ($private) {
+                    $this->hideOpenVisits($session['player_id']);
+                }
             });
         return $this->profileData($session['player_id']);
+    }
+
+    /** Past visits keep the identity they were made with; the ones still open turn private. */
+    private function hideOpenVisits(string $player): void
+    {
+        $db = $this->database->get();
+        $open = $db->fetchAllAssociative(
+            'SELECT v.id,h.appearance FROM visitor_visits v JOIN towns h ON h.id=v.town_id WHERE v.visitor_key=? AND v.departed_at IS NULL',
+            [$this->auth->visitorKey($player)],
+        );
+        foreach ($open as $visit) {
+            $db->update('visitor_visits', self::UNNAMED + ['era' => $this->hostEra($visit)], [
+                'id' => $visit['id'],
+            ]);
+        }
+    }
+
+    // A visit that names no home town takes the era of the town it is in.
+    private function hostEra(array $host): string
+    {
+        return $this->era(json_decode($host['appearance'] ?? '')->era ?? null);
     }
 
     private function era(mixed $era): string
@@ -182,6 +218,15 @@ final class VisitorService
                 $leaving,
                 $r,
             ) {
+                // The player first, as every account change does: a visitor turning private
+                // meanwhile waits for this visit, then hides it. A sign-out everywhere or an
+                // erasure that came first ends the request.
+                if ($session && !$leaving) {
+                    $db->fetchOne('SELECT id FROM players WHERE id=? FOR UPDATE', [
+                        $session['player_id'],
+                    ]);
+                    $this->auth->recheck($session);
+                }
                 // Same lock as sharing/deletion and saloon: serializes joins, heartbeats,
                 // departures and owner reads without competing with unrelated towns.
                 $host = $db->fetchAssociative(
@@ -337,10 +382,9 @@ final class VisitorService
     private function identity(?array $session, mixed $selected, array $host): array
     {
         $identity = [
-            'name' => '',
+            ...self::UNNAMED,
             'origin_town_id' => null,
-            'town_name' => null,
-            'era' => $this->era(json_decode($host['appearance'])->era ?? null),
+            'era' => $this->hostEra($host),
             'signed_in' => $session ? 1 : 0,
         ];
         if (!$session) {

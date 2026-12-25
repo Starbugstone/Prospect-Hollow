@@ -10,6 +10,7 @@ import { TownActors } from './TownActors';
 import { animalModel } from './TownAnimalModels';
 import { groundHeight } from './TownLandscape';
 import { clamp01, smooth01 } from './TownMath';
+import { buildEffect } from './TownEffect';
 import { addMonumentScaffold, addUnveilingDressing, monumentModel } from './TownMonumentWorks';
 import { AREA_BY_ID, siteYaw } from '../../data/townLandmarks';
 import { eraEvolution } from '../../data/eras';
@@ -25,6 +26,9 @@ export class TownMonumentUnveiling {
   constructor(d, definition) {
     this.d = d;
     this.definition = definition;
+    buildEffect(this, () => this.build(d, definition));
+  }
+  build(d, definition) {
     const area = (this.area = AREA_BY_ID[definition.area]);
     const [x, z] = area.positions[0];
     this.yaw = siteYaw(area);
@@ -243,7 +247,7 @@ export class TownMonumentUnveiling {
     return { eye, focus };
   }
   dispose() {
-    this.actors.dispose();
+    this.actors?.dispose();
     this.d.clearGroup(this.root);
   }
 }

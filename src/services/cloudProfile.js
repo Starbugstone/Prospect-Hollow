@@ -1,3 +1,4 @@
+import { attachmentAttempt, attachmentAttempts } from './attachmentAttempts';
 import { reactive } from 'vue';
 import { Capacitor } from '@capacitor/core';
 import { townStorage, townKey } from './townStorage';
@@ -8,6 +9,7 @@ import { prepareIntegritySnapshot } from './saveIntegrity';
 import { backgroundJson } from './backgroundJson';
 import { waitForSyncIdle } from './syncIdle';
 import { fetchCloudReply } from './backgroundTransport';
+import { problemFrench } from '../i18n';
 const native = Capacitor.isNativePlatform();
 const base = (import.meta.env.VITE_API_BASE ?? '/api/v1').replace(/\/$/, '');
 const unreadableAuth = Symbol('unreadable account record');
@@ -84,9 +86,16 @@ export async function request(
   };
   // Network delivery/decoding also stays off the rendering thread for big saves.
   // Session and town identity checks remain on the owning tab.
-  const response = await backgroundJson.run('fetchText', { url, options }, () =>
-    fetchCloudReply({ url, options }),
-  );
+  problemFrench();
+  const response = await backgroundJson
+    .run('fetchText', { url, options }, () => fetchCloudReply({ url, options }))
+    .catch((cause) => {
+      if (cause?.workerStopped) throw cause;
+      // Offline or timed out: each browser words this differently, in its own language.
+      throw new Error('The server could not be reached. Check your connection and try again.', {
+        cause,
+      });
+    });
   // Hosting may reject oversized requests before the API can return JSON.
   const decoded =
     response.text !== undefined
@@ -100,7 +109,7 @@ export async function request(
       error:
         response.status === 413
           ? 'This save is too large for cloud storage. Your local progress is kept.'
-          : `Cloud saving failed (HTTP ${response.status}). Your local progress is kept.`,
+          : 'Cloud saving failed. Your local progress is kept.',
     };
   });
   if (generation !== epoch || storedGeneration !== storedAuth())
@@ -138,7 +147,13 @@ export function rememberDistinctions(distinctions) {
   cloud.account = { ...cloud.account, distinctions };
   townStorage.account(cloud.account);
 }
+// Whether the stored save is all there is of a town, as the open game reports it.
+let storedInFull = () => true;
+// Saves again after a failure: nothing else does until the player's next action.
+let retrySave = () => {};
 export function configureSync(options) {
+  storedInFull = options.canApply ?? (() => true);
+  retrySave = options.retrySave ?? (() => {});
   const stored = townStorage.auth().account;
   if (stored?.id !== cloud.account?.id || sessionGeneration !== townStorage.auth().generation) {
     resetSession();
@@ -182,9 +197,21 @@ export function refreshAccount() {
   accountRefresh = { generation, promise };
   return promise;
 }
+// A read that started before a change on the server may still show the list without it.
+// Waiting for that read, instead of starting another beside it, keeps it from landing last.
+// `checkSession` belongs to the change: another account may sign in during that wait.
+async function refreshAfterChange(checkSession) {
+  checkSession();
+  await accountRefresh?.promise.catch(() => {});
+  checkSession();
+  return refreshAccount();
+}
 async function fetchAccount() {
   if (!cloud.account || cloud.sessionExpired) return;
-  const generation = townStorage.auth().generation;
+  const { account, generation } = townStorage.auth();
+  // This tab may not know yet that another one signed in to a different account. The answer
+  // would be about that account, and signing out below would end its session.
+  if (account?.id !== cloud.account.id) throw new Error('The account changed. Sign in again.');
   const result = await request('account');
   if (generation !== townStorage.auth().generation)
     throw new Error('The account changed. Sign in again.');
@@ -204,6 +231,7 @@ export async function syncNow({ pull = true, retryRejected = false } = {}) {
   cloud.status = 'syncing';
   cloud.error = '';
   try {
+    retrySave();
     if (retryRejected) {
       const meta = townStorage.activeMeta();
       if (meta?.owner === cloud.account.id)
@@ -255,6 +283,19 @@ export async function logout(all = false) {
   await request(all ? 'auth/revoke-all' : 'auth/logout', {});
   disconnect();
 }
+// Work that waited for a lock belongs to the session that asked for it: another account may
+// have signed in since, here or in another tab.
+function askedBySession() {
+  const asked = epoch,
+    owner = cloud.account?.id,
+    generation = townStorage.auth().generation;
+  return () => {
+    // This tab may not know yet that another one signed in to a different account.
+    const { account, generation: current } = townStorage.auth();
+    if (asked !== epoch || generation !== current || account?.id !== owner)
+      throw new Error('The account changed. Sign in again.');
+  };
+}
 const rejectedCreation = (error) =>
   [413, 422].includes(error.status) ||
   (error.status === 409 && ['name_taken', 'slots_full'].includes(error.data?.code));
@@ -264,11 +305,24 @@ function townName(name) {
     throw new Error('Use 3–24 letters, numbers, spaces, apostrophes or hyphens for the town name.');
   return name;
 }
+// The selected town with all its progress. While something was awaited it may have been
+// played, or another town opened, and that one must never be saved over.
+function storedTown(key, id) {
+  if (townStorage.selectedKey() !== key || townStorage.active()?.meta.id !== id)
+    throw new Error('The selected town changed.');
+  retrySave();
+  if (!storedInFull(id))
+    throw new Error('Your progress is not saving. Keep this page open to continue.');
+  return townStorage.active();
+}
 // Until the outcome is known, a retry keeps the original UUID and exact request.
+// `profile` is a save, or a function that reads it once the request's turn has come.
 export async function createAccountTown(name, profile) {
   const owner = cloud.account?.id;
   if (!owner) throw new Error('Sign in to save this town.');
+  const checkSession = askedBySession();
   return townCoordinator.run(`account-creation:${owner}`, async () => {
+    checkSession();
     const previous = townStorage.state()?.creation;
     const body =
       previous?.owner === owner
@@ -278,9 +332,9 @@ export async function createAccountTown(name, profile) {
             name: townName(name),
             baseRevision: 0,
             uploadId: crypto.randomUUID(),
-            profile: prepareIntegritySnapshot(profile),
+            profile: prepareIntegritySnapshot(typeof profile === 'function' ? profile() : profile),
           };
-    townStorage.creation({ owner, body });
+    townStorage.creation({ owner, body }, owner);
     let result;
     try {
       result = await request('towns', body);
@@ -291,57 +345,101 @@ export async function createAccountTown(name, profile) {
         try {
           result = await request(`towns/${body.townId}`);
         } catch (lookup) {
-          if (lookup.status === 404) townStorage.creation(null);
+          if (lookup.status === 404) townStorage.creation(null, owner);
           throw lookup;
         }
       } else {
-        if (rejectedCreation(error)) townStorage.creation(null);
+        if (rejectedCreation(error)) townStorage.creation(null, owner);
         throw error;
       }
     }
     // Cache the accepted snapshot before forgetting a lost-response receipt.
     await cacheTown(result);
-    await refreshAccount();
-    townStorage.creation(null);
+    await refreshAfterChange(checkSession);
+    // The creation is kept per account: another one's must not be forgotten instead.
+    checkSession();
+    townStorage.creation(null, owner);
     return result;
   });
 }
+/** A check that the town selected now still is, with all its progress stored; returns it. */
+export function selectedTownCheck() {
+  const key = townStorage.selectedKey(),
+    { id } = townStorage.activeMeta();
+  return () => storedTown(key, id);
+}
+/** Saves the progress of the selected town as a new account town. */
+export async function copySelectedTown(name, check = selectedTownCheck()) {
+  const town = await createAccountTown(name, () => check().profile);
+  // Opening the copy leaves this town, so its latest progress must be stored by then too.
+  check();
+  return town;
+}
 export async function attachLocal(name) {
   if (!cloud.account) throw new Error('Sign in to save this town.');
-  const local = townStorage.active(),
-    owner = cloud.account.id;
-  if (local.meta.owner) throw new Error('This town is already attached to an account.');
-  await townCoordinator.run(townStorage.selectedKey(), () =>
-    townCoordinator.run(townKey(local.meta.id, owner), async () => {
-      const known = cloud.towns.find((t) => t.townId === local.meta.id);
-      if (known)
+  const { id, owner: attached } = townStorage.active().meta,
+    owner = cloud.account.id,
+    key = townStorage.selectedKey();
+  if (attached) throw new Error('This town is already attached to an account.');
+  const checkSession = askedBySession();
+  // Whether the account may hold this town now, while its list here does not show it yet.
+  let listStale = false;
+  const attaching = townCoordinator.run(key, () =>
+    townCoordinator.run(townKey(id, owner), async () => {
+      checkSession();
+      const local = storedTown(key, id);
+      // This save-level retry is durable, including an acknowledgment lost during attachment.
+      // Another account never repeats it: the name and the progress were that player's choice.
+      const saved = attachmentAttempt(local.meta, owner);
+      const unfinished = attachmentAttempts(local.meta).filter((other) => other.owner !== owner);
+      const known = cloud.towns.find((t) => t.townId === id);
+      if (known && (!saved || townStorage.get(id, owner)))
         throw new Error(
           'This town is already on your account. Open it from your town list; your local town is kept.',
         );
-      // This save-level retry is durable, including an acknowledgment lost during attachment.
-      const saved = local.meta.attachment;
       const body = saved
         ? saved.body
         : {
-            townId: local.meta.id,
+            townId: id,
             name: townName(name),
             baseRevision: 0,
             uploadId: crypto.randomUUID(),
             profile: prepareIntegritySnapshot(local.profile),
           };
       const sequence = saved?.body === body ? saved.sequence : local.meta.sequence;
-      townStorage.attachment(body, sequence);
+      townStorage.attachment(body, sequence, owner, unfinished);
+      // A reset or an import drops the attempt, even when it brings back the same town.
+      const pending = () =>
+        townStorage.selectedKey() === key &&
+        townStorage.active()?.meta.attachment?.body.uploadId === body.uploadId;
       let result;
       try {
         result = await request('towns', body);
+        listStale = true;
       } catch (error) {
-        if (rejectedCreation(error)) townStorage.attachment(null);
+        // A newer save of this town replaced the attempt, so repeating it can never work.
+        listStale = error.data?.code === 'town_exists';
+        // Another account's attempt is still that player's to finish.
+        const refused = rejectedCreation(error) || listStale;
+        if (refused && pending()) townStorage.attachment(null, null, null, unfinished);
         throw error;
       }
+      // Progress the device could not store during the request must not be left behind. The
+      // stored attempt stays, so trying again finishes it.
+      checkSession();
+      storedTown(key, id);
+      if (!pending()) throw new Error('The selected town changed.');
       townStorage.attach(result, owner, sequence);
     }),
   );
-  await refreshAccount();
+  try {
+    await attaching;
+  } catch (error) {
+    // A failed refresh must not replace the reason the player is told.
+    if (listStale) await refreshAfterChange(checkSession).catch(() => {});
+    throw error;
+  }
+  await refreshAfterChange(checkSession);
   await syncNow();
 }
 export async function reviewRecovery(id, recoveryId) {
@@ -427,7 +525,8 @@ export async function deleteCachedTown(id) {
 // copy is kept but marked missing, so it stays playable and is never uploaded again.
 export async function deleteAccountTown(town, confirmation) {
   return townAction(town.townId, async () => {
-    const owner = cloud.account.id;
+    const owner = cloud.account.id,
+      checkSession = askedBySession();
     const selected = townStorage.selectedKey() === townKey(town.townId, owner);
     const baseRevision = selected
       ? townStorage.get(town.townId, owner).meta.baseRevision
@@ -436,7 +535,7 @@ export async function deleteAccountTown(town, confirmation) {
       await request(`towns/${town.townId}`, { baseRevision, confirmation }, 'DELETE');
     } catch (error) {
       // The town changed elsewhere: show its latest card before another attempt.
-      if (error.status === 409) await refreshAccount().catch(() => {});
+      if (error.status === 409) await refreshAfterChange(checkSession).catch(() => {});
       throw error;
     }
     townStorage.mutate(town.townId, owner, (r) => {
@@ -444,7 +543,7 @@ export async function deleteAccountTown(town, confirmation) {
       r.meta.conflict = null;
     });
     cloud.storageVersion++;
-    await refreshAccount();
+    await refreshAfterChange(checkSession);
   });
 }
 export async function deleteAccount(confirmation) {

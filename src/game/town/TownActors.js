@@ -129,6 +129,10 @@ export class TownActors {
         }
       }
       mesh.count = count;
+      // A batch with nobody in view is skipped whole. Three would otherwise set up a draw
+      // of nothing, and WebGL reads an update range of 0 as the entire buffer.
+      mesh.visible = count > 0;
+      if (!count) continue;
       mesh.instanceMatrix.clearUpdateRanges();
       mesh.instanceMatrix.addUpdateRange(0, count * 16);
       mesh.instanceMatrix.needsUpdate = true;

@@ -29,7 +29,7 @@ import {
   requestTownFrame,
   watchContextLoss,
 } from '../TownRenderer';
-import { updateEventCamera } from '../TownEventCamera';
+import { restoreEventCamera, updateEventCamera } from '../TownEventCamera';
 import { parcelOutlineMesh } from '../TownParcelOutline';
 import { TownPrimitives } from '../TownPrimitives';
 import { smoothBetween } from '../TownMath';
@@ -83,6 +83,7 @@ import {
   moonSpokes,
 } from '../../../data/moonSettlement';
 import { MoonDistricts } from './MoonDistricts';
+import { fitShadowBias } from '../TownShadows';
 import { markerHeight, projectMarker } from '../TownMarkers';
 // Where someone on foot will be a moment from now: a settler's own day, or a touring
 // VIP's route. Anyone else is only seen where they stand.
@@ -553,7 +554,7 @@ export class MoonScene extends TownPrimitives {
     sun.castShadow = true;
     sun.shadow.mapSize.set(this.renderQuality.shadowSize, this.renderQuality.shadowSize);
     Object.assign(sun.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, far: 200 });
-    sun.shadow.normalBias = 0.03;
+    fitShadowBias(sun);
     this.scene.add(sun, sun.target);
     this.sun = sun;
     // Earthshine: a soft blue fill from the valley above the rim.
@@ -1001,13 +1002,18 @@ export class MoonScene extends TownPrimitives {
   }
   setPresentation(definition) {
     if (this.presentation?.definition === definition) return;
-    this.presentation?.dispose();
+    const { presentation } = this;
     this.presentation = null;
-    // The Moon's only event is a monument unveiling on the shared timeline. Buildings
-    // finish with their construction reveal, as in the valley, without a cinematic.
-    if (definition?.id === 'monument-unveiling')
-      this.presentation = moonMonumentPresentation(this, definition);
-    this.requestFrame();
+    try {
+      presentation?.dispose();
+      // The Moon's only event is a monument unveiling on the shared timeline. Buildings
+      // finish with their construction reveal, as in the valley, without a cinematic.
+      if (definition?.id === 'monument-unveiling')
+        this.presentation = moonMonumentPresentation(this, definition);
+    } finally {
+      restoreEventCamera(this);
+      this.requestFrame();
+    }
   }
   presentationFrame(time, still = false) {
     this.presentation?.frame(time, still);

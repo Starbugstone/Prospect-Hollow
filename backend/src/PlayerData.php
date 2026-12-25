@@ -299,11 +299,13 @@ final class PlayerData
                     ];
                 }
             };
+            // Another player's town is named only while it is shared: a name chosen after it
+            // became private was never shown to this visitor.
             $visits = function () use ($db, $key, $time): \Generator {
                 foreach (
                     self::exportRows(
                         $db,
-                        'SELECT h.name AS host,v.id,v.arrived_at,v.departed_at,v.name,v.town_name FROM visitor_visits v JOIN towns h ON h.id=v.town_id WHERE v.visitor_key=?',
+                        'SELECT CASE WHEN h.listed=1 THEN h.name END AS host,v.id,v.arrived_at,v.departed_at,v.name,v.town_name FROM visitor_visits v JOIN towns h ON h.id=v.town_id WHERE v.visitor_key=?',
                         [$key],
                         ['v.arrived_at' => 'ASC', 'v.id' => 'ASC'],
                     )
@@ -322,7 +324,7 @@ final class PlayerData
                 foreach (
                     self::exportRows(
                         $db,
-                        'SELECT t.name,f.created_at,f.town_id FROM town_favourites f JOIN towns t ON t.id=f.town_id WHERE f.player_id=?',
+                        'SELECT CASE WHEN t.listed=1 THEN t.name END AS name,f.created_at,f.town_id FROM town_favourites f JOIN towns t ON t.id=f.town_id WHERE f.player_id=?',
                         [$id],
                         ['f.created_at' => 'ASC', 'f.town_id' => 'ASC'],
                     )
@@ -340,7 +342,7 @@ final class PlayerData
                 foreach (
                     self::exportRows(
                         $db,
-                        'SELECT h.name AS host,t.name AS home,f.found_at FROM ' .
+                        'SELECT CASE WHEN h.listed=1 THEN h.name END AS host,t.name AS home,f.found_at FROM ' .
                             PublicTown::findTable($find) .
                             ' f JOIN towns t ON t.id=f.town_id LEFT JOIN towns h ON h.id=f.host_town_id WHERE f.player_id=? AND f.kind=?',
                         [$id, $find],
@@ -481,7 +483,7 @@ final class PlayerData
         }
         $hash = $this->auth->hash($body['token']);
         $db = $this->database->get();
-        [$previous, $email] = Database::retryOnDeadlock($db, function () use ($db, $hash) {
+        [$previous, $email] = $db->transactional(function () use ($db, $hash) {
             $expired = new ApiError(401, 'This link has expired or was already used.');
             // The player row lock comes first, as in every account operation, then the
             // address's identity lock that a sign-in creating an account also takes.

@@ -10,7 +10,13 @@ import HonourCardRow from '../src/components/honours/HonourCardRow.vue';
 import AccountPanel from '../src/components/account/AccountPanel.vue';
 import TownSlots from '../src/components/account/TownSlots.vue';
 import { provideAccountContext } from '../src/components/account/accountContext';
-import { cloud, deleteAccountTown, refreshAccount, syncNow } from '../src/services/cloudProfile';
+import {
+  attachLocal,
+  cloud,
+  deleteAccountTown,
+  refreshAccount,
+  syncNow,
+} from '../src/services/cloudProfile';
 import { confirmEmailChange } from '../src/services/playerData';
 
 const state = vi.hoisted(() => ({ game: null, selected: 'owner:playing', active: null }));
@@ -22,6 +28,8 @@ vi.mock('../src/services/cloudProfile', async () => {
     deleteAccountTown: vi.fn(),
     syncNow: vi.fn(),
     createAccountTown: vi.fn(),
+    copySelectedTown: vi.fn(),
+    selectedTownCheck: vi.fn(() => () => {}),
     attachLocal: vi.fn(),
     cacheTown: vi.fn(),
     request: vi.fn(),
@@ -35,6 +43,7 @@ vi.mock('../src/services/townStorage', () => ({
     activeMeta: () => state.active?.meta,
     selectedKey: () => state.selected,
     get: vi.fn(() => null),
+    select: vi.fn(),
   },
 }));
 vi.mock('../src/stores/gameStore', () => ({ useGameStore: () => state.game }));
@@ -79,6 +88,7 @@ const node = (type, text = '') => ({
   parent: null,
   addEventListener() {},
   removeEventListener() {},
+  focus() {},
   getRootNode() {
     return this.parent ? this.parent.getRootNode() : this;
   },
@@ -248,6 +258,79 @@ it('keeps deletion of the selected town disabled while its puzzle is active', as
   await settle();
   expect(button(root, 'Delete this town forever').props.disabled).toBe(true);
   expect(deleteAccountTown).not.toHaveBeenCalled();
+});
+
+it.each(['a puzzle started', 'the copied town is no longer stored in full'])(
+  'stays in the selected town when, during the wait, %s',
+  async (change) => {
+    const { copySelectedTown, selectedTownCheck } = await import('../src/services/cloudProfile');
+    const { townStorage } = await import('../src/services/townStorage');
+    state.active.meta.missing = true;
+    let stored = true;
+    selectedTownCheck.mockReturnValueOnce(() => {
+      if (!stored) throw new Error('Your progress is not saving.');
+    });
+    copySelectedTown.mockResolvedValueOnce({ townId: 'copy', name: 'Acre Copy' });
+    syncNow.mockImplementationOnce(async () => {
+      if (change === 'a puzzle started') state.game.sessionActive = true;
+      else stored = false;
+    });
+    const close = vi.fn();
+    let context;
+    const root = mount({
+      setup() {
+        context = provideAccountContext({ changed() {}, close, community() {} });
+        return () => h(TownSlots, { writable: true });
+      },
+    });
+    find(root, (entry) => entry.type === 'form').props.onSubmit({ preventDefault() {} });
+    await settle();
+    expect(syncNow).toHaveBeenCalledOnce();
+    expect(townStorage.select).not.toHaveBeenCalled();
+    expect(close).not.toHaveBeenCalled();
+    expect(context.message.value).toContain(
+      change === 'a puzzle started' ? 'Leave the mine' : 'Your progress is not saving.',
+    );
+  },
+);
+
+it('offers an account to finish its own attachment behind another account’s', async () => {
+  state.active = {
+    meta: {
+      id: 'local',
+      name: 'Acre Hollow',
+      attachment: { owner: 'someone-else', others: [{ owner: 'owner' }] },
+    },
+    profile: { town: { era: 'frontier' } },
+  };
+  // Every slot is used, one of them by this very town.
+  cloud.towns = ['local', 'second', 'third'].map((townId) => ({
+    townId,
+    name: `Town ${townId}`,
+    revision: 1,
+  }));
+  const root = mount({
+    setup() {
+      provideAccountContext({ changed() {}, close() {}, community() {} });
+      return () => h(TownSlots, { writable: true });
+    },
+  });
+  expect(text(root)).toContain('Put it in an empty slot so it is backed up.');
+  expect(button(root, 'Open my account town')).toBeUndefined();
+  button(root, 'Back up “Acre Hollow”').props.onClick();
+  await settle();
+  find(root, (entry) => entry.type === 'form' && text(entry).includes('Back it up')).props.onSubmit(
+    { preventDefault() {} },
+  );
+  await settle();
+  expect(attachLocal).toHaveBeenCalledExactlyOnceWith('Acre Hollow');
+  state.active = {
+    ...state.active,
+    meta: { ...state.active.meta, attachment: { owner: 'someone-else' } },
+  };
+  cloud.storageVersion++;
+  await settle();
+  expect(button(root, 'Open my account town')).toBeTruthy();
 });
 
 it('syncs the town being played after a conflict so a retry uses its latest revision', async () => {
