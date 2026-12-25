@@ -1,4 +1,5 @@
 import { setTownAtmosphere, horizonMaterial } from './TownAtmosphere';
+import { mapSides } from './TownMapHud';
 import { TOWN_CAMERA_POSITION } from '../../data/townCamera';
 
 import { navigationScene, releaseNavigation } from './NavigationDebug';
@@ -528,6 +529,7 @@ export class TownDiorama extends TownPrimitives {
     this.wasHidden = false;
     this.width = width;
     this.height = height;
+    this.mapSides = mapSides(this.canvas);
     this.camera.aspect = width / height;
     this.camera.fov = width / height < 0.7 ? 62 : width / height < 1.1 ? 48 : 40;
     this.camera.updateProjectionMatrix();

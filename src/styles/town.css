@@ -1370,7 +1370,7 @@ html:has(.town-museum[open]) {
 }
 @media (max-width: 600px) {
   .town-map-needs {
-    left: 10px;
+    left: max(10px, env(safe-area-inset-left));
     top: 62px;
     gap: 4px;
   }
@@ -2128,8 +2128,8 @@ html:has(.town-museum[open]) {
 @media (max-width: 599px) {
   .town-map-foot {
     position: absolute;
-    left: 12px;
-    right: 12px;
+    left: var(--map-left, 12px);
+    right: var(--map-right, 12px);
     bottom: calc(var(--town-tab-height, 0px) + 12px);
     z-index: 18;
     display: flex;

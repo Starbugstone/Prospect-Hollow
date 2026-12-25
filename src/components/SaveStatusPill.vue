@@ -328,7 +328,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', outside, true)
   font-size: 12px;
 }
 .save-pill-pop button {
-  min-height: 40px;
+  min-height: 44px;
   padding: 8px 14px;
   border: 1px solid #c9c3ad;
   border-radius: 9px;

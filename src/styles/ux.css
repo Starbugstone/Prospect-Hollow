@@ -340,7 +340,7 @@
     display: inline;
   }
   .mine-header {
-    padding-inline: 8px;
+    padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
     gap: 8px;
     min-height: 60px;
   }

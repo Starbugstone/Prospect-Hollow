@@ -11,45 +11,59 @@ const FIRST_ROW = 12,
 /** The top a map's names keep below, with `rows` rows of header pills. */
 export const mapHudTop = (rows) => FIRST_ROW + rows * (ROW + ROW_GAP) - ROW_GAP + CLEAR;
 
-// The goal pills stack down the right from the third row, 12 px from the edge: the
-// project's (.town-project-goal) at most 230 px wide, the commission's at most 290 px.
-const GOAL_RIGHT = 12,
-  PROJECT_WIDTH = 230,
+// What is pinned to the sides stands 12 px from the edge, or clear of a phone's notch.
+const SIDE = 12;
+/** How far from each side of the map its chrome stands (`--map-left`, `--map-right`). */
+export function mapSides(element) {
+  const style = globalThis.getComputedStyle?.(element);
+  // The browser fills in the inset but may keep the text of `max(12px, 47px)`.
+  const side = (name) =>
+    Math.max(SIDE, ...(style?.getPropertyValue(name).match(/[\d.]+(?=px)/g) ?? []).map(Number));
+  return { left: side('--map-left'), right: side('--map-right') };
+}
+
+// The goal pills stack down the right from the third row: the project's
+// (.town-project-goal) at most 230 px wide, the commission's at most 290 px.
+const PROJECT_WIDTH = 230,
   COMMISSION_WIDTH = 290;
-// A phone's commission pill is one 44 px line at the foot of the map, 12 px from its left
-// edge and 12 px above the tab bar, at most min(100% - 162px, 60% - 16px) of the foot,
-// which is the frame less 24 px (TownCommissionGoal, .town-map-foot). The map's canvas
+// A phone's commission pill is one 44 px line at the foot of the map, beside its left
+// side and 12 px above the tab bar, at most min(100% - 162px, 60% - 16px) of the foot,
+// which is the frame less both sides (TownCommissionGoal, .town-map-foot). The map's canvas
 // already ends above the tab bar, so the pill ends 12 px above the canvas's foot.
-const FOOT_SIDE = 12;
+const FOOT_GAP = 12;
 /**
  * The valley's chrome: its header, the needs row when it shows, and the project and
  * commission pills down the right. A phone keeps the commission pill at the foot of the
  * map instead. `chrome` lists rectangles about their centres, as layoutTownLabels takes them.
  */
-export function mapHud(width, height, { needs = false, project = false, commission = false } = {}) {
+export function mapHud(
+  width,
+  height,
+  { needs = false, project = false, commission = false, left = SIDE, right = SIDE } = {},
+) {
   const top = mapHudTop(needs ? 2 : 1);
   const footed = commission && width < 600;
   const goals = Number(project) + Number(commission && !footed);
   const chrome = [];
   if (goals) {
     const widest = commission && !footed ? COMMISSION_WIDTH : PROJECT_WIDTH;
-    const goalWidth = Math.min(widest, width - GOAL_RIGHT * 2),
+    const goalWidth = Math.min(widest, width - left - right),
       bottom = Math.min(height, mapHudTop(2 + goals));
     chrome.push({
       id: 'hud-goals',
-      x: width - GOAL_RIGHT - goalWidth / 2,
+      x: width - right - goalWidth / 2,
       y: bottom / 2,
       width: goalWidth,
       height: bottom,
     });
   }
   if (footed) {
-    const foot = width - FOOT_SIDE * 2;
+    const foot = width - left - right;
     const footWidth = Math.max(0, Math.min(foot - 162, foot * 0.6 - 16));
-    const bottom = height - FOOT_SIDE;
+    const bottom = height - FOOT_GAP;
     chrome.push({
       id: 'hud-commission-foot',
-      x: FOOT_SIDE + footWidth / 2,
+      x: left + footWidth / 2,
       y: bottom - (ROW + CLEAR) / 2,
       width: footWidth,
       height: ROW + CLEAR,
