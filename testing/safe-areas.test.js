@@ -216,6 +216,17 @@ describe.each(LANDSCAPE)('a phone with insets at $width × $height', (screen) =>
   });
 });
 
+it.each([
+  ['the landing page header', ['.is-town .app-header', '.app-shell.is-town .app-header']],
+  ['the raid banner', ['.town-raid-banner']],
+])('keeps %s clear of a notch on the narrowest screens too', (_, selectors) => {
+  for (const width of [550, 480])
+    for (const side of ['left', 'right']) {
+      const own = winning(town, selectors, 'padding', side, { width, height: 300 });
+      expect(pixels(own, { width }), `${width} ${side}`).toBeGreaterThanOrEqual(INSETS[side]);
+    }
+});
+
 it('reserves the goal pills where they stand beside a notch', () => {
   vi.stubGlobal('getComputedStyle', () => ({
     getPropertyValue: (name) => filled(variable(name)),

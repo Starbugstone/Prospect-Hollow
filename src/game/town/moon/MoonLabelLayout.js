@@ -1,7 +1,7 @@
 import { MOON_FLOOR_RADIUS } from '../../../data/moonSettlement';
 import { layoutTownLabels } from '../TownLabelLayout';
 import { markerPlace } from '../TownMarkers';
-import { mapHudTop } from '../TownMapHud';
+import { mapHud, mapHudTop } from '../TownMapHud';
 
 // The SVG map flattens the Moon's ground: x widens and z becomes y under the crater's tilt.
 export const MOON_MAP_SCALE = Object.freeze([1.3, 1.05]);
@@ -81,8 +81,10 @@ export function moonMapLabel({ id, x, y }, view, box = CRATER_BOX) {
 // Only projection and Moon chrome bounds belong here. Label size, density,
 // priority, collisions and styling follow the same contract as the valley.
 // `avoid` lists what no name may cover (the Quiet Stone), as rectangles in percent of the
-// view about their centres: `{ id, x, y, width, height }`.
-export function layoutMoonLabels(labels, width, height, { avoid = [] } = {}) {
+// view about their centres: `{ id, x, y, width, height }`. `hud` is the chrome TownScene
+// reports for every map: the goal pills shown and how far from the sides they stand.
+export function layoutMoonLabels(labels, width, height, { avoid = [], hud = {} } = {}) {
+  const { chrome } = mapHud(width, height, { ...hud, header: width < 600 ? 3 : 2 });
   const top = width < 600 ? mapHudTop(3) : height < 450 ? 110 : mapHudTop(2);
   const bottom = height - (height < 450 ? 42 : 120);
   const projected = labels.map((label) => ({
@@ -100,6 +102,7 @@ export function layoutMoonLabels(labels, width, height, { avoid = [] } = {}) {
   return layoutTownLabels(projected, width, height, {
     top,
     bottom,
+    chrome,
     avoid: avoid.map((box) => ({
       id: box.id,
       x: (box.x * width) / 100,

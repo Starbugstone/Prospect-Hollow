@@ -88,7 +88,7 @@ export function projectLabelPositions(d) {
     };
   });
   // Names keep clear of the header, the needs row and the goal pills (TownMapHud.js).
-  const hud = mapHud(width, height, { ...d.hud, ...d.mapSides });
+  const hud = mapHud(width, height, d.hud);
   d.onLabels(layoutTownLabels(projected, width, height, hud));
   projectVillager(d);
   projectPlaque(d);

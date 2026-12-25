@@ -22,7 +22,8 @@ export function mapSides(element) {
   return { left: side('--map-left'), right: side('--map-right') };
 }
 
-// The goal pills stack down the right from the third row: the project's
+// The goal pills stack down the right from the third row, or from the fourth below the Moon's
+// header wrapped on a phone: the project's
 // (.town-project-goal) at most 230 px wide, the commission's at most 290 px.
 const PROJECT_WIDTH = 230,
   COMMISSION_WIDTH = 290;
@@ -34,12 +35,19 @@ const FOOT_GAP = 12;
 /**
  * The valley's chrome: its header, the needs row when it shows, and the project and
  * commission pills down the right. A phone keeps the commission pill at the foot of the
- * map instead. `chrome` lists rectangles about their centres, as layoutTownLabels takes them.
+ * map instead. `header` is how many rows the goal pills leave above them. `chrome` lists rectangles about their centres, as layoutTownLabels takes them.
  */
 export function mapHud(
   width,
   height,
-  { needs = false, project = false, commission = false, left = SIDE, right = SIDE } = {},
+  {
+    needs = false,
+    project = false,
+    commission = false,
+    left = SIDE,
+    right = SIDE,
+    header = 2,
+  } = {},
 ) {
   const top = mapHudTop(needs ? 2 : 1);
   const footed = commission && width < 600;
@@ -48,7 +56,7 @@ export function mapHud(
   if (goals) {
     const widest = commission && !footed ? COMMISSION_WIDTH : PROJECT_WIDTH;
     const goalWidth = Math.min(widest, width - left - right),
-      bottom = Math.min(height, mapHudTop(2 + goals));
+      bottom = Math.min(height, mapHudTop(header + goals));
     chrome.push({
       id: 'hud-goals',
       x: width - right - goalWidth / 2,

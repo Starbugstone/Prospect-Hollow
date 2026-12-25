@@ -291,7 +291,7 @@
 @media (max-width: 550px) {
   .is-town .app-header {
     height: 66px;
-    padding: 0 15px;
+    padding: 0 max(15px, env(safe-area-inset-right)) 0 max(15px, env(safe-area-inset-left));
   }
   .is-town .brand span {
     font-size: 10px;
@@ -970,7 +970,7 @@
     grid-template-columns: 1fr auto;
     grid-template-rows: 38px auto;
     height: 104px;
-    padding: 7px 14px;
+    padding: 7px max(14px, env(safe-area-inset-right)) 7px max(14px, env(safe-area-inset-left));
     gap: 5px;
   }
   .is-town .app-header .brand {
@@ -1215,7 +1215,7 @@ html:has(.town-museum[open]) {
   }
   .town-raid-banner {
     grid-template-columns: 1fr auto;
-    padding: 10px 12px;
+    padding: 10px max(12px, env(safe-area-inset-right)) 10px max(12px, env(safe-area-inset-left));
     gap: 4px 8px;
   }
   .town-raid-banner .town-kicker {

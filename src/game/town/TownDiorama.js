@@ -1,5 +1,4 @@
 import { setTownAtmosphere, horizonMaterial } from './TownAtmosphere';
-import { mapSides } from './TownMapHud';
 import { TOWN_CAMERA_POSITION } from '../../data/townCamera';
 
 import { navigationScene, releaseNavigation } from './NavigationDebug';
@@ -355,10 +354,11 @@ export class TownDiorama extends TownPrimitives {
     this.availablePlots = new Set(ids);
     this.render();
   }
-  // The map chrome over the view, `{ needs, project, commission }`: names keep clear of it
+  // The map chrome over the view, `{ needs, project, commission, left, right }`: names keep clear of it
   // (TownMapHud.js).
   setHud(hud) {
-    const key = ['needs', 'project', 'commission'].map((part) => !!hud?.[part]).join();
+    const { needs, project, commission, left, right } = hud ?? {};
+    const key = [!!needs, !!project, !!commission, left, right].join();
     if (key === this.hudKey) return;
     this.hudKey = key;
     this.hud = hud;
@@ -530,7 +530,6 @@ export class TownDiorama extends TownPrimitives {
     this.wasHidden = false;
     this.width = width;
     this.height = height;
-    this.mapSides = mapSides(this.canvas);
     this.camera.aspect = width / height;
     this.camera.fov = width / height < 0.7 ? 62 : width / height < 1.1 ? 48 : 40;
     this.camera.updateProjectionMatrix();

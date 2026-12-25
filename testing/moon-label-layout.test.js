@@ -21,6 +21,11 @@ import {
 } from '../src/data/moonSettlement';
 import { createTown } from '../src/data/town';
 import { areaUnlocked, areasForSettlement } from '../src/data/townLandmarks';
+import { commissionStatus } from '../src/data/commissions';
+import { mapHud } from '../src/game/town/TownMapHud';
+import { moonLotInfo, moonLotName, moonLotStatus } from '../src/game/town/moon/MoonLotStatus';
+import { townLabelRank } from '../src/game/town/TownLabels';
+import { locale } from '../src/i18n';
 
 const label = (id, x, y, visible = true) => ({ id, x, y, visible });
 
@@ -449,4 +454,59 @@ it('publishes relative zoom even when projected anchors do not move', () => {
   expect(updates[1].distance).toBe(5);
   expect(updates[0].labels[0].x).toBe(updates[1].labels[0].x);
   expect(updates[0].labels[0].y).toBe(updates[1].labels[0].y);
+});
+
+it.each(['en', 'fr'])('keeps names clear of the goal pills beside a notch (%s)', (language) => {
+  const before = locale.value;
+  locale.value = language;
+  try {
+    const town = createTown();
+    town.era = 'twin-hollows';
+    town.buildings.earthlightGreenhouse = 3;
+    expect(commissionStatus(town)[0]?.site).toBe('earthlight-conservatory');
+    const width = 852,
+      height = 313;
+    const camera = new PerspectiveCamera(48, width / height, 0.1, 600);
+    camera.position.set(-2, 16, 20);
+    camera.lookAt(new Vector3(-2, 0, -12));
+    camera.updateMatrixWorld(true);
+    const labels = moonLabelAnchors(town).map(({ id, position }) => {
+      const p = position.clone().project(camera);
+      const available = ['open', 'work', 'ready'].includes(moonLotStatus(town, id));
+      return {
+        id,
+        x: 50 * (p.x + 1),
+        y: 50 * (1 - p.y),
+        depth: p.z,
+        visible: Math.abs(p.x) < 1.05 && Math.abs(p.y) < 1.05 && Math.abs(p.z) < 1,
+        width: townLabelWidth(moonLotName(id, town), moonLotInfo(town, id)?.text),
+        rank: townLabelRank({ available }),
+      };
+    });
+    const greenhouse = (hud) =>
+      layoutMoonLabels(labels, width, height, { hud }).find(
+        ({ id }) => id === 'earthlightGreenhouse',
+      );
+    // Its name stands where the commission's pill does, 59 px from the edge.
+    const place = greenhouse({});
+    expect(place.visible).toBe(true);
+    expect((place.x * width) / 100).toBeGreaterThan(width - 59 - 120);
+    expect((place.x * width) / 100).toBeLessThan(width - 59);
+    expect(greenhouse({ commission: true, left: 59, right: 59 }).visible).toBe(false);
+  } finally {
+    locale.value = before;
+  }
+});
+
+it("reserves a phone's project pill below both rows of the Moon's header", () => {
+  const bottom = (hud) => {
+    const [{ y, height }] = mapHud(390, 700, hud).chrome;
+    return y + height / 2;
+  };
+  expect(bottom({ project: true })).toBe(164);
+  expect(bottom({ project: true, header: 3 })).toBe(216);
+  const lot = { ...label('lot', 70, (190 / 700) * 100), width: 90 };
+  const shown = (hud) => layoutMoonLabels([lot], 390, 700, { hud })[0].visible;
+  expect(shown({})).toBe(true);
+  expect(shown({ project: true })).toBe(false);
 });
