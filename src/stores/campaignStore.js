@@ -209,9 +209,11 @@ const levelRecord = (saved) =>
     : null;
 // Another device may have played levels of a later release. This game cannot play or count
 // them, so they stay apart from its own records, and profileData() writes them back. Levels
-// open one after another: a record behind a gap is not such progress.
-function newerLevels(saved) {
+// open one after another: a record behind a gap, in these or in this game's own (`records`),
+// is not such progress.
+function newerLevels(saved, records) {
   const newer = { records: {}, continuousRecords: {} };
+  if (Object.keys(records).length < LEVEL_COUNT) return newer;
   let id = LEVEL_COUNT + 1;
   for (let record; (record = levelRecord(saved?.records?.[id])); id++) newer.records[id] = record;
   // Continuous play also reaches the first level without a record.
@@ -281,7 +283,7 @@ const load = (loaded = localProfile.load(), persistRecovered = true, opening = [
       const record = levelRecord(saved?.records?.[id]);
       if (record) state.records[id] = record;
     }
-    state.newerLevels = newerLevels(saved);
+    state.newerLevels = newerLevels(saved, state.records);
     state.town = queueCampaignPresentations(state.town, state.records);
     // The hammer cap limits what play earns, not what a save holds: support can grant more.
     if (Number.isSafeInteger(saved?.builderHammers) && saved.builderHammers >= 0)

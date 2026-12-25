@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { LEVEL_COUNT } from '../src/data/campaign';
+import { LEVELS_PER_CHAPTER } from '../src/data/chapters';
 import { useGameStore } from '../src/stores/gameStore';
 import { useCampaignStore, freshProfile } from '../src/stores/campaignStore';
 import { localProfile } from '../src/services/localProfile';
@@ -173,13 +174,73 @@ it('keeps them in a backup file and drops them with a reset', () => {
 });
 
 it('saves a town without newer levels exactly as before', () => {
-  const profile = finishedTown();
+  const profile = freshProfile();
+  profile.records = { 1: { score: 700, stars: 3, bestTimeMs: 9000 }, 2: { score: 400, stars: 1 } };
+  profile.continuousRecords = {
+    1: { coins: 20, score: 10, moonstoneGems: 1 },
+    3: { coins: 5, score: 6 },
+  };
   townStorage.save(profile);
   const campaign = useCampaignStore();
   const saved = campaign.profile();
+  // Text the release before newer levels wrote. The emptied parts grow with every release.
+  expect(JSON.stringify({ ...saved, integrity: 0, powers: 0, town: 0, honours: 0 })).toBe(
+    '{"schemaVersion":5,"integrity":0,' +
+      '"records":{"1":{"score":700,"stars":3,"bestTimeMs":9000},"2":{"score":400,"stars":1}},' +
+      '"continuousRecords":{"1":{"coins":20,"score":10,"moonstoneGems":1},"3":{"coins":5,"score":6}},' +
+      '"powers":0,"builderHammers":0,"chestsWithoutBuilderHammer":0,"pendingChests":[],' +
+      '"shopStock":[],"shopVisit":0,"vipReceipts":[],"seenObstacles":[],"seenTips":[],"town":0,' +
+      '"townProjectFocus":"","issuedRun":0,"settledRun":0,"honours":0}',
+  );
+  // Every save would otherwise copy hundreds of records.
   expect(saved.records).toBe(campaign.records);
   expect(saved.continuousRecords).toBe(campaign.continuousRecords);
-  expect(Object.keys(saved)).toEqual(Object.keys(freshProfile()));
+});
+
+it.each([
+  ['a fresh town', (profile) => (profile.records = {})],
+  ['a town with one level missing', (profile) => delete profile.records[LEVEL_COUNT]],
+])('drops newer records of %s', (_name, cut) => {
+  const profile = finishedTown();
+  cut(profile);
+  const own = structuredClone(profile.records);
+  profile.records[NEWER] = { score: 700, stars: 2 };
+  profile.continuousRecords[NEWER] = { coins: 5, score: 5 };
+  profile.continuousRecords[NEWER + 1] = { coins: 5, score: 5 };
+  townStorage.save(profile);
+  const saved = useCampaignStore().profile();
+  expect(saved.records).toEqual(own);
+  expect(saved.continuousRecords).toEqual({});
+});
+
+// The campaign store of this game, or of the release before its last chapter.
+async function release({ older }) {
+  vi.resetModules();
+  const real = await vi.importActual('../src/data/campaign');
+  const CHAPTERS = real.CHAPTERS.slice(0, older ? -1 : undefined);
+  const count = CHAPTERS.length * LEVELS_PER_CHAPTER;
+  vi.doMock('../src/data/campaign', () => ({ ...real, LEVEL_COUNT: count, CHAPTERS }));
+  const { useCampaignStore: use } = await import('../src/stores/campaignStore');
+  vi.doUnmock('../src/data/campaign');
+  setActivePinia(createPinia());
+  return { count, campaign: use() };
+}
+
+it('hands the records to the game once it is updated', async () => {
+  const profile = finishedTown();
+  profile.continuousRecords[LEVEL_COUNT] = { coins: 15, score: 20 };
+  townStorage.save(profile);
+  const before = await release({ older: true });
+  expect(before.campaign.completedCount).toBe(before.count);
+  expect(before.count).toBeLessThan(LEVEL_COUNT);
+  before.campaign.markTipSeen('mine');
+  const { count, campaign } = await release({ older: false });
+  expect(count).toBe(LEVEL_COUNT);
+  expect(campaign.seenTips).toEqual(['mine']);
+  expect(campaign.records).toEqual(profile.records);
+  expect(campaign.continuousRecords).toEqual(profile.continuousRecords);
+  expect(campaign.newerLevels).toEqual({ records: {}, continuousRecords: {} });
+  expect(campaign.completedCount).toBe(LEVEL_COUNT);
 });
 
 it('ignores records no release could have written', () => {
