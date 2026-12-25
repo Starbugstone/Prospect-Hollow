@@ -30,7 +30,8 @@ button {
   cursor: pointer;
   color: inherit;
 }
-button:disabled {
+button:disabled,
+button[aria-disabled='true'] {
   cursor: default;
 }
 button,
@@ -339,7 +340,8 @@ p {
   background: #463053;
   transform: translateY(-2px);
 }
-.powerup-button:disabled {
+.powerup-button:disabled,
+button[aria-disabled='true'] {
   opacity: 0.4;
 }
 /* Targeted powers can be dragged onto the board; keep the gesture off page scrolling. */

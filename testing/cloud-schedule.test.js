@@ -22,7 +22,7 @@ const CommunityPanel = {
 const settle = async () => {
   for (let i = 0; i < 8; i++) await nextTick();
 };
-let full, unmount, campaign, game, townStorage, shell, root, keepProgress;
+let full, refuses, unmount, campaign, game, townStorage, shell, root, keepProgress;
 
 const remote = (revision, coins) => ({
   townId: '11111111-1111-4111-8111-111111111111',
@@ -38,6 +38,7 @@ beforeEach(async ({ task }) => {
   vi.resetModules();
   const saves = new Map();
   full = false;
+  refuses = () => false;
   cloudTown = remote(1, 5);
   vi.stubGlobal('localStorage', {
     get length() {
@@ -46,7 +47,7 @@ beforeEach(async ({ task }) => {
     key: (index) => [...saves.keys()][index] ?? null,
     getItem: (key) => saves.get(key) ?? null,
     setItem: (key, value) => {
-      if (full) throw new DOMException('Storage is full', 'QuotaExceededError');
+      if (full || refuses(value)) throw new DOMException('Storage is full', 'QuotaExceededError');
       saves.set(key, value);
     },
     removeItem: (key) => saves.delete(key),
@@ -159,9 +160,28 @@ it('stores the open town before a page reload, or says that it cannot', async ()
   full = false;
   expect(keepProgress()).toBe(true);
   expect(campaign.saveWarning).toBe('');
-  // A town opened read-only never stores what is played.
+  // A town from a newer version stores nothing here: the reload fetches that version.
   campaign.readOnly = true;
+  full = true;
+  expect(keepProgress()).toBe(true);
+});
+
+it('keeps an unfinished puzzle before a page reload, or says that it cannot', async () => {
+  game.setAudioManager(null);
+  game.bootstrap();
+  game.startLevel(1);
+  // The town fits on the device, but not with the board beside it.
+  refuses = (value) => value.includes('"handoff":{');
   expect(keepProgress()).toBe(false);
+  expect(campaign.saveWarning).toBe('');
+  expect(townStorage.handoff()).toBeNull();
+  refuses = () => false;
+  expect(keepProgress()).toBe(true);
+  expect(townStorage.handoff()).toMatchObject({ kept: true, state: { runId: game.runId } });
+  // A won puzzle is already paid: only its town is stored.
+  game.levelCleared = true;
+  refuses = (value) => value.includes('"handoff":{');
+  expect(keepProgress()).toBe(true);
 });
 
 it('saves again before a sync, so a newer cloud save can load after a failed save', async () => {

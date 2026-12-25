@@ -35,9 +35,9 @@ export function useGraphicsRecovery({ scene, release, restart, fail }) {
   }
   return {
     canvasVersion,
-    /** The map's code could not be downloaded: only a page reload can fetch it. */
+    /** The map's code could not be downloaded: only a page reload fetches it for sure. */
     needsReload,
-    /** Imports the map's scene. Browsers never download a failed chunk again. */
+    /** Imports the map's scene. Most browsers never download a failed chunk again. */
     async load(loader) {
       try {
         return await loadCode(loader);

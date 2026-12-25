@@ -329,10 +329,11 @@
 const props = defineProps({ suspended: Boolean, resumePuzzle: Function });
 import MineTip from './components/MineTip.vue';
 import { t } from './i18n';
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
 import { asyncGameView } from './services/asyncGameView';
+import { sharedLoader } from './services/loadCode';
 const TownView = asyncGameView(
-  () => import('./components/town/TownView.vue'),
+  sharedLoader(() => import('./components/town/TownView.vue')),
   'Loading your village…',
 );
 import { loadVictory, prefetchBoard } from './game/phaser/loadBoard';
@@ -366,6 +367,7 @@ import { mineThemeAppearance } from './data/mineThemes';
 import ObstacleGuide from './components/ObstacleGuide.vue';
 import { prepareBreaks } from './services/puzzleBreaks';
 import { isPlayRoute, navigate, syncTownParam } from './services/appRoute';
+import { PLAYER_PLACE } from './composables/usePageReload';
 
 const game = useGameStore();
 const campaign = useCampaignStore();
@@ -433,6 +435,13 @@ const resetProgress = () => {
   if (campaign.resetProgress()) resumeImportedVillage();
 };
 const settings = useSettingsStore();
+provide(PLAYER_PLACE, () => [
+  view.value,
+  game.sessionActive,
+  game.sessionVersion,
+  props.suspended,
+  settings.isSettingsOpen,
+]);
 const audio = useAudio();
 const mobileDetailsOpen = ref(false);
 const mineHeaderHeight = ref(64);

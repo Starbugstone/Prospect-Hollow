@@ -2,16 +2,21 @@ import { readFileSync } from 'node:fs';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { ESLint } from 'eslint';
 import { createPinia, setActivePinia } from 'pinia';
+import { h, ref } from 'vue';
+import App from '../src/App.vue';
 import HonourCollectionHost from '../src/components/honours/HonourCollectionHost.vue';
 import TownMoonView from '../src/components/town/TownMoonView.vue';
 import TownScene from '../src/components/town/TownScene.vue';
 import { useHonourNavigation } from '../src/composables/useHonourNavigation';
-import { KEEP_PROGRESS, PAGE_MARKERS } from '../src/composables/usePageReload';
+import { KEEP_PROGRESS, PAGE_MARKER, usePageReload } from '../src/composables/usePageReload';
 import { useGraphicsRecovery } from '../src/composables/useGraphicsRecovery';
+import { MOON_SETTLEMENT } from '../src/data/settlements';
 import { createTown } from '../src/data/town';
 import { loadFrench, problemFrench, setLocale, t } from '../src/i18n';
 import { asyncGameDialog } from '../src/services/asyncGameView';
 import { loadCode } from '../src/services/loadCode';
+import { useGameStore } from '../src/stores/gameStore';
+import { useSettingsStore } from '../src/stores/settingsStore';
 import {
   clientComponent,
   findNode,
@@ -35,7 +40,7 @@ vi.mock('../src/components/LazyDialogStatus.vue', async (importOriginal) => {
 });
 
 let unmount, page, clock;
-const gamePage = async () => ({ ok: true, text: async () => PAGE_MARKERS.join('') });
+const gamePage = async () => ({ ok: true, text: async () => `${PAGE_MARKER} />` });
 beforeAll(() => Promise.all([loadFrench(), problemFrench()]));
 beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -201,7 +206,7 @@ it.each(VIEWS)('keeps the game while the page cannot be reached (%s)', async (na
     () => Promise.reject(new TypeError('Failed to fetch')),
     async () => ({ ok: false, status: 503 }),
     // A hotel's sign-in or a maintenance page also answers.
-    async () => ({ ok: true, text: async () => '<title>Welcome</title><div id="app">' }),
+    async () => ({ ok: true, text: async () => '<title>Prospect Hollow</title><div id="app">' }),
   ]) {
     page.mockImplementation(answer);
     await tap('Recharger le jeu');
@@ -279,7 +284,7 @@ it('asks for the page once, whichever notices are open', async () => {
   page.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
   const reloading = first.tap('Reload the game');
   await settle();
-  expect(button(second.root, 'Reload the game').props.disabled).toBe(true);
+  expect(button(second.root, 'Reload the game').props['aria-disabled']).toBe(true);
   await second.tap('Reload the game');
   expect(page).toHaveBeenCalledOnce();
   answer(await gamePage());
@@ -288,29 +293,152 @@ it('asks for the page once, whichever notices are open', async () => {
   closeFirst();
 });
 
-it('knows the game’s page by what every release of it has', () => {
-  const html = readFileSync('index.html', 'utf8');
-  for (const marker of PAGE_MARKERS) expect(html).toContain(marker);
+it.each(['index.html', 'admin.html'])('knows %s by its mark, which never changes', (file) => {
+  expect(readFileSync(file, 'utf8')).toContain('<meta name="prospect-hollow-page" />');
+  expect(PAGE_MARKER).toBe('<meta name="prospect-hollow-page"');
 });
 
-it('closes a dialog whose download stalls, then offers the reload', async () => {
-  vi.useFakeTimers();
+it('gives up a page that does not answer within eight seconds', async () => {
+  const { root, tap } = await missingView('dialog');
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   try {
-    const close = vi.fn();
-    const Slow = asyncGameDialog(() => new Promise(() => {}), 'Town Honours');
-    const mounted = mountComponent(Slow, { onClose: close });
-    unmount = mounted.unmount;
-    expect(button(mounted.root, '×')).toBeFalsy();
-    await vi.advanceTimersByTimeAsync(500);
-    expect(nodeText(mounted.root)).toContain('Loading…');
-    button(mounted.root, '×').props.onClick();
-    expect(close).toHaveBeenCalledOnce();
-    expect(button(mounted.root, 'Reload the game')).toBeFalsy();
-    await vi.advanceTimersByTimeAsync(15000);
-    expect(button(mounted.root, 'Reload the game')).toBeTruthy();
+    page.mockImplementation(
+      (_, { signal }) =>
+        new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason))),
+    );
+    const reloading = tap('Reload the game');
+    await vi.advanceTimersByTimeAsync(7900);
+    expect(button(root, 'Reload the game').props['aria-disabled']).toBe(true);
+    expect(nodeText(root)).not.toContain('cannot be reached');
+    await vi.advanceTimersByTimeAsync(200);
+    await reloading;
+    expect(nodeText(root)).toContain('The game cannot be reached right now.');
+    expect(button(root, 'Reload the game').props['aria-disabled']).toBe(false);
+    expect(location.reload).not.toHaveBeenCalled();
   } finally {
     vi.useRealTimers();
   }
+});
+
+it('closes a dialog whose download stalls for good, then offers the reload', async () => {
+  vi.useFakeTimers();
+  try {
+    let arrive;
+    const opener = { isConnected: true, focus: vi.fn() };
+    document.activeElement = opener;
+    const Slow = asyncGameDialog(
+      () => new Promise((resolve) => (arrive = resolve)),
+      'Town Honours',
+    );
+    const open = ref(true);
+    const mounted = mountComponent({
+      render: () => (open.value ? h(Slow, { onClose: () => (open.value = false) }) : null),
+    });
+    unmount = mounted.unmount;
+    const dialog = () => findNode(mounted.root, (node) => node.type === 'dialog');
+    expect(dialog()).toBeFalsy();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(nodeText(mounted.root)).toContain('Loading…');
+    button(mounted.root, '×').props.onClick();
+    await settle();
+    expect(dialog()).toBeFalsy();
+    expect(opener.focus).toHaveBeenCalledOnce();
+    // Opened again, the same download still stalls until the reload is offered.
+    open.value = true;
+    await vi.advanceTimersByTimeAsync(500);
+    expect(button(mounted.root, 'Reload the game')).toBeFalsy();
+    await vi.advanceTimersByTimeAsync(15000);
+    expect(button(mounted.root, 'Reload the game')).toBeTruthy();
+    opener.focus.mockClear();
+    button(mounted.root, '×').props.onClick();
+    await settle();
+    // What arrives after the player closed it opens nothing.
+    arrive({ render: () => h('dialog') });
+    await settle();
+    expect(dialog()).toBeFalsy();
+    expect(opener.focus).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('never opens a dialog without its styles, which Vite reports as loaded the next time', async () => {
+  // The rule holds until the page is reloaded, so this test gets a page of its own.
+  vi.resetModules();
+  const { asyncGameDialog } = await import('../src/services/asyncGameView');
+  const { sharedLoader } = await import('../src/services/loadCode');
+  const view = { render: () => h('dialog', 'unstyled') };
+  const loaded = sharedLoader(async () => 'loaded before');
+  await loaded();
+  const load = vi
+    .fn(async () => view)
+    .mockRejectedValueOnce(new Error('Unable to preload CSS for /assets/HonourCollection.css'));
+  // The two hosts of one dialog, and another dialog that needs the same file.
+  const hosts = [load, load, async () => view].map((loader) => asyncGameDialog(loader, 'Honours'));
+  for (const Host of [hosts[0], ...hosts]) {
+    const mounted = mountComponent(Host);
+    await vi.waitFor(() => expect(button(mounted.root, 'Reload the game')).toBeTruthy());
+    expect(nodeText(mounted.root)).not.toContain('unstyled');
+    mounted.unmount();
+  }
+  expect(await loaded()).toBe('loaded before');
+});
+
+// Where a player can go while the check of a reload runs, by the App's own functions.
+const APP = 'src/App.vue';
+it.each([
+  ['the mine', ({ game }) => game.$patch({ sessionActive: true, sessionVersion: 5 })],
+  ['home', ({ state }) => state.showHome()],
+  ['the settings', () => useSettingsStore().toggleSettings(true)],
+])('cancels a reload when the player goes to %s before the page answers', async (_, go) => {
+  vi.stubGlobal('history', { pushState() {}, replaceState() {} });
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  vi.stubGlobal(
+    'location',
+    Object.assign(new URL('https://hollow.test/play'), { reload: vi.fn() }),
+  );
+  let state, reload;
+  const Shell = clientComponent(App, APP, '<Notice />', (setup) => (state = setup));
+  Shell.components = {
+    Notice: {
+      setup() {
+        reload = usePageReload();
+        return () => null;
+      },
+    },
+  };
+  ({ unmount } = mountComponent(Shell, {}, { pinia }));
+  const game = useGameStore();
+  game.setAudioManager(null);
+  let answer;
+  page.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+  const reloading = reload.reload();
+  expect(reload.checking.value).toBe(true);
+  go({ game, state });
+  expect(page.mock.lastCall[1].signal.aborted).toBe(true);
+  expect(reload.checking.value).toBe(false);
+  answer(await gamePage());
+  await reloading;
+  expect(location.reload).not.toHaveBeenCalled();
+  expect(reload.notice.value).toBe('');
+  // Asked for again where the player is now, it reloads.
+  page.mockImplementation(gamePage);
+  await reload.reload();
+  expect(location.reload).toHaveBeenCalledOnce();
+});
+
+it('cancels the valley’s reload when another map covers it', async () => {
+  const { root, state } = valley();
+  await vi.waitFor(() => expect(notice(root)).toBeTruthy());
+  let answer;
+  page.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+  const reloading = button(root, 'Reload the game').props.onClick();
+  state.shown.value = MOON_SETTLEMENT;
+  expect(state.covered.value).toBe(true);
+  answer(await gamePage());
+  await reloading;
+  expect(location.reload).not.toHaveBeenCalled();
 });
 
 it('logs code that arrived and then failed as an error, a missing file not', async () => {
@@ -346,16 +474,20 @@ it('keeps a lazy view without a reload out of the game', async () => {
     `export const open = () => ${load};\n`,
     `export default wrap(() => ${load});\n`,
     `export default recovery.load(() => ${load});\n`,
+    `export default asyncGameView(() => ${load}, 'Loading…');\n`,
   ]) {
     const [message] = await lint(panel, code);
     expect(message, code).toContain('asyncGameDialog');
   }
   for (const file of [panel, 'src/game/engine/newRule.js'])
-    expect((await lint(file, 'location.reload();\n'))[0]).toContain('usePageReload');
+    for (const owner of ['', 'window.', 'globalThis.', 'document.', 'frame.contentWindow.'])
+      expect((await lint(file, `${owner}location.reload();\n`))[0], owner).toContain(
+        'usePageReload',
+      );
   expect((await lint('src/game/engine/newRule.js', 'Math.random();\n'))[0]).toContain('gameRandom');
   for (const code of [
     "import { ref } from 'vue';\nexport default ref(0);\n",
-    `export default asyncGameView(() => ${load}, 'Loading…');\n`,
+    `export default asyncGameView(sharedLoader(() => ${load}), 'Loading…');\n`,
     "export default () => import('./data.json');\n",
   ])
     expect(await lint(panel, code), code).toEqual([]);

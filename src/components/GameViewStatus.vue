@@ -22,7 +22,7 @@
         )
       }}
     </p>
-    <button v-if="failed" :disabled="checking" @click="reload">{{ t(reloadLabel) }}</button>
+    <button v-if="failed" :aria-disabled="checking" @click="reload">{{ t(reloadLabel) }}</button>
   </component>
 </template>
 <script setup>

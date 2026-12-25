@@ -22,7 +22,7 @@
       </p>
       <p v-else>{{ t('The village needs 3D graphics, which could not start on this device.') }}</p>
       <span>
-        <button v-if="needsReload" type="button" :disabled="checking" @click="reload">
+        <button v-if="needsReload" type="button" :aria-disabled="checking" @click="reload">
           {{ t(reloadLabel) }}
         </button>
         <button v-else type="button" @click="retryGraphics">{{ t('Try again') }}</button>
@@ -822,7 +822,14 @@ function showUnavailable(error) {
   if (props.raid) emit('raid-phase', 'The raid has passed');
   console.warn('3D town unavailable.', error);
 }
-const { reload, checking, notice, label: reloadLabel } = usePageReload();
+const {
+  reload,
+  checking,
+  notice,
+  label: reloadLabel,
+} = usePageReload({
+  covered: () => covered.value,
+});
 function retryGraphics() {
   unavailable.value = false;
   resetSceneState();

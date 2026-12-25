@@ -47,13 +47,14 @@ const SHARED_GESTURES = {
   ],
 };
 const USE_ASYNC_GAME_VIEW =
-  'Use asyncGameView or asyncGameDialog from src/services/asyncGameView.js, which offer a reload when the download fails.';
+  'Use asyncGameDialog, or asyncGameView with a sharedLoader (src/services/loadCode.js): they offer a reload when the download fails and never open a view without its styles.';
 const RECOVERING_VIEWS = {
   paths: [{ name: 'vue', importNames: ['defineAsyncComponent'], message: USE_ASYNC_GAME_VIEW }],
 };
 const USE_PAGE_RELOAD = {
-  object: 'location',
-  property: 'reload',
+  // Bare, and through window, globalThis, document or any other owner of a location.
+  selector:
+    'MemberExpression[property.name="reload"]:matches([object.name="location"], [object.property.name="location"])',
   message:
     'Use usePageReload from src/composables/usePageReload.js, which keeps the game while the page cannot be reached or progress is not saved.',
 };
@@ -121,15 +122,16 @@ export default [
         ...[
           `:not(ArrowFunctionExpression) > ${COMPONENT_IMPORT}`,
           `:not(CallExpression) > ArrowFunctionExpression > ${COMPONENT_IMPORT}`,
-          `CallExpression[callee.name!=/^(asyncGameView|asyncGameDialog|lazyPage|sharedLoader)$/] > ArrowFunctionExpression > ${COMPONENT_IMPORT}`,
+          `CallExpression[callee.name!=/^(asyncGameDialog|lazyPage|sharedLoader)$/] > ArrowFunctionExpression > ${COMPONENT_IMPORT}`,
         ].map((selector) => ({ selector, message: USE_ASYNC_GAME_VIEW })),
+        USE_PAGE_RELOAD,
       ],
-      'no-restricted-properties': ['error', USE_PAGE_RELOAD],
     },
   },
   {
+    // Loads no view of its own.
     files: ['src/composables/usePageReload.js'],
-    rules: { 'no-restricted-properties': 'off' },
+    rules: { 'no-restricted-syntax': 'off' },
   },
   {
     // Puzzles replay from a seed and the player's moves: rules roll gameRandom. Animation may use Math.random.
@@ -138,7 +140,6 @@ export default [
     rules: {
       'no-restricted-properties': [
         'error',
-        USE_PAGE_RELOAD,
         {
           object: 'Math',
           property: 'random',

@@ -226,7 +226,7 @@
       <!-- The flat map stands in for 3D code that could not be downloaded. -->
       <div v-if="needsReload" class="town-moon-reload" role="alert">
         <span>{{ t(notice || 'This view could not load') }}</span>
-        <button type="button" class="town-moon-back" :disabled="checking" @click="reload">
+        <button type="button" class="town-moon-back" :aria-disabled="checking" @click="reload">
           {{ t(reloadLabel) }}
         </button>
       </div>

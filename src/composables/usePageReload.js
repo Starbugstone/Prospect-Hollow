@@ -1,14 +1,17 @@
-import { computed, inject, onScopeDispose, ref } from 'vue';
+import { computed, inject, onScopeDispose, ref, watch } from 'vue';
 
-// CloudRoot provides both: the first saves the open town and tells whether everything is
-// stored, the second runs just before the page goes.
+// CloudRoot provides both: the first saves the open town and an unfinished puzzle and tells
+// whether everything is stored, the second runs just before the page goes.
 export const KEEP_PROGRESS = 'keepProgress';
 export const BEFORE_RELOAD = 'beforeReload';
+// App provides where the player is: the screen, the puzzle and what lies over them.
+export const PLAYER_PLACE = 'playerPlace';
 const CHECK_TIME = 8000;
 // A second tap this soon after a warning appeared was meant for what stood there before.
 const READING_TIME = 700;
-// What every release of the page has. A hotel's sign-in or a maintenance page also answers.
-export const PAGE_MARKERS = ['<title>Prospect Hollow</title>', '<div id="app">'];
+// What every release of index.html and admin.html has, now and later: a game left open for
+// months looks for it too. A hotel's sign-in or a maintenance page also answers, without it.
+export const PAGE_MARKER = '<meta name="prospect-hollow-page"';
 // One reload at a time, whichever notice asked for it.
 const checking = ref(false);
 
@@ -21,8 +24,7 @@ async function pageAnswers(check) {
       cache: 'no-store',
       signal: check.signal,
     });
-    const text = page.ok ? await page.text() : '';
-    return PAGE_MARKERS.every((marker) => text.includes(marker));
+    return page.ok && (await page.text()).includes(PAGE_MARKER);
   } catch {
     return false;
   } finally {
@@ -33,24 +35,35 @@ async function pageAnswers(check) {
 /**
  * The one way a notice reloads the page. It holds back, with the reason in `notice`, while
  * the page cannot be reached or while progress is not saved; the player can then reload
- * anyway. Show `notice` in place of the notice's own text, and `label` on the button.
+ * anyway. Show `notice` in place of the notice's own text, and `label` on the button. Bind
+ * `checking` to its aria-disabled: disabling the button would drop the keyboard focus.
+ *
+ * A player who goes elsewhere during the check no longer waits for the reload, so it is
+ * cancelled. `covered()` tells whether something the App does not know of hides the notice.
  */
-export function usePageReload() {
+export function usePageReload({ covered = () => false } = {}) {
   const keepProgress = inject(KEEP_PROGRESS, () => true),
-    beforeReload = inject(BEFORE_RELOAD, () => {});
+    beforeReload = inject(BEFORE_RELOAD, () => {}),
+    place = inject(PLAYER_PLACE, () => []);
   const unreachable = ref(false),
     unsaved = ref(false);
   let check = null,
-    warnedAt = 0,
-    gone = false;
+    warnedAt = 0;
+  // Its late answer then changes nothing.
+  const cancel = () => {
+    if (!check) return;
+    check.abort();
+    check = null;
+    checking.value = false;
+  };
+  watch(() => [covered(), ...place()], cancel, { flush: 'sync' });
   const reconnected = () => {
     unreachable.value = false;
     window.removeEventListener('online', reconnected);
   };
   // A notice the player closed, or that the view replaced after all, reloads nothing.
   onScopeDispose(() => {
-    gone = true;
-    check?.abort();
+    cancel();
     if (unreachable.value) reconnected();
   });
   return {
@@ -66,14 +79,15 @@ export function usePageReload() {
       unsaved.value && !unreachable.value ? 'Reload anyway' : 'Reload the game',
     ),
     async reload() {
-      if (checking.value || gone) return;
+      if (checking.value) return;
       const warned = unsaved.value && !unreachable.value;
       if (warned && performance.now() - warnedAt < READING_TIME) return;
       checking.value = true;
-      check = new AbortController();
-      const answers = await pageAnswers(check);
+      const asked = (check = new AbortController());
+      const answers = await pageAnswers(asked);
+      if (check !== asked) return;
+      check = null;
       checking.value = false;
-      if (gone) return;
       unreachable.value = !answers;
       if (!answers) return window.addEventListener('online', reconnected);
       unsaved.value = !keepProgress();

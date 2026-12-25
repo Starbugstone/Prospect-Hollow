@@ -124,7 +124,8 @@ describe('opening the board', () => {
     });
     const preload = await vitePreload();
     const results = () => preload(async () => 'results', ['assets/results.css']);
-    const load = loader.sharedLoader(results);
+    const { sharedLoader } = await import('../src/services/loadCode');
+    const load = sharedLoader(results);
     await expect(load()).rejects.toThrow('Unable to preload CSS');
     await expect(results()).resolves.toBe('results');
     await expect(load()).rejects.toThrow('Unable to preload CSS');

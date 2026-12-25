@@ -283,11 +283,15 @@ const recoveryToast = computed(
     (activeMeta.value.conflict || activeMeta.value.desyncNotice) &&
     !recoveryOpen.value,
 );
-// Before a reload: true once the open town is stored, or when there is nothing to store. A
-// town opened read-only never stores what is played.
+// Before a reload: true once the open town and its unfinished puzzle are stored, or when there
+// is nothing to store. A town from a newer version is read-only: it stores nothing here, and
+// the reload is what fetches the version that can.
 provide(
   KEEP_PROGRESS,
-  () => !ready.value || (!campaign.readOnly && (!campaign.saveWarning || campaign.save())),
+  () =>
+    !ready.value ||
+    campaign.readOnly ||
+    ((!campaign.saveWarning || campaign.save()) && puzzleKeeper.keptForReload()),
 );
 // The address gives up an emailed link at once, for it signs in whoever has it. A reload that
 // fetches the missing panel gets it back, and takes it out again.
