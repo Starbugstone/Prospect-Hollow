@@ -624,3 +624,40 @@ it('offers the automatic hint on a restored board that took long to load', () =>
     vi.useRealTimers();
   }
 });
+
+it('never opens a kept board on a save that was imported since', () => {
+  const tab = open();
+  startPuzzle(tab);
+  const { game } = tab;
+  hide();
+  discard(tab);
+  expect(kept()).not.toBeNull();
+  // The same town's backup, with the same run still open.
+  townStorage.import(townStorage.active().profile);
+  expect(kept()).toBeNull();
+  expect(open().game.sessionActive).toBe(false);
+  expect(game.sessionActive).toBe(true);
+});
+
+it('never takes a board of another game version for its own after a reload', () => {
+  const tab = open();
+  startPuzzle(tab);
+  const transfer = tab.game.captureHandoff();
+  discard(tab);
+  // Handed over by a window whose level was different, or that did not say.
+  for (const rules of ['another-version', undefined]) {
+    townStorage.handoff({ ...transfer, rules });
+    const received = open();
+    expect(received.game.sessionActive).toBe(true);
+    draw(received);
+    hide();
+    discard(received);
+    expect(open().game.sessionActive).toBe(false);
+  }
+  townStorage.handoff(transfer);
+  const received = open();
+  draw(received);
+  hide();
+  discard(received);
+  expect(open().game.sessionActive).toBe(true);
+});

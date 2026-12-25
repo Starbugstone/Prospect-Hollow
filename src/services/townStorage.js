@@ -589,6 +589,8 @@ export function createTownStorage({
         restoreIntent: current.meta.owner ? crypto.randomUUID() : null,
         updatedAt: Date.now(),
       };
+      // A puzzle stored with the replaced save is not one of this save.
+      delete current.meta.handoff;
       current.profile = profile;
       persist(current);
     },

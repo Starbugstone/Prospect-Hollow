@@ -29,6 +29,8 @@ export const useGameStore = defineStore('game', {
     inputPaused: false,
     // A restored puzzle whose board is not on screen yet: it takes no move or power.
     awaitingBoard: false,
+    // The fingerprint of the level the board was made for (levelRules in levelSession.js).
+    boardRules: null,
     // Plain arrays, replaced on every committed move (see ./game/boardData).
     board: plain([]),
     tiles: plain([]),

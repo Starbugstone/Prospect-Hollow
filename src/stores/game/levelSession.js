@@ -81,7 +81,7 @@ export function captureHandoff(store) {
   store.syncRunClock(false);
   return jsonCopy({
     version: 1,
-    rules: levelRules(store.currentLevelId),
+    rules: store.boardRules,
     state: Object.fromEntries(HANDOFF_FIELDS.map((key) => [key, store[key]])),
     elapsedMs: store.elapsedMs,
     clockStarted: store.playClock.started,
@@ -134,6 +134,8 @@ export function restoreHandoff(store, snapshot) {
       activeBonusMode: null,
       powerInUse: null,
       inputPaused: true,
+      // Its own window's, which may run another version of the level.
+      boardRules: snapshot.rules ?? null,
     }),
   );
   resumeRunLog(store);
@@ -202,6 +204,7 @@ export function startLevel(store, levelId, mode = 'normal', { seed } = {}) {
   store.awaitingBoard = false;
   store.speedTargetMs = config.speedTargetMs ?? 0;
   store.currentLevelId = config.id;
+  store.boardRules = trial ? null : levelRules(config.id);
   clearReshuffleNotice(store);
   store.sessionActive = true;
   // Start audio in the mine-entry gesture, before renderer/paint callbacks.
