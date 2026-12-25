@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import VictoryModal from '../src/components/VictoryModal.vue';
 import { OVERFLOW_COINS, bonusCapacity } from '../src/data/rewards';
 import { localProfile } from '../src/services/localProfile';
+import { createPuzzleKeeper, restorePuzzle } from '../src/services/puzzleKeeper';
 import { townStorage } from '../src/services/townStorage';
 import { useCampaignStore } from '../src/stores/campaignStore';
 import { useGameStore } from '../src/stores/gameStore';
@@ -44,13 +45,10 @@ function window(name) {
       use();
       opened.campaign.reloadLocal();
     },
-    own() {
+    own({ inGame = true } = {}) {
       owner = name;
       opened.refresh();
-      const puzzle = townStorage.handoff();
-      if (!puzzle) return;
-      opened.game.restoreHandoff(puzzle);
-      townStorage.handoff(null);
+      return restorePuzzle(opened.game, { inGame });
     },
   });
 }
@@ -60,9 +58,8 @@ const owned = ({ town, powers, integrity }) => ({
   claims: integrity.actions.filter(({ kind }) => kind === 'chest-claim').length,
 });
 // The puzzle is won and its chest, with TNT in it, still closed.
-function win(free) {
-  const first = window('first');
-  first.own();
+function win(free, first = window('first')) {
+  if (owner !== 'first') first.own();
   first.game.bootstrap();
   first.game.startLevel(1);
   first.game.remainingLayers = 0;
@@ -176,4 +173,78 @@ it('leaves the chest to the first window while a second never gets the town', ()
   });
   expect(first.campaign.save()).toBe(true);
   expect(owned(window('third').campaign)).toEqual(owned(first.campaign));
+});
+
+// The page keeper (puzzleKeeper.js) stores an unfinished board in the record a transfer uses.
+function keep(opened) {
+  const page = Object.assign(new EventTarget(), { hidden: true });
+  const { game } = opened;
+  const keeper = createPuzzleKeeper({ game, playing: () => true, page, view: new EventTarget() });
+  keeper.sync();
+  return keeper;
+}
+
+it('gives the chest once when the puzzle is won on a hidden page that is then closed', () => {
+  const first = window('first');
+  first.own();
+  first.game.bootstrap();
+  first.game.startLevel(1);
+  const keeper = keep(first);
+  expect(townStorage.handoff()).toMatchObject({ kept: true, state: { levelCleared: false } });
+  first.game.remainingLayers = 0;
+  first.game.completeLevel();
+  expect(townStorage.handoff()).toBeNull();
+  expect(first.campaign.pendingChests).toHaveLength(1);
+  const { claims } = owned(first.campaign);
+  keeper.dispose();
+
+  const second = window('second');
+  expect(second.own({ inGame: false })).toBe(true);
+  expect(second.game.sessionActive).toBe(false);
+  const after = owned(second.campaign);
+  expect(after.claims).toBe(claims + 1);
+  expect(owned(window('third').campaign)).toEqual(after);
+});
+
+it.each([
+  ['a won puzzle that waits for a window', false],
+  ['a won puzzle stored over the board kept from before', true],
+])('opens %s on the home page, with the prize it gave', (_, older) => {
+  const first = window('first');
+  first.own();
+  let old;
+  if (older) {
+    first.game.bootstrap();
+    first.game.startLevel(1);
+    keep(first).dispose();
+    old = townStorage.handoff();
+    expect(old.kept).toBe(true);
+    // The kept board waits on the home page while the player starts another puzzle.
+    first.game.exitLevel();
+  }
+  win(0, first);
+  const { runId } = first.game;
+  const before = owned(first.campaign);
+  if (older) {
+    expect(old.state.runId).not.toBe(runId);
+    townStorage.handoff(old);
+  }
+  handOver(first);
+  expect(townStorage.handoff().state).toMatchObject({ runId, levelCleared: true });
+
+  const second = window('second');
+  expect(second.own({ inGame: false })).toBe(true);
+  const after = { ...before, coins: before.coins + OVERFLOW_COINS, claims: before.claims + 1 };
+  expect(owned(second.campaign)).toEqual(after);
+  expect(second.game).toMatchObject({ runId, levelCleared: true });
+  expect(results(second).prize).toContain(`+${OVERFLOW_COINS} `);
+  expect(townStorage.handoff()).toBeNull();
+
+  // Moved on once more, it still shows what the chest gave, and gives nothing.
+  const [{ items }] = second.game.levelRewards;
+  handOver(second);
+  const third = window('third');
+  third.own();
+  expect(owned(third.campaign)).toEqual(after);
+  expect(third.game.levelRewards[0].items).toEqual(items);
 });
