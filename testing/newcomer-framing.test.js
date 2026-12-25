@@ -168,6 +168,20 @@ it.each([
   for (const side of [12, 47]) expect(left({ left: side, right: side })).toBe(before);
 });
 
+// The first village does not fit beside the bubble here, so the well stands in the middle of the
+// room left free: a notch on one side moves it by half of what it takes beyond the 48 px kept.
+it.each([
+  [59, 12, 5.5],
+  [12, 59, -5.5],
+  [59, 59, 0],
+  [47, 12, 0],
+  [12, 47, 0],
+])('gives a notch of %s px left and %s px right its own side', (left, right, moved) => {
+  const at = (hud) =>
+    (shownLabels(createTown(), 'well', 852, 282, undefined, hud).well.x * 852) / 100;
+  expect(at({ left, right }) - at(undefined)).toBeCloseTo(moved, 1);
+});
+
 function overviewOf(town, coachPlot) {
   const d = {
     town,

@@ -475,10 +475,11 @@ it.each(['the player resumes it here', 'a second attempt hands it over'])(
     const puzzle = townStorage.handoff();
     await reopen('/');
     full = true;
-    await expect(giveUp()).rejects.toThrow('Your progress could not be saved.');
+    const refusal = await giveUp().catch((error) => error);
     full = false;
-    expect(shell).toMatchObject({ ready: { value: true }, handingOver: { value: false } });
     expect(townStorage.handoff()).toEqual(puzzle);
+    expect(shell).toMatchObject({ ready: { value: true }, handingOver: { value: false } });
+    expect(refusal?.message).toContain('Your progress could not be saved.');
     if (then === 'the player resumes it here') expect(shell.resumePuzzle()).toBe(true);
     else {
       await giveUp();
