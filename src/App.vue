@@ -233,7 +233,7 @@
               :title="t('Show next move')"
               :disabled="
                 game.animationInProgress ||
-                game.inputPaused ||
+                game.inputBlocked ||
                 game.levelCleared ||
                 !!game.activeBonusMode
               "

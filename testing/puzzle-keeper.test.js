@@ -560,3 +560,67 @@ it('does not run the clock before a restored board is drawn', () => {
   expect(game.elapsedMs).toBe(0);
   game.renderer = null;
 });
+
+// A restored board whose renderer is attached; paint() brings it on screen.
+function awaitDrawing() {
+  const tab = open();
+  startPuzzle(tab);
+  hide();
+  discard(tab);
+  const { game } = open();
+  const frames = [];
+  vi.stubGlobal('requestAnimationFrame', (frame) => frames.push(frame));
+  vi.spyOn(game, 'refreshBoardVisuals').mockImplementation(() => {});
+  vi.spyOn(game, 'clearBonusPreview').mockImplementation(() => {});
+  game.inputPaused = false;
+  game.attachRenderer({
+    scene: {},
+    boardContainer: { x: 0, y: 0 },
+    presenters: BOARD_PRESENTERS,
+  });
+  const { boardCols, boardRows } = game;
+  game.renderer.input.setLayout({ boardCols, boardRows, cellSize: 40 });
+  game.renderer.animator = new Proxy({}, { get: () => () => {} });
+  const paint = () => {
+    while (frames.length) frames.shift()();
+  };
+  return { game, input: game.renderer.input, paint };
+}
+
+it('takes only gestures that began on a board the player could see', async () => {
+  const { game, input, paint } = awaitDrawing();
+  const { aIndex, bIndex } = bestSwap(game);
+  const pointer = (index) => ({
+    id: 0,
+    x: 20 + 40 * (index % game.boardCols),
+    y: 20 + 40 * Math.floor(index / game.boardCols),
+  });
+  const swap = vi.spyOn(game, 'resolveSwap');
+  input.handlePointerDown(pointer(aIndex));
+  input.activateCell(aIndex);
+  input.handleKey({ key: 'ArrowRight', preventDefault() {} });
+  expect(input).toMatchObject({ startCell: null, selectedCell: null, focusIndex: 0 });
+  paint();
+  expect(game.inputBlocked).toBe(false);
+  input.handlePointerMove(pointer(bIndex));
+  input.handlePointerUp(pointer(bIndex));
+  expect(swap).not.toHaveBeenCalled();
+  input.handlePointerDown(pointer(aIndex));
+  input.handlePointerMove(pointer(bIndex));
+  await vi.waitFor(() => expect(game.moves).toBe(1));
+});
+
+it('offers the automatic hint on a restored board that took long to load', () => {
+  vi.useFakeTimers();
+  try {
+    const { game, paint } = awaitDrawing();
+    game.scheduleHint();
+    vi.advanceTimersByTime(20000);
+    expect(game.hintMove).toBeNull();
+    paint();
+    vi.advanceTimersByTime(20000);
+    expect(game.hintMove).not.toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});

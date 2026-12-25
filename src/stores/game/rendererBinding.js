@@ -112,7 +112,10 @@ export function attachRenderer(store, renderer) {
     performanceMark('first-visible-jewels');
     boardReadiness(store).publish(session, animator);
     if (store.introFinalized !== session) return;
-    store.awaitingBoard = false;
+    if (store.awaitingBoard) {
+      store.awaitingBoard = false;
+      store.scheduleHint();
+    }
     if (store.rendererRecovering) {
       store.rendererRecovering = false;
       store.animationInProgress = false;

@@ -212,3 +212,15 @@ describe('continuous banner', () => {
     expect(button((await banner()).tree, 'Next level')).toBeNull();
   });
 });
+
+it('offers a hint only once the board is on screen', async () => {
+  game.startLevel(1);
+  game.animationInProgress = game.inputPaused = false;
+  const hint = async () =>
+    (await render(App, '../src/App.vue', { fragment: 'board-tools' })).html.match(
+      /<button[^>]*Show next move[^>]*>/,
+    )[0];
+  expect(await hint()).not.toContain('disabled');
+  game.awaitingBoard = true;
+  expect(await hint()).toContain('disabled');
+});
