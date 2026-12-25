@@ -498,6 +498,36 @@ it.each(['en', 'fr'])('keeps names clear of the goal pills beside a notch (%s)',
   }
 });
 
+it('keeps names out of a notch on either side, and moves none without one', () => {
+  const width = 852,
+    height = 313;
+  const place = (x, hud, more) => {
+    const lot = { ...label('lot', (x / width) * 100, (186 / height) * 100), width: 110, ...more };
+    const [placed] = layoutMoonLabels([lot], width, height, { hud });
+    return placed.visible && Math.round((placed.x * width) / 100);
+  };
+  const notch = { left: 59, right: 59 },
+    plain = { left: 12, right: 12 };
+  // Its 110 px reach 55 px to either side of its middle.
+  for (const [under, beside] of [
+    [70, 114],
+    [782, 738],
+  ]) {
+    expect(place(under, notch)).toBe(false);
+    expect(place(beside, notch)).toBe(beside);
+    // The landmark the player tapped keeps its name: it slides beside the notch.
+    expect(place(under, notch, { keepInView: true })).toBe(beside);
+    for (const hud of [plain, {}]) {
+      expect(place(under, hud)).toBe(under);
+      expect(place(under, hud, { keepInView: true })).toBe(under);
+    }
+  }
+  // A notch on one side leaves the other as it was.
+  expect(place(782, { left: 59, right: 12 })).toBe(782);
+  expect(place(63, plain)).toBe(63);
+  expect(place(62, plain)).toBe(false);
+});
+
 it("reserves a phone's project pill below both rows of the Moon's header", () => {
   const bottom = (hud) => {
     const [{ y, height }] = mapHud(390, 700, hud).chrome;

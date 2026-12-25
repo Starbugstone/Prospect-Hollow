@@ -201,17 +201,31 @@ it('gives both maps the goal pills and the sides a notch leaves, also after a ha
   vi.stubGlobal('getComputedStyle', () => ({
     getPropertyValue: (name) => `max(12px, ${notch[name.replace('--map-', '')]}px)`,
   }));
-  window.addEventListener = (type, listener) =>
-    type === 'orientationchange' && turned.push(listener);
+  const target = (turn) => ({
+    addEventListener: (type, listener) => type === turn && turned.push(listener),
+    removeEventListener: (type, listener) =>
+      type === turn && turned.splice(turned.indexOf(listener), 1),
+  });
+  // A browser may report the turn on the window or on the screen only.
+  Object.assign(window, target('orientationchange'), {
+    screen: { orientation: target('change') },
+  });
   vi.stubGlobal('requestAnimationFrame', (frame) => setTimeout(frame, 0));
   const { state, unmount } = await valley({ goalPills: { commission: {} } });
   state.showSettlement('moon');
   await settle();
   expect(moon.attrs.hud).toMatchObject({ project: false, commission: true, ...notch });
   // The screen keeps its size, so nothing reports a resize.
+  expect(turned).toHaveLength(2);
+  for (const listener of [...turned]) {
+    Object.assign(notch, { left: notch.right, right: notch.left });
+    listener();
+    await vi.waitFor(() => expect(moon.attrs.hud).toMatchObject(notch));
+  }
   Object.assign(notch, { left: 12, right: 59 });
-  turned.forEach((listener) => listener());
-  await vi.waitFor(() => expect(moon.attrs.hud).toMatchObject({ left: 12, right: 59 }));
+  turned[0]();
+  await vi.waitFor(() => expect(moon.attrs.hud).toMatchObject(notch));
   expect(state.scene.setHud).toHaveBeenLastCalledWith(expect.objectContaining({ right: 59 }));
   unmount();
+  expect(turned).toEqual([]);
 });

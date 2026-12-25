@@ -27,14 +27,15 @@ const privacy = styles('components/privacy/PrivacyPage.vue');
 function applies(rule, { width, height }) {
   for (let node = rule.parent; node.type !== 'root'; node = node.parent) {
     if (node.name !== 'media') return false;
-    const holds = [...node.params.matchAll(/\(([\w-]+):\s*([\w.]+)\)/g)].every(
-      ([, name, value]) => {
+    // Any of the queries a comma separates will do.
+    const holds = node.params.split(',').some((query) =>
+      [...query.matchAll(/\(([\w-]+):\s*([\w.]+)\)/g)].every(([, name, value]) => {
         const [, bound, axis] = /^(?:(min|max)-)?(.*)$/.exec(name);
         if (axis === 'pointer') return value === 'coarse';
         const size = { width, height }[axis];
         if (size === undefined) return false;
         return bound === 'min' ? size >= parseFloat(value) : size <= parseFloat(value);
-      },
+      }),
     );
     if (!holds) return false;
   }
@@ -225,6 +226,24 @@ it.each([
       const own = winning(town, selectors, 'padding', side, { width, height: 300 });
       expect(pixels(own, { width }), `${width} ${side}`).toBeGreaterThanOrEqual(INSETS[side]);
     }
+});
+
+// Beside the board the banner's column is about 125 px wide at 568 × 320: its words and its two
+// buttons do not fit in one row there, least of all in French.
+it('stacks the continuous play banner in the narrow column beside the board', () => {
+  const sheets = postcss.parse('');
+  for (const file of ['landing', 'mine', 'arcade', 'ux'])
+    sheets.append(styles(`styles/${file}.css`).nodes);
+  const settled = (name, own, property, screen) => {
+    const selectors = ['', '.is-playing ', '.app-shell.is-playing '].map((root) => root + name);
+    return winning(sheets, selectors, 'size', property, screen) ?? own;
+  };
+  for (const screen of LANDSCAPE) {
+    expect(settled('.play-area', 'block', 'display', screen)).toBe('grid');
+    expect(settled('.continuous-banner', 'row', 'flex-direction', screen)).toBe('column');
+    expect(settled('.continuous-banner', 'normal', 'align-items', screen)).toBe('stretch');
+    expect(settled('.continuous-actions', 'row', 'flex-direction', screen)).toBe('column');
+  }
 });
 
 it('reserves the goal pills where they stand beside a notch', () => {

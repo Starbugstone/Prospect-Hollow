@@ -84,7 +84,7 @@ export function moonMapLabel({ id, x, y }, view, box = CRATER_BOX) {
 // view about their centres: `{ id, x, y, width, height }`. `hud` is the chrome TownScene
 // reports for every map: the goal pills shown and how far from the sides they stand.
 export function layoutMoonLabels(labels, width, height, { avoid = [], hud = {} } = {}) {
-  const { chrome } = mapHud(width, height, { ...hud, header: width < 600 ? 3 : 2 });
+  const { chrome, left, right } = mapHud(width, height, { ...hud, header: width < 600 ? 3 : 2 });
   const top = width < 600 ? mapHudTop(3) : height < 450 ? 110 : mapHudTop(2);
   const bottom = height - (height < 450 ? 42 : 120);
   const projected = labels.map((label) => ({
@@ -102,6 +102,8 @@ export function layoutMoonLabels(labels, width, height, { avoid = [], hud = {} }
   return layoutTownLabels(projected, width, height, {
     top,
     bottom,
+    left,
+    right,
     chrome,
     avoid: avoid.map((box) => ({
       id: box.id,

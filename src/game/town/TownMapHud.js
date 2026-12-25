@@ -35,7 +35,9 @@ const FOOT_GAP = 12;
 /**
  * The valley's chrome: its header, the needs row when it shows, and the project and
  * commission pills down the right. A phone keeps the commission pill at the foot of the
- * map instead. `header` is how many rows the goal pills leave above them. `chrome` lists rectangles about their centres, as layoutTownLabels takes them.
+ * map instead. `header` is how many rows the goal pills leave above them. `chrome` lists
+ * rectangles about their centres, as layoutTownLabels takes them. `left` and `right` are how
+ * far a notch reaches in, for names to stay clear of it; without one they are undefined.
  */
 export function mapHud(
   width,
@@ -77,5 +79,6 @@ export function mapHud(
       height: ROW + CLEAR,
     });
   }
-  return { top, chrome };
+  const notch = (side) => (side > SIDE ? side : undefined);
+  return { top, chrome, left: notch(left), right: notch(right) };
 }
