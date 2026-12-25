@@ -150,6 +150,7 @@
     @close="accountOpen = false"
     @changed="reload"
     @signed-in="signedIn"
+    @login-link-dropped="openedLink = null"
     @email-link-used="emailLink = ''"
     @recovery="
       accountOpen = false;
@@ -162,6 +163,7 @@
   />
   <CommunityPanel
     v-if="communityOpen && cloud.account"
+    :key="cloud.account.id"
     @close="communityOpen = false"
     @share="openSharing"
   />
@@ -174,7 +176,9 @@ import { useGameStore } from '../stores/gameStore';
 import {
   cloud,
   configureSync,
+  missedSession,
   refreshAccount,
+  recheckMissingTown,
   syncNow,
   cacheTown,
   updateSaveStatus,
@@ -216,7 +220,7 @@ const accountOpen = ref(false),
   recoveryOpen = ref(false),
   communityOpen = ref(false),
   viewVersion = ref(0),
-  loginLink = ref(''),
+  openedLink = ref(null),
   emailLink = ref(''),
   ready = ref(false),
   opening = ref(true),
@@ -226,6 +230,10 @@ const accountOpen = ref(false),
   handingOver = ref(false),
   transferError = ref(''),
   notice = ref('This town is open in another tab.');
+// Whoever signs in or out next must not be offered the link of the player before.
+const loginLink = computed(() =>
+  openedLink.value?.session === cloud.session ? openedLink.value.login : '',
+);
 // Metadata only, parsed once per stored save (see townStorage.activeMeta).
 const activeMeta = computed(() => {
   void cloud.storageVersion;
@@ -251,7 +259,6 @@ function openCommunity() {
   } else communityOpen.value = true;
 }
 function signedIn() {
-  loginLink.value = '';
   if (accountSection.value === 'community') {
     communityOpen.value = true;
     accountOpen.value = false;
@@ -403,7 +410,10 @@ function activate({ takeOver = false } = {}) {
         syncTownParam();
         // The renderer gets the first boot/switch frames before cloud work starts.
         deferSync();
-        if (cloud.account && canSync()) void syncNow();
+        if (cloud.account && canSync()) {
+          void syncNow();
+          recheckMissingTown().catch(() => {});
+        }
       } catch (error) {
         notice.value = error.message;
         if (takeOver) {
@@ -534,8 +544,21 @@ function schedule() {
   }
   scheduler.schedule();
 }
+// Follow the account stored for every tab.
+function followStoredAccount() {
+  configureTownSync();
+  if (loadedKey !== townStorage.selectedKey()) activate();
+  scheduler.schedule();
+  if (cloud.account)
+    refreshAccount().catch((error) => {
+      cloud.error = error.message;
+    });
+}
 function resume() {
-  if (document.hidden || !cloud.account || cloud.sessionExpired || !canSync()) return;
+  if (document.hidden) return;
+  // A frozen or suspended tab may have missed the storage event of another tab's sign-in.
+  if (missedSession()) followStoredAccount();
+  if (!cloud.account || cloud.sessionExpired || !canSync()) return;
   scheduler.resume();
   // Check only on return, at most once per minute, never on every local checkpoint or
   // storage event.
@@ -546,15 +569,9 @@ function resume() {
   }
 }
 function fromOtherTab(event) {
-  if (event.key === ACCOUNT_KEY || event.key === null) {
-    configureTownSync();
-    if (loadedKey !== townStorage.selectedKey()) activate();
-    scheduler.schedule();
-    if (cloud.account)
-      refreshAccount().catch((error) => {
-        cloud.error = error.message;
-      });
-  }
+  // A tab that left the stored account only follows another sign-in.
+  if ((event.key === ACCOUNT_KEY || event.key === null) && (cloud.account || missedSession()))
+    followStoredAccount();
   // Another town's writes never reload this renderer or schedule its uploads.
   cloud.storageVersion++;
   if (!cloud.busy) updateSaveStatus();
@@ -592,7 +609,7 @@ function readLink() {
   const login = hash.get('login'),
     email = hash.get('email');
   if (!login && !email) return;
-  if (login) loginLink.value = login;
+  if (login) openedLink.value = { login, session: cloud.session };
   if (email) emailLink.value = email;
   accountOpen.value = true;
   setAddress('');

@@ -932,14 +932,76 @@ try {
         ),
         'native origin allowlist',
     );
-    // A town that owns a monument and commissions restores from its cloud history and
-    // keeps a preserved save on conflict ("Keep preserved save"), then syncs as usual.
     $flows = json_decode(
         file_get_contents(__DIR__ . '/fixtures/integrity-flows.json'),
         false,
         64,
         JSON_THROW_ON_ERROR,
     )->fixtures;
+    require __DIR__ . '/fixtures/museum-replay.php';
+    $levelCount = json_decode(file_get_contents(__DIR__ . '/../content/save-rules.json'))
+        ->levelCount;
+    $replay = museumReplay($flows[0], $levelCount);
+    $miner = account();
+    $body = townBody('Museum Hollow');
+    $body['profile'] = $replay->before;
+    $path =
+        'towns/' .
+        status(200, callApi('POST', 'towns', $body, $miner), 'museum baseline')['townId'];
+    $replayUpload = ['baseRevision' => 1, 'uploadId' => uuid(), 'profile' => $replay->after];
+    $paid = status(200, callApi('PUT', $path, $replayUpload, $miner), 'post-campaign replay');
+    check(
+        !isset($paid['correction']) &&
+            $paid['profile']['town']['projects']['museum']['wins'] === 1 &&
+            $paid['profile']['town']['completedRuns'] === $levelCount + 1 &&
+            $paid['profile']['town']['coins'] === $replay->after->town->coins &&
+            status(200, callApi('PUT', $path, $replayUpload, $miner), 'retry replay') === $paid,
+        'museum replay syncs once without correction, including a lost response',
+    );
+    $loaded = status(200, callApi('GET', $path, null, $miner), 'reload replay');
+    check($loaded['profile'] === $paid['profile'], 'the next device gets the paid replay');
+
+    // The API reply decodes to arrays: give the save's maps back their object shape.
+    $upload = function (array $profile): object {
+        $profile = json_decode(json_encode($profile), false, 64, JSON_THROW_ON_ERROR);
+        foreach (['records', 'continuousRecords'] as $map) {
+            $profile->$map = (object) $profile->$map;
+        }
+        return $profile;
+    };
+    $finish = $upload($loaded['profile']);
+    $finish->town->buildings->museum = 1;
+    unset($finish->town->projects->museum);
+    $construction = array_values(
+        array_filter($flows, fn($flow) => $flow->name === 'finish ready normal construction'),
+    )[0];
+    $action = $construction->after->integrity->actions[0];
+    $action->data->buildingId = 'museum';
+    $action->data->expectedStage = 1;
+    $action->sequence = $finish->integrity->baseSequence + 1;
+    $finish->integrity->actions = [$action];
+    $built = status(
+        200,
+        callApi(
+            'PUT',
+            $path,
+            [
+                'baseRevision' => $loaded['revision'],
+                'uploadId' => uuid(),
+                'profile' => $finish,
+            ],
+            $miner,
+        ),
+        'finish the museum after sync',
+    );
+    check(
+        !isset($built['correction']) && $built['profile']['town']['buildings']['museum'] === 1,
+        'the synced replay makes the museum ready to open ' .
+            json_encode($built['correction'] ?? null),
+    );
+
+    // A town that owns a monument and commissions restores from its cloud history and
+    // keeps a preserved save on conflict ("Keep preserved save"), then syncs as usual.
     $landmarked = account(['REMOTE_ADDR' => '127.0.0.31']);
     foreach (
         [
@@ -949,14 +1011,6 @@ try {
         as $flowIndex => $flowName
     ) {
         $flow = array_values(array_filter($flows, fn($f) => $f->name === $flowName))[0];
-        // The API reply decodes to arrays: give the save's maps back their object shape.
-        $upload = function (array $profile): object {
-            $profile = json_decode(json_encode($profile), false, 64, JSON_THROW_ON_ERROR);
-            foreach (['records', 'continuousRecords'] as $map) {
-                $profile->$map = (object) $profile->$map;
-            }
-            return $profile;
-        };
         $areasOf = fn(array $view) => [
             $view['profile']['town']['personalisation']['areas'],
             $view['profile']['town']['personalisation']['areaLevels'],

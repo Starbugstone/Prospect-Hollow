@@ -8,8 +8,8 @@ import { loadCode } from '../services/loadCode';
 export const RECOVERY_ATTEMPTS = 2;
 
 /**
- * `scene()` reads the current scene; `release()` disposes it and clears the owner's
- * state for it; `restart()` builds a new one; `fail(error)` shows the fallback.
+ * `scene()` reads the current scene; `release()` clears the owner's state for it, its
+ * reference included, and returns it; `restart()` builds a new one; `fail(error)` shows the fallback.
  */
 export function useGraphicsRecovery({ scene, release, restart, fail }) {
   const canvasVersion = ref(0),
@@ -22,6 +22,16 @@ export function useGraphicsRecovery({ scene, release, restart, fail }) {
     await nextTick();
     recovering = false;
     restart();
+  }
+  // Forgotten before it is disposed: what a scene cannot free must not keep a new one, or
+  // the fallback, from starting.
+  function drop() {
+    const lost = release();
+    try {
+      lost?.dispose();
+    } catch (error) {
+      console.warn('Scene cleanup failed.', error);
+    }
   }
   return {
     canvasVersion,
@@ -36,6 +46,7 @@ export function useGraphicsRecovery({ scene, release, restart, fail }) {
         throw error;
       }
     },
+    drop,
     get recovering() {
       return recovering;
     },
@@ -47,13 +58,21 @@ export function useGraphicsRecovery({ scene, release, restart, fail }) {
       }
       recovering = true;
       const current = scene();
-      if (current)
-        pose = {
-          position: current.camera.position.toArray(),
-          target: current.controls.target.toArray(),
+      // A scene lost again before it took that view over does not have it to give.
+      if (current && !pose) {
+        // During a scene the player's own view is the one its camera flight will return to.
+        const view = current.eventCamera ?? {
+          position: current.camera.position,
+          target: current.controls.target,
           overview: current.overview,
         };
-      release();
+        pose = {
+          position: view.position.toArray(),
+          target: view.target.toArray(),
+          overview: view.overview,
+        };
+      }
+      drop();
       await rebuild();
     },
     /** The player's retry after the fallback: a fresh canvas and a fresh allowance. */

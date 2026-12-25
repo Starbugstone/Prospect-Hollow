@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import {
+  birdApproachSteps,
   prepareBirdApproaches,
   createBirdFlight,
   birdFlightPose,
@@ -71,4 +72,25 @@ it('chooses an open departure away from a wall and keeps a safe fallback for nar
   const narrow = prepareBirdApproaches({ ceiling: 9, segment: () => false }, point, 0.55);
   expect(narrow).toHaveLength(1);
   expect(narrow[0].every((p) => p[0] === 0 && p[2] === 0)).toBe(true);
+});
+
+it('prepares arcs one direction per step, with the same result as preparing them at once', () => {
+  const point = [0, 0.07, 0];
+  const segment = (a, b, radius) => Math.max(a[0], b[0]) + radius < 1.5;
+  let probes = 0;
+  const space = { ceiling: 9, segment: (...args) => (probes++, segment(...args)) };
+  const work = birdApproachSteps(space, point, 0.55);
+  let step,
+    steps = 0,
+    busiest = 0;
+  do {
+    probes = 0;
+    step = work.next();
+    busiest = Math.max(busiest, probes);
+    steps++;
+  } while (!step.done);
+  expect(steps).toBe(9);
+  probes = 0;
+  expect(step.value).toEqual(prepareBirdApproaches(space, point, 0.55));
+  expect(busiest).toBeLessThan(probes / 2);
 });

@@ -27,7 +27,11 @@
       }}
     </p>
     <div class="account-row">
-      <button class="account-primary" :disabled="busy" @click="act(downloadAccountData)">
+      <button
+        class="account-primary"
+        :disabled="busy"
+        @click="act(() => downloadAccountData(account))"
+      >
         <GameIcon name="download" />{{ t('Download account data') }}
       </button>
       <button :disabled="busy" @click="act(downloadDeviceData)">
@@ -51,7 +55,10 @@ import { privacyUrl } from '../../services/appRoute';
 import { RETENTION } from '../../data/privacy';
 import { t, number, locale } from '../../i18n';
 import GameIcon from '../GameIcon.vue';
-const props = defineProps({ summary: { type: Object, required: true } });
+const props = defineProps({
+  account: { type: String, required: true },
+  summary: { type: Object, required: true },
+});
 const { busy, act } = useAccountContext();
 const when = (at) =>
   at
@@ -60,7 +67,11 @@ const when = (at) =>
 const facts = computed(() => {
   const s = props.summary;
   return [
-    { label: 'Email address', value: s.email, note: t('Only you can see it') },
+    {
+      label: 'Email address',
+      value: t('Hidden'),
+      note: t('It can’t appear on a stream this way. Your data download includes it.'),
+    },
     { label: 'Public name', value: s.publicName || t('None') },
     { label: 'Private visits', value: s.anonymousVisits ? t('On') : t('Off') },
     {
@@ -101,7 +112,11 @@ const facts = computed(() => {
         .join(' · '),
       note: t('Replaced at each visit'),
     },
-    { label: 'Last IP address', value: s.lastIp ?? t('None'), note: t('Kept for security') },
+    {
+      label: 'Last IP address',
+      value: s.lastIpKept ? t('Hidden') : t('Not kept'),
+      note: s.lastIpKept ? t('Kept for security. Your data download includes it.') : '',
+    },
     {
       label: 'Email sign-ins',
       value: number(s.emailSignIns),

@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import { buildEffect } from './TownEffect';
 import { addMineSite } from './mine/addMineSite';
 import { TownBuildSequence } from './TownBuildSequence';
 import { ERA_CONSTRUCTION } from '../../data/mineEvolution';
@@ -13,6 +14,10 @@ export class TownMineEraConstruction {
     this.from = definition.from;
     this.root = d.group(d.scene);
     this.root.name = 'Mine era construction';
+    buildEffect(this, () => this.build(definition));
+  }
+  build(definition) {
+    const { d } = this;
     this.previous = addMineSite(d, this.root, definition.from);
     this.next = addMineSite(d, this.root, definition.to);
     const navigation =
@@ -110,7 +115,7 @@ export class TownMineEraConstruction {
         'completed',
       );
     }
-    this.sequence.dispose();
+    this.sequence?.dispose();
     this.d.clearGroup(this.root);
   }
 }

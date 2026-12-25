@@ -18,6 +18,7 @@ import {
   matureEnvelopeFor,
   signMountFor,
 } from './FootprintCatalog';
+import { disposeBatch } from './TownStatics';
 import { drawNavigation } from './NavigationDebug';
 import { hasElectricity } from '../../data/industrial';
 import { mineGrowth } from '../../data/mineGrowth';
@@ -458,7 +459,14 @@ export function changeTown(
       labels,
       mineProgress,
       constructionId: reveal ? constructionId : null,
-      prepared: { id: constructionId, group: probe, movingPart, footprint, scenery: new Map() },
+      prepared: {
+        id: constructionId,
+        group: probe,
+        movingPart,
+        footprint,
+        scenery: new Map(),
+        batches: new Map(),
+      },
       immediate: instant,
     });
     // The new layout's roads, wires and lamps are built ahead, one root per idle slice,
@@ -500,12 +508,17 @@ export function discardPlotWork(d) {
   if (active?.kind === 'rebuild') {
     discardScenery(d, active.prepared);
     discardDrops(d, active.prepared);
+    discardBatches(active.prepared);
   }
   plotWork(d).active = null;
 }
 function discardScenery(d, prepared) {
   for (const { group } of prepared?.scenery?.values() ?? []) d.clearGroup(group);
   prepared?.scenery?.clear();
+}
+function discardBatches(prepared) {
+  prepared?.batches?.forEach(disposeBatch);
+  prepared?.batches?.clear();
 }
 function discardDrops(d, prepared) {
   d.clearGroup(prepared?.drops?.root);
@@ -526,6 +539,10 @@ function* prepareRebuild(d, { town, labels, prepared }) {
   const root = yield* serviceDropsWork(d, grid, groups, null, new THREE.Group());
   root?.removeFromParent();
   prepared.drops = { grid, groups, root };
+  // Their static batches too, one source mesh per step; the rebuild only places them.
+  for (const { group } of prepared.scenery.values())
+    if (group?.userData.static)
+      prepared.batches.set(group, yield* d.buildingRenderer.prepare([group]));
 }
 
 function swapPlot(d, id, town, labels, { construction = false, immediate = false } = {}) {
@@ -706,9 +723,9 @@ export function tryActivatePlot(d) {
   group.userData.activation = construction ? 'temporary-reveal' : 'completed';
   if (d.cue) d.cue.visible = false;
   d.targets = d.targets.map((target) => (target === previous.group ? group : target));
-  d.plotCache.set(id, { signature, group, movingPart, parts });
   // The new model can be larger or smaller than the old one: its parcel and glow follow.
   const parcel = valleyParcel(id, group);
+  d.plotCache.set(id, { signature, group, movingPart, parts, parcel });
   d.parcels?.set(id, parcel);
   if (id !== 'mine') d.upgradeGlow?.add(id, parcelBounds(parcel));
   // Its action icon follows the new model's roof and width.
@@ -975,8 +992,9 @@ export function rebuildTown(
   plotWork(d).queue = [];
   d.discardPlotWork();
   let adopted = null;
-  d.presentation?.dispose();
+  const { presentation } = d;
   d.presentation = null;
+  presentation?.dispose();
   const interruptedGroup = d.construction?.group;
   d.construction?.finish();
   d.construction = null;
@@ -1077,7 +1095,7 @@ export function rebuildTown(
     let movingPart = cached?.movingPart ?? ready?.movingPart;
     if (!cached && !ready) movingPart = d.buildPlot(id, group, town, labels);
     // The parcel contract: glow, tap fallback and selection outline all read it.
-    const parcel = valleyParcel(id, group);
+    const parcel = cached?.parcel ?? valleyParcel(id, group);
     d.parcels.set(id, parcel);
     if (!cached) {
       const footprint = ready?.footprint ?? d.plotFootprints(id, town, group, false);
@@ -1098,7 +1116,7 @@ export function rebuildTown(
     const parts = cached?.parts ?? constructionParts(group, partKeys);
     if (id === constructionId)
       d.construction = new TownConstruction(d, group, movingPart?.rotor, previousParts, partKeys);
-    d.plotCache.set(id, { signature: signatures.get(id), group, movingPart, parts });
+    d.plotCache.set(id, { signature: signatures.get(id), group, movingPart, parts, parcel });
   }
   syncSiteAnchors(d, town);
   recordTownTiming('update-plots', plotsStarted);
@@ -1110,7 +1128,7 @@ export function rebuildTown(
   }
   timeTown('update-service-drops', () => d.refreshServiceDrops(undefined, prepared?.drops));
   discardDrops(d, prepared);
-  d.navigation = timeTown('update-navigation', () => townNavigation(d.world));
+  d.navigation = timeTown('update-navigation', () => townNavigation(d.world, d.navigation));
   // A new renderer/catalog may restore a completed wing around an accepted
   // runtime position. Revalidate retained residents once against the rebuilt
   // index before its first frame, including station workers with held routes.
@@ -1118,8 +1136,12 @@ export function rebuildTown(
   const placementRoads = townTracks(town).filter((road) => road.width >= 0.85);
   for (const actors of retainedActorGroups) revalidateRetainedActors(d, actors, placementRoads);
   timeTown('update-statics', () =>
-    d.buildingRenderer.sync(d.world.children.filter((child) => child.userData.static)),
+    d.buildingRenderer.sync(
+      d.world.children.filter((child) => child.userData.static),
+      prepared?.batches,
+    ),
   );
+  discardBatches(prepared);
   d.renderer.shadowMap.needsUpdate = true;
   // A town grown by a tap keeps the camera where the player left it.
   if (d.overview && !d.keepCamera) d.frameTown();

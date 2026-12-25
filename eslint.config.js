@@ -1,6 +1,7 @@
 import js from '@eslint/js';
 import vue from 'eslint-plugin-vue';
 import globals from 'globals';
+import accountAddress from './scripts/eslint-account-address.js';
 import frenchText from './scripts/eslint-french-text.js';
 
 // Everything drawn over a settlement map (AGENTS.md, settlement maps): the maps, every
@@ -146,6 +147,13 @@ export default [
         },
       ],
     },
+  },
+  {
+    // The admin panel looks players up by their address; playerData.js takes it out.
+    files: ['src/**/*.{js,vue}'],
+    ignores: ['src/admin/**', 'src/services/playerData.js'],
+    plugins: { address: { rules: { 'never-shown': accountAddress } } },
+    rules: { 'address/never-shown': 'error' },
   },
   {
     // Players read the game in English or French. The admin panel is English only.

@@ -5,8 +5,7 @@
       <div>
         <h2 id="office-name">{{ summary?.publicName || t('Mayor without a public name') }}</h2>
         <p v-if="summary">
-          {{ t('Member since {date}', { date: since }) }} ·
-          {{ maskEmail(summary.email) }}
+          {{ t('Member since {date}', { date: since }) }}
         </p>
       </div>
     </section>
@@ -40,12 +39,12 @@
         <button type="button" class="account-link" @click="load">{{ t('Try again') }}</button>
       </p>
       <template v-if="tab === 'profile'">
-        <PublicProfile />
-        <EmailChange :pending="summary?.pendingEmail" @requested="load" />
+        <PublicProfile :account="account" />
+        <EmailChange :account="account" :pending="summary?.emailChangePending" @requested="load" />
       </template>
       <template v-else-if="tab === 'data'">
         <p v-if="!summary && !problem" role="status">{{ t('Loading…') }}</p>
-        <OfficeData v-else-if="summary" :summary="summary" />
+        <OfficeData v-else-if="summary" :account="account" :summary="summary" />
       </template>
       <section v-else-if="tab === 'devices'" class="account-section">
         <h2>{{ t('Signed-in devices') }}</h2>
@@ -60,13 +59,13 @@
           }}
         </p>
         <div class="account-row">
-          <button :disabled="busy" @click="act(() => logout())">{{ t('Sign out') }}</button>
-          <button :disabled="busy" @click="act(() => logout(true))">
+          <button :disabled="busy" @click="act(() => logout(account))">{{ t('Sign out') }}</button>
+          <button :disabled="busy" @click="act(() => logout(account, true))">
             {{ t('Sign out on every device') }}
           </button>
         </div>
       </section>
-      <AccountDeletion v-else :summary="summary" @towns="$emit('towns')" />
+      <AccountDeletion v-else :account="account" :summary="summary" @towns="$emit('towns')" />
       <p class="office-privacy">
         <a :href="privacyUrl()" target="_blank" rel="noopener">{{ t('Privacy notice') }}</a>
       </p>
@@ -75,8 +74,8 @@
 </template>
 <script setup>
 import { computed, onMounted, ref } from 'vue';
-import { logout } from '../../services/cloudProfile';
-import { loadDataSummary, maskEmail } from '../../services/playerData';
+import { cloud, logout } from '../../services/cloudProfile';
+import { loadDataSummary } from '../../services/playerData';
 import { privacyUrl } from '../../services/appRoute';
 import { useAccountContext } from './accountContext';
 import { t, number, locale } from '../../i18n';
@@ -93,6 +92,8 @@ const TABS = [
 ];
 defineEmits(['towns']);
 const { busy, act } = useAccountContext();
+// The one account this Office shows and acts on. The panel builds a new Office for another.
+const account = cloud.account?.id;
 const tab = ref('profile'),
   tabButtons = ref([]),
   summary = ref(null),
@@ -111,7 +112,7 @@ function move(index, step) {
 async function load() {
   problem.value = '';
   try {
-    summary.value = await loadDataSummary();
+    summary.value = await loadDataSummary(account);
   } catch (error) {
     problem.value = error.message;
   }
@@ -162,7 +163,8 @@ onMounted(load);
   flex-shrink: 0;
   padding: 0.5rem 0.85rem;
 }
-.account-panel .office-tabs button[aria-selected='true'] {
+/* Also under the pointer, where every other button turns light. */
+.account-panel .office-tabs button[aria-selected='true']:not(:disabled) {
   background: #183832;
   color: #fff7df;
   border-color: #183832;

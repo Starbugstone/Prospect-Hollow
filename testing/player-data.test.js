@@ -16,6 +16,7 @@ import { isPrivacyRoute, privacyUrl } from '../src/services/appRoute';
 const { request, download } = vi.hoisted(() => ({ request: vi.fn(), download: vi.fn() }));
 vi.mock('../src/services/cloudProfile', () => ({
   request,
+  accountRequest: (account, ...rest) => request(account, ...rest),
   cloud: { account: { id: 'a', email: 'mayor@example.test' } },
 }));
 vi.mock('../src/services/saveTransfer', () => ({ downloadSaveFile: download }));
@@ -27,7 +28,6 @@ const {
   downloadAccountData,
   loadDataSummary,
   loadPrivacyContact,
-  maskEmail,
   requestEmailChange,
 } = await import('../src/services/playerData');
 const { provideAccountContext } = await import('../src/components/account/accountContext');
@@ -155,14 +155,32 @@ describe('Privacy notice', () => {
 });
 
 describe('Player data services', () => {
-  it('reads the overview and asks for an email change with the signed-in session', async () => {
-    request.mockResolvedValue({});
-    await loadDataSummary();
-    await requestEmailChange('new@example.test');
+  it('reads the overview, without the addresses, and asks for an email change for the account shown', async () => {
+    request.mockResolvedValueOnce({
+      email: 'mayor@example.test',
+      pendingEmail: 'new@example.test',
+      lastIp: '203.0.113.7',
+      towns: 2,
+    });
+    expect(await loadDataSummary('a')).toEqual({
+      towns: 2,
+      emailChangePending: true,
+      lastIpKept: true,
+    });
+    await requestEmailChange('a', 'new@example.test');
     expect(request.mock.calls).toEqual([
-      ['account/data'],
-      ['account/email', { email: 'new@example.test' }],
+      ['a', 'account/data'],
+      ['a', 'account/email', { email: 'new@example.test' }],
     ]);
+  });
+
+  it('says when no email change waits and no IP address is kept', async () => {
+    request.mockResolvedValueOnce({
+      email: 'mayor@example.test',
+      pendingEmail: null,
+      lastIp: null,
+    });
+    expect(await loadDataSummary('a')).toEqual({ emailChangePending: false, lastIpKept: false });
   });
 
   it('confirms an email change from the link alone, signed in or not', async () => {
@@ -180,8 +198,8 @@ describe('Player data services', () => {
 
   it('downloads the account export as a dated, readable file', async () => {
     request.mockResolvedValue({ account: { email: 'mayor@example.test' } });
-    await downloadAccountData(new Date('2026-10-07T12:00:00Z'));
-    expect(request).toHaveBeenCalledWith('account/export');
+    await downloadAccountData('a', new Date('2026-10-07T12:00:00Z'));
+    expect(request).toHaveBeenCalledWith('a', 'account/export');
     const [text, name] = download.mock.calls[0];
     expect(name).toBe('prospect-hollow-account-data-2026-10-07.json');
     const file = JSON.parse(text);
@@ -225,7 +243,7 @@ describe('Player data services', () => {
     expect(dataFileName('device-data', now)).toBe('prospect-hollow-device-data-2026-10-07.json');
   });
 
-  it('names the browser and hides most of the email address', () => {
+  it('names the browser and system', () => {
     expect(
       describeBrowser(
         'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:131.0) Gecko/20100101 Firefox/131.0',
@@ -253,20 +271,15 @@ describe('Player data services', () => {
     expect(describeBrowser('Mozilla/5.0 (X11; Linux x86_64) Firefox/131.0')).toBe(
       'Firefox sur Linux',
     );
-    expect(maskEmail('clementine@example.test')).toBe('c•••••••••@example.test');
-    expect(maskEmail('al@example.test')).toBe('a•••@example.test');
-    expect(maskEmail('')).toBe('');
   });
 });
 
 describe('Mayor’s Office screens', () => {
   const summary = {
-    email: 'mayor@example.test',
     createdAt: Date.UTC(2026, 2, 1),
     publicName: 'Clementine',
     anonymousVisits: true,
     lastSeenAt: Date.UTC(2026, 9, 7, 14, 2),
-    lastIp: '203.0.113.7',
     lastBrowser: 'Mozilla/5.0 (Windows NT 10.0) Firefox/131.0',
     platform: 'web',
     lastSignInAt: Date.UTC(2026, 9, 1),
@@ -282,7 +295,8 @@ describe('Mayor’s Office screens', () => {
     visits: 12,
     townsVisited: 9,
     favourites: 3,
-    pendingEmail: null,
+    emailChangePending: false,
+    lastIpKept: true,
   };
   const render = (component, props) =>
     renderToString(
@@ -295,11 +309,11 @@ describe('Mayor’s Office screens', () => {
     );
 
   it('shows the player every value the server keeps', async () => {
-    const html = await render(OfficeData, { summary });
+    const html = await render(OfficeData, { account: 'a', summary });
     for (const value of [
-      'mayor@example.test',
+      'Your data download includes it.',
       'Clementine',
-      '203.0.113.7',
+      'Kept for security.',
       'Firefox on Windows',
       'Saved versions: 37',
       'Cloud saves the game refused',
@@ -312,8 +326,17 @@ describe('Mayor’s Office screens', () => {
       expect(html).toContain(value);
   });
 
+  it('says that no IP address is kept when the server has none', async () => {
+    const html = await render(OfficeData, {
+      account: 'a',
+      summary: { ...summary, lastIpKept: false },
+    });
+    expect(html).not.toContain('Kept for security.');
+    expect(html.split('Last IP address')[1].slice(0, 80)).toContain('Not kept');
+  });
+
   it('lists what deleting the account loses before asking for the phrase', async () => {
-    const html = await render(AccountDeletion, { summary });
+    const html = await render(AccountDeletion, { account: 'a', summary });
     expect(html).toContain('Your cloud towns (3) and their saved versions (37)');
     expect(html).toContain('Your Town Honours (14) and player distinctions (1)');
     expect(html).toContain('Type DELETE MY ACCOUNT to confirm');
