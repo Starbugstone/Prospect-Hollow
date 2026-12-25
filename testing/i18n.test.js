@@ -5,6 +5,7 @@ import { CITY_DESCRIPTIONS } from '../src/data/city';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { browserLocale, locale, setLocale, t, number } from '../src/i18n';
 import fr from '../src/i18n/fr.json';
+import problems from '../src/i18n/problems.fr.json';
 import { generateLevelConfigs } from '../src/game/engine/LevelGenerator';
 import { LEVEL_NAMES } from '../src/data/levelNames';
 import { PROTOTYPE_BOARDS, prototypeName } from '../src/data/prototypeBoards';
@@ -163,27 +164,118 @@ it('stops waiting for failure messages that never arrive', async () => {
   }
 });
 
-it('downloads the failure messages again after a failed attempt', async () => {
-  let attempts = 0,
-    reconnected;
+// A page whose text cannot download. Browsers remember a failed import() until a reload, so
+// the mocked one fails every time; `readFile` answers the later tries, which fetch the file.
+async function withFailedText({ files, readFile }, check) {
+  const online = [];
+  const failed = () => {
+    throw new Error('Failed to fetch dynamically imported module');
+  };
   vi.resetModules();
-  vi.doMock('../src/i18n/problems.fr.json', () => {
-    if (++attempts === 1) throw new Error('Offline');
-    return { default: { 'Too many requests.': 'Trop de demandes.' } };
-  });
-  vi.stubGlobal('addEventListener', (type, listener) => {
-    if (type === 'online') reconnected = listener;
-  });
+  for (const file of files) vi.doMock(`../src/i18n/${file}`, failed);
+  const fetched = [];
+  const actual = await vi.importActual('../src/game/town/assets/assetFiles');
+  vi.doMock('../src/game/town/assets/assetFiles', () => ({
+    ...actual,
+    readJsonAsset: (url) => {
+      fetched.push(url.pathname.split('/').pop());
+      return (readFile ?? actual.readJsonAsset)(url);
+    },
+  }));
+  vi.stubGlobal('addEventListener', (type, listener) => type === 'online' && online.push(listener));
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
   try {
     const i18n = await import('../src/i18n');
     i18n.setLocale('fr');
     await i18n.problemFrench();
-    expect(i18n.t('Too many requests.')).toBe('Too many requests.');
-    await reconnected();
-    expect(i18n.t('Too many requests.')).toBe('Trop de demandes.');
+    await check({ i18n, online, fetched });
   } finally {
-    vi.doUnmock('../src/i18n/problems.fr.json');
+    for (const file of files) vi.doUnmock(`../src/i18n/${file}`);
+    vi.doUnmock('../src/game/town/assets/assetFiles');
+    vi.useRealTimers();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
     vi.resetModules();
   }
+}
+const TEXTS = {
+  'fr.json': ['My towns', fr],
+  'problems.fr.json': ['Too many requests. Please wait and try again.', problems],
+};
+
+it.each([[['fr.json']], [['problems.fr.json']], [['fr.json', 'problems.fr.json']]])(
+  'downloads %s again when the connection returns',
+  (files) =>
+    withFailedText({ files }, async ({ i18n, online, fetched }) => {
+      for (const file of files) expect(i18n.t(TEXTS[file][0])).toBe(TEXTS[file][0]);
+      await online[0]();
+      for (const [message, text] of Object.values(TEXTS))
+        expect(i18n.t(message)).toBe(text[message]);
+      expect(fetched).toEqual(files);
+    }),
+);
+
+it('waits for the main text too before it writes a screen that shows a failure', () =>
+  withFailedText({ files: ['fr.json'] }, async ({ i18n }) => {
+    await i18n.problemFrenchSoon();
+    expect(i18n.t('My towns')).toBe(fr['My towns']);
+  }));
+
+it('tries once more when the connection returned during a download that fails', async () => {
+  const downloads = [];
+  const readFile = () => new Promise((resolve, reject) => downloads.push({ resolve, reject }));
+  await withFailedText({ files: ['fr.json'], readFile }, async ({ i18n, online }) => {
+    const text = i18n.loadFrench(true);
+    await vi.waitFor(() => expect(downloads).toHaveLength(1));
+    online[0]();
+    downloads[0].reject(new Error('Timed out'));
+    await vi.waitFor(() => expect(downloads).toHaveLength(2));
+    downloads[1].reject(new Error('Timed out'));
+    await text;
+    // The connection returned once, so the next cloud request waits as usual.
+    await i18n.problemFrench();
+    expect(downloads).toHaveLength(2);
+    online[0]();
+    downloads[2].resolve(fr);
+    await vi.waitFor(() => expect(i18n.t('My towns')).toBe(fr['My towns']));
+  });
+});
+
+it('leaves the text alone after a failure once the player reads English', async () => {
+  const downloads = [];
+  const readFile = () => new Promise((resolve, reject) => downloads.push({ resolve, reject }));
+  await withFailedText({ files: ['fr.json'], readFile }, async ({ i18n, online }) => {
+    const text = i18n.loadFrench(true);
+    await vi.waitFor(() => expect(downloads).toHaveLength(1));
+    online[0]();
+    i18n.setLocale('en');
+    downloads[0].reject(new Error('Timed out'));
+    await text;
+    expect(downloads).toHaveLength(1);
+    // Choosing French again asks for it at once.
+    i18n.setLocale('fr');
+    await vi.waitFor(() => expect(downloads).toHaveLength(2));
+    downloads[1].resolve(fr);
+    await vi.waitFor(() => expect(i18n.t('My towns')).toBe(fr['My towns']));
+  });
+});
+
+it('asks for a file that stays missing at most every 30 seconds', async () => {
+  const readFile = () => Promise.reject(new Error('Asset unavailable: 404'));
+  await withFailedText({ files: ['fr.json'], readFile }, async ({ i18n, online, fetched }) => {
+    vi.useFakeTimers();
+    // A village visit sends a request every few seconds.
+    for (let second = 0; second < 36; second += 3) {
+      await i18n.problemFrench();
+      await vi.advanceTimersByTimeAsync(3000);
+    }
+    expect(fetched).toHaveLength(2);
+    // Seconds later, the connection returning and choosing French again do not wait.
+    await online.at(-1)();
+    expect(fetched).toHaveLength(3);
+    i18n.setLocale('en');
+    i18n.setLocale('fr');
+    await i18n.problemFrench();
+    expect(fetched).toHaveLength(4);
+  });
 });
