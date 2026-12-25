@@ -5,30 +5,55 @@ Doctor: `bash scripts/verify-gameplay.sh doctor "$RUN"`.
 Cleanup: `bash scripts/verify-gameplay.sh cleanup "$RUN"` (preview with `--dry-run`).
 Evidence: the printed `output/verification/run-*` directory, outside Docker volumes.
 
-| Feature                                                         | Journey                                                | Entry point                                   | Source anchors                                                                                                 | Last full pass |
-| --------------------------------------------------------------- | ------------------------------------------------------ | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | -------------- |
-| Free valley construction, Town & saves menu, device persistence | [Valley](journeys/valley.md)                           | `/play` → Build                               | `src/components/town/TownView.vue`, `src/composables/useNextStepAction.js`, `src/stores/campaignStore.js`      | 2026-11-22     |
-| Mine tips, celebrations, power targeting                        | [Mine](journeys/mine.md)                               | `/` → prepared mine level                     | `src/App.vue`, `src/components/MineTip.vue`, `src/components/ArcadeBanner.vue`                                 | 2026-11-10     |
-| Museum continuous replay and local records                      | [Continuous replay](journeys/continuous-navigation.md) | `/play` → More → Museum                       | `src/components/town/TownMuseum.vue`, `src/App.vue`, `src/stores/campaignStore.js`                             | 2026-11-22     |
-| Moon parcel label, Enter/Escape and drag orbit                  | [Moon input](journeys/moon-input.md)                   | `/moon-input-test` (fixture)                  | `src/components/town/TownMoonView.vue`, `src/game/town/TownTapGesture.js`, `src/game/town/TownControls.js`     | 2026-11-22     |
-| Moon label layout and the Quiet Stone with names off            | [Moon labels](journeys/moon-labels.md)                 | `/moon-label-test` (fixture)                  | `src/components/town/TownMoonView.vue`, `src/game/town/moon/MoonLabelLayout.js`, `src/styles/town.css`         | 2026-11-22     |
-| Moonstone sale, cancellation, collection and saved counters     | [Moonstones](journeys/moonstones.md)                   | `/moonstone-resource-test` (fixture)          | `src/components/town/TownMoonstoneWorkshop.vue`, `src/stores/campaignStore.js`, `src/data/moonstones.js`       | 2026-11-22     |
-| Cinematic terrain clearance and reduced-motion camera hold      | [Cinematics](journeys/cinematics.md)                   | `/cinematic-terrain-{valley,moon}` (fixtures) | `src/game/town/TownPresentation.js`, `src/game/town/TownLandscape.js`, `testing/browser/cinematic-terrain.cjs` | 2026-11-22     |
+| Feature                                                                             | Journey                                                | Entry point                                   | Source anchors                                                                                                                                                                              | Last full pass                               |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------ | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| Free valley construction, Town & saves menu, device persistence                     | [Valley](journeys/valley.md)                           | `/play` → Build                               | `src/components/town/TownView.vue`, `src/components/SaveStatusPill.vue`, `src/composables/useNextStepAction.js`, `src/data/guidance.js`, `src/stores/campaignStore.js`                      | 2026-12-24                                   |
+| Bug-report run log, free reshuffle, win past move 150 and the speed target          | [Puzzle](journeys/puzzle.md)                           | `/play` → Build → level 1                     | `src/stores/gameStore.js`, `src/components/MineHeader.vue`, `src/components/SettingsDrawer.vue`, `src/components/VictoryModal.vue`                                                          | 2026-12-24                                   |
+| Mine tips, celebrations, power targeting                                            | [Mine](journeys/mine.md)                               | `/` → prepared mine level                     | `src/App.vue`, `src/components/MineTip.vue`, `src/components/ArcadeBanner.vue`, `src/components/PowerUpBar.vue`, `src/components/GuidanceTip.vue`                                           | 2026-12-24                                   |
+| Museum continuous replay and local records                                          | [Continuous replay](journeys/continuous-navigation.md) | `/play` → More → Museum                       | `src/components/town/TownMuseum.vue`, `src/App.vue`, `src/stores/campaignStore.js`                                                                                                          | 2026-12-24                                   |
+| Next era, railway opening, saved cinematic state                                    | [Eras](journeys/eras.md)                               | `/play` → Build → Next era                    | `src/components/town/TownView.vue`, `src/components/town/TownScene.vue`, `src/game/town/TownPresentation.js`, `src/game/town/TownRailwayOpening.js`                                         | **Never** ([known failure](#known-failures)) |
+| Moon parcel label and hidden-name tap, Enter/Escape and drag orbit                  | [Moon input](journeys/moon-input.md)                   | `/moon-input-test` (fixture)                  | `src/components/town/TownMoonView.vue`, `src/game/town/moon/MoonScene.js`, `src/game/town/TownTapGesture.js`, `src/game/town/TownControls.js`                                               | 2026-12-24                                   |
+| Moon label layout and the Quiet Stone with names off                                | [Moon labels](journeys/moon-labels.md)                 | `/moon-label-test` (fixture)                  | `src/components/town/TownMoonView.vue`, `src/game/town/moon/MoonLabelLayout.js`, `src/styles/town.css`                                                                                      | 2026-12-24                                   |
+| Moonstone sale, cancellation, collection and saved counters                         | [Moonstones](journeys/moonstones.md)                   | `/moonstone-resource-test` (fixture)          | `src/components/town/TownMoonstoneWorkshop.vue`, `src/components/town/TownMoonView.vue`, `src/game/town/moon/MoonLotStatus.js`, `src/stores/campaignStore.js`, `src/data/moonstones.js`     | 2026-12-24                                   |
+| Cinematic terrain clearance and reduced-motion camera hold                          | [Cinematics](journeys/cinematics.md)                   | `/cinematic-terrain-{valley,moon}` (fixtures) | `src/game/town/TownPresentation.js`, `src/game/town/TownLandscape.js`, `testing/browser/cinematic-terrain.cjs`                                                                              | 2026-12-24                                   |
+| Account by email link, cloud save, second device, backup file, share link, sign-out | [Cloud saves](journeys/cloud-save.md)                  | `/play` → Town & saves (packaged game)        | `src/components/SaveStatusPill.vue`, `src/components/account/`, `src/services/syncService.js`, `src/composables/useSaveImport.js`, `src/components/community/VisitRoot.vue`, `backend/src/` | 2026-12-24                                   |
+| Save history restore on two devices                                                 | [Save history](journeys/cloud-restore.md)              | Town & saves → My towns → Save history        | `src/components/account/TownManage.vue`, `src/services/syncService.js`, `src/services/recoveryDatabase.js`                                                                                  | **Never** ([known failure](#known-failures)) |
+| Share-link visit, privacy page reload, newer saves kept read-only                   | [Public pages](journeys/public-pages.md)               | `/visit`, `/privacy`, `/play`                 | `src/components/community/VisitRoot.vue`, `src/components/privacy/PrivacyPage.vue`, `src/services/appRoute.js`                                                                              | 2026-12-24                                   |
 
 Each journey uses a fresh browser context. The fixtures create Twin Hollows or
-Quiet Signal towns directly. The mine journeys use prepared saves or inject
-counters and celebrations into the live stores. Campaign completion and unlocks
-require separate evidence.
+Quiet Signal towns directly. The mine, puzzle and era journeys use prepared saves or
+change counters, boards and celebrations in the live stores. Campaign completion and
+unlocks require separate evidence.
+
+## Known failures
+
+These two journeys fail because of product defects, not because of their recipes. Report a
+failure at the step named here as known, and any other failure as new. When one ends in
+`PASS`, date its row, and delete it from this list and the notice in its recipe.
+
+- [Eras](journeys/eras.md): the railway opening throws
+  `Cannot read properties of null (reading 'traverse')`.
+- [Save history](journeys/cloud-restore.md): **Restore this save** cannot store its
+  upload and leaves cloud saving at **Backup paused**.
+
+## Not covered
+
+No journey drives these surfaces; do not claim them from a passing `all`:
+
+- the pretend ad between puzzles (`src/components/breaks/`, off for players):
+  `testing/browser/puzzle-breaks.cjs` checks it outside the runner;
+- changing the account email, deleting a town or account, and two devices with
+  conflicting progress (`src/components/account/`);
+- a real mail provider and MySQL hosting;
+- later eras, the journey to the Moon, monument unveilings in play, raids and VIP visits;
+- a live visit with two players, and the support console (`/admin`);
+- the **Building labels** setting itself, a device without WebGL, physical phones.
 
 ## Related checks
 
-- Account and recovery: `testing/browser/connection-screens.cjs`,
+- Account conflicts, expiry and recovery: `testing/browser/connection-screens.cjs`,
   `session-expiry.cjs`, `save-durability.cjs` (mocked network), backend tests and
   [hosting instructions](../../../docs/backend/hosting.md).
-- Share-link visit and privacy notice: `testing/browser/public-pages.cjs` (mocked
-  network, a Vite server with the Moon input check's Docker setup) opens `/visit`
-  without Web Locks, beside a newer save and with local storage denied (one case each),
-  joins as a first-time visitor and reloads both pages after a failed chunk.
 - Board motion: `testing/browser/board-motion.cjs`; mandatory when gravity,
   board animation or board shapes change, as described in `AGENTS.md`.
 - Unlimited moves and late completion: `testing/chapter-progression.test.js`.
@@ -37,8 +62,8 @@ require separate evidence.
   `testing/browser/new-crystal-trials.cjs` drives five prototype entries, and
   `testing/levels/crystal-seam-calibration.test.js` checks campaign tuning.
 - Parcel geometry, map cameras, shared build flow and settlers: the regression
-  files named in `AGENTS.md`. The Moon input fixture covers one parcel label,
-  not every parcel state or hidden-label 3D hit target.
+  files named in `AGENTS.md`. The Moon input fixture taps one parcel
+  label and one parcel with names off, not every parcel state.
 - Phone commission pill clearance and deferred Moon era handoff:
   `testing/town-label-hud.test.js` and `testing/era-cinematic-handoff.test.js`.
 - Whole-campaign completion and stars: `npm run test:levels` in Docker.
