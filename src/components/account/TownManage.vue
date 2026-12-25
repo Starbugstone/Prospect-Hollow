@@ -5,10 +5,7 @@
     </p>
     <section ref="details" class="account-section">
       <h2>{{ t('Name') }}</h2>
-      <form
-        class="account-inline"
-        @submit.prevent="act(() => saveSettings(editName, meta.isPublic))"
-      >
+      <form class="account-inline" @submit.prevent="act(() => saveSettings({ name: editName }))">
         <input
           v-model="editName"
           :aria-label="t('Town name')"
@@ -33,7 +30,7 @@
           role="switch"
           :checked="meta.isPublic"
           :disabled="busy || locked"
-          @change="act(() => saveSettings(meta.name, $event.target.checked))"
+          @change="act(() => saveSettings({ isPublic: $event.target.checked }))"
         />
       </label>
       <p v-if="meta.isPublic && meta.publicId" class="account-share">
@@ -238,14 +235,15 @@ watch(
   },
   { immediate: true },
 );
-// Metadata changes run in the same per-town queue as uploads and resolutions.
-function saveSettings(name, isPublic) {
+// Metadata changes run in the same per-town queue as uploads and resolutions. Only the
+// changed detail is sent: this device's copy of the other one may be out of date.
+function saveSettings(change) {
   const local = props.active;
   return townAction(local.meta.id, async () => {
     if (locked.value) throw new Error('Sync or resolve this town before changing its details.');
     const town = await request(
       `towns/${local.meta.id}/settings`,
-      { baseRevision: local.meta.baseRevision, name, isPublic },
+      { baseRevision: local.meta.baseRevision, ...change },
       'PATCH',
     );
     townStorage.mutate(local.meta.id, cloud.account.id, (r) => {

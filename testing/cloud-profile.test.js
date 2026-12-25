@@ -1,6 +1,10 @@
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { townStorage } from '../src/services/townStorage';
-import { createSyncService } from '../src/services/syncService';
+import { createSyncService, storedInFull, uploadBlocked } from '../src/services/syncService';
+import { backgroundJson } from '../src/services/backgroundJson';
+import { recoveryStore } from '../src/services/recoveryStore';
+import { createPinia, setActivePinia } from 'pinia';
+import { useCampaignStore } from '../src/stores/campaignStore';
 const { backups, outbox } = vi.hoisted(() => ({ backups: new Map(), outbox: new Map() }));
 vi.mock('../src/services/recoveryStore', () => ({
   recoveryStore: {
@@ -815,4 +819,120 @@ it('applies an income checkpoint change even when other gameplay fields are iden
   });
   await sync.sync();
   expect(applied).toHaveBeenCalledOnce();
+});
+
+it('backs up a clean town before a newer save replaces a restore whose backup failed', async () => {
+  setupAccount();
+  api.mockResolvedValue(remote(2, 20));
+  recoveryStore.put.mockRejectedValueOnce(new Error('quota'));
+  const { id } = townStorage.active().meta;
+  await expect(sync.restore(id, profile(20))).rejects.toThrow('quota');
+  // The device is still full: the town stays as it was.
+  recoveryStore.put.mockRejectedValueOnce(new Error('quota'));
+  await expect(sync.sync()).rejects.toThrow('quota');
+  expect(townStorage.active().profile.town.coins).toBe(1);
+  await sync.sync();
+  expect(townStorage.active().profile.town.coins).toBe(20);
+  expect([...backups.values()].map((saved) => saved.profile.town.coins)).toEqual([1]);
+  // The cloud held this copy already, so there is nothing to compare.
+  expect(townStorage.active().meta.desyncNotice).toBe(false);
+});
+
+it('does not repeat the notice of a comparison the player already closed', async () => {
+  setupAccount();
+  townStorage.save(profile(5));
+  api.mockResolvedValue(remote(2, 20));
+  await sync.sync();
+  const { id, recovery } = townStorage.active().meta;
+  expect(townStorage.active().meta.desyncNotice).toBe(true);
+  townStorage.mutate(id, owner.id, (r) => {
+    r.meta.desyncNotice = false;
+  });
+  // A restore that could not back up leaves a newer save waiting for a town without changes.
+  recoveryStore.put.mockRejectedValueOnce(new Error('quota'));
+  api.mockResolvedValue(remote(3, 30));
+  await expect(sync.restore(id, profile(30))).rejects.toThrow('quota');
+  await sync.sync();
+  expect(townStorage.active().profile.town.coins).toBe(30);
+  expect(townStorage.active().meta).toMatchObject({ recovery, desyncNotice: false });
+});
+
+it.each(['download', 'conflict'])(
+  'keeps a puzzle whose start could not be saved while a %s is being written',
+  async (kind) => {
+    setupAccount();
+    if (kind === 'conflict') townStorage.save(profile(5));
+    setActivePinia(createPinia());
+    const campaign = useCampaignStore();
+    const game = { sessionActive: false };
+    sync = createSyncService({
+      storage: {
+        ...townStorage,
+        get: townStorage.getAsync.bind(townStorage),
+        mutate: townStorage.mutateAsync.bind(townStorage),
+      },
+      request: api,
+      account: () => owner,
+      canApply: () => storedInFull(game, campaign),
+      applied,
+    });
+    const { stringify } = backgroundJson;
+    const { setItem } = localStorage;
+    const writing = vi.spyOn(backgroundJson, 'stringify').mockImplementation(async (root) => {
+      // The player starts a puzzle on a full device while the replacement is prepared.
+      if (root.town?.coins === 20 && !game.sessionActive) {
+        localStorage.setItem = () => {
+          throw new Error('quota');
+        };
+        campaign.beginRun('normal', 1);
+        game.sessionActive = true;
+        localStorage.setItem = setItem;
+      }
+      return stringify(root);
+    });
+    api.mockResolvedValue(remote(2, 20));
+    try {
+      await sync.sync();
+    } finally {
+      writing.mockRestore();
+    }
+    expect(game.sessionActive).toBe(true);
+    expect(applied).not.toHaveBeenCalled();
+    expect(townStorage.active().profile.town.coins).toBe(kind === 'conflict' ? 5 : 1);
+    // Back in the village the game still holds progress its device never stored.
+    game.sessionActive = false;
+    await sync.sync();
+    expect(applied).not.toHaveBeenCalled();
+    campaign.save();
+    const saved = townStorage.active().profile;
+    await sync.sync();
+    expect(applied).toHaveBeenCalledOnce();
+    expect(townStorage.active().profile.town.coins).toBe(20);
+    expect(backups.get(townStorage.active().meta.recovery.id).profile).toEqual(saved);
+  },
+);
+
+it('loads a support reset found during a puzzle once the player leaves it', async () => {
+  setupAccount();
+  townStorage.save(profile(11));
+  api.mockImplementation(async (_, body) => {
+    if (body) throw Object.assign(new Error('refused'), { status: 422 });
+    return remote(1);
+  });
+  await expect(sync.sync()).rejects.toThrow('refused');
+  expect(uploadBlocked(townStorage.active().meta)).toBe(true);
+  canApply.mockReturnValue(false);
+  api.mockReset();
+  api.mockResolvedValue({ ...remote(2, 20), adminReset: true });
+  await sync.sync();
+  expect(townStorage.active().profile.town.coins).toBe(11);
+  // The scheduler skips a blocked town, so the known reset must lift the block.
+  expect(uploadBlocked(townStorage.active().meta)).toBe(false);
+  canApply.mockReturnValue(true);
+  await sync.sync({ pull: false });
+  expect(townStorage.active().profile.town.coins).toBe(20);
+  expect(townStorage.active().meta.desyncNotice).toBe('support');
+  expect([...backups.values()].map((saved) => saved.profile.town.coins)).toEqual([11]);
+  // The refused upload is never sent again.
+  expect(api.mock.calls.every(([, body]) => !body)).toBe(true);
 });

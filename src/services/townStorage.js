@@ -295,7 +295,8 @@ export function createTownStorage({
     },
     // Serialization yields to rendering. Re-read after every yield: a gameplay
     // save or another tab must never be overwritten by an older worker result.
-    async mutateAsync(id, owner, operation) {
+    // `allowed` is asked last, with nothing awaited before the write: a refusal decides again.
+    async mutateAsync(id, owner, operation, allowed = () => true) {
       const key = townKey(id, owner),
         generation = this.auth().generation;
       const owned = () =>
@@ -326,7 +327,7 @@ export function createTownStorage({
         const serialized = await backgroundJson.stringify(root);
         await waitForSyncIdle();
         if (!owned()) return false;
-        if (store !== storage() || store.getItem(key) !== raw) {
+        if (store !== storage() || store.getItem(key) !== raw || !allowed()) {
           await yieldToBrowser();
           continue;
         }
@@ -501,12 +502,17 @@ export function createTownStorage({
       persist(next, townKey(id, owner));
       return true;
     },
-    creation(body) {
-      write(`${CREATION_PREFIX}${this.auth().account?.id}`, body);
+    // Kept for the account that asked: another one may have signed in since, in any tab.
+    creation(body, owner = this.auth().account?.id) {
+      write(`${CREATION_PREFIX}${owner}`, body);
     },
-    attachment(body, sequence) {
+    // `others`: the unfinished attempts of other accounts on this device, latest first.
+    attachment(body, sequence, owner, others = []) {
       const current = this.active();
-      current.meta.attachment = body ? { body, sequence } : null;
+      const [latest, ...rest] = body ? [{ body, sequence, owner }, ...others] : others;
+      current.meta.attachment = latest
+        ? { ...latest, others: rest.length ? rest : undefined }
+        : null;
       persist(current);
     },
     renameLocal(name) {
