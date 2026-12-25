@@ -19,7 +19,8 @@ export const useInventoryStore = defineStore('inventory', {
     },
     async usePowerUp(id) {
       const gameStore = useGameStore();
-      if (!gameStore.sessionActive || gameStore.levelCleared || gameStore.inputPaused) return false;
+      if (!gameStore.sessionActive || gameStore.levelCleared || gameStore.inputBlocked)
+        return false;
       if (this.availableQuantity(id) <= 0) return false;
       if (TARGETED_POWERS.has(id)) return gameStore.setBonusMode(id);
       gameStore.setBonusMode(null);

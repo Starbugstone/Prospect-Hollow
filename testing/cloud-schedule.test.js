@@ -388,3 +388,102 @@ it('saves a town marked missing again when it is opened and the account has it',
   await open(cloudTown);
   await vi.waitFor(() => expect(townStorage.activeMeta().missing).toBe(false));
 });
+
+// Loads the open town again, as a reload at this address does.
+async function reopen(path) {
+  shell.ready.value = false;
+  game.exitLevel();
+  location.pathname = path;
+  await shell.activate();
+}
+function keepPuzzle(kept = true) {
+  game.bootstrap();
+  expect(game.startLevel(1)).not.toBe(false);
+  game.moves = 7;
+  campaign.save();
+  const puzzle = game.captureHandoff();
+  shell.ready.value = false;
+  game.exitLevel();
+  townStorage.handoff({ ...puzzle, ...(kept ? { kept } : {}) });
+}
+
+it('resumes a kept puzzle in the game, and only once the player enters from the home page', async () => {
+  history.pushState = (state, title, url) => (location.href = new URL(url, location.href).href);
+  keepPuzzle();
+  await reopen('/');
+  expect(game.sessionActive).toBe(false);
+  // Hiding and showing the home page leaves the puzzle waiting.
+  document.hidden = true;
+  await comeBack();
+  document.hidden = false;
+  await comeBack();
+  expect(townStorage.handoff()?.kept).toBe(true);
+  expect(location.pathname).toBe('/');
+  expect(shell.resumePuzzle()).toBe(true);
+  expect(game).toMatchObject({ sessionActive: true, moves: 7 });
+  expect(townStorage.handoff()).toBeNull();
+  expect(shell.resumePuzzle()).toBe(false);
+
+  keepPuzzle();
+  await reopen('/play');
+  expect(game).toMatchObject({ sessionActive: true, moves: 7 });
+
+  // The player asked for a puzzle handed over by another window: the address follows it.
+  keepPuzzle(false);
+  await reopen('/');
+  expect(game).toMatchObject({ sessionActive: true, moves: 7 });
+  expect(location.pathname).toBe('/play');
+});
+
+// "Play here instead": this window gives the town up, and the other one opens it.
+const giveUp = () => shell.prepareHandoff(townStorage.selectedKey(), () => {});
+it.each([
+  ['resumes it', '/play'],
+  ['lets it wait', '/'],
+])('hands a waiting puzzle to another window, which %s at %s', async (_, path) => {
+  Object.assign(campaign.town.buildings, { well: 1, farm: 1, home: 1, saloon: 1 });
+  campaign.town.income = { ...campaign.town.income, stored: 0, at: Date.now() - 6 * 3600000 };
+  keepPuzzle();
+  const puzzle = townStorage.handoff();
+  expect(puzzle.rules).toBeTruthy();
+  await reopen('/');
+  await giveUp();
+  // The saloon's income is saved on the way out, which does not cost the player the board.
+  expect(townStorage.active().profile.town.income.stored).toBeGreaterThan(0);
+  expect(shell.ready.value).toBe(false);
+  expect(townStorage.handoff()).toEqual(puzzle);
+  // Nothing of it waits here any more.
+  expect(shell.resumePuzzle()).toBe(false);
+  await reopen(path);
+  if (path === '/') {
+    expect(game.sessionActive).toBe(false);
+    expect(townStorage.handoff()).toEqual(puzzle);
+    expect(shell.resumePuzzle()).toBe(true);
+  }
+  expect(game).toMatchObject({ sessionActive: true, moves: 7, boardRules: puzzle.rules });
+  expect(townStorage.handoff()).toBeNull();
+});
+
+it('clears an old transfer when no puzzle waits, also after a town that had one', async () => {
+  keepPuzzle();
+  const old = townStorage.handoff();
+  townStorage.handoff(null);
+  await reopen('/');
+  townStorage.handoff(old);
+  await giveUp();
+  expect(townStorage.handoff()).toBeNull();
+
+  // A puzzle waits; then the town open here is one this version can only read.
+  keepPuzzle();
+  await reopen('/');
+  expect(townStorage.handoff()?.state.moves).toBe(7);
+  const reload = campaign.reloadLocal;
+  campaign.reloadLocal = () => {
+    reload.call(campaign);
+    campaign.readOnly = true;
+  };
+  await reopen('/');
+  expect(campaign.readOnly).toBe(true);
+  expect(shell.resumePuzzle()).toBe(false);
+  expect(game.sessionActive).toBe(false);
+});

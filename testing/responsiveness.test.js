@@ -116,7 +116,7 @@ describe('responsive pointer input', () => {
     input.handlePointerDown({ id: 0, x: 30, y: 30 });
     input.handlePointerMove({ id: 1, x: 120, y: 30 });
     input.handlePointerMove({ id: 0, x: 35, y: 32 });
-    store.inputPaused = true;
+    store.inputBlocked = true;
     input.handlePointerMove({ id: 0, x: 120, y: 30 });
     expect(store.resolveSwap).not.toHaveBeenCalled();
   });
