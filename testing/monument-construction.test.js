@@ -410,7 +410,7 @@ describe('Monument unveiling', () => {
     return d;
   }
   function release(d) {
-    d.presentation?.dispose(false);
+    d.presentation?.dispose();
     d.actorRenderer.dispose();
     d.buildingRenderer.dispose();
     d.upgradeGlow.dispose();

@@ -303,6 +303,7 @@ import TownMoonConstruction from './TownMoonConstruction.vue';
 import { cameraKeyAction } from '../../game/town/TownCameraKeys';
 import { keyboardActivation } from '../../game/town/TownTapGesture';
 import { useGraphicsRecovery } from '../../composables/useGraphicsRecovery';
+import { useMapPresentation } from '../../composables/useMapPresentation';
 import { QUIET_STONE, quietStoneLabel, signalAnswered, starMap } from '../../data/quietSignal';
 import { t } from '../../i18n';
 
@@ -580,11 +581,15 @@ const updateGlow = () => {
   );
 };
 
-let presentationTime = 0;
+const mapPresentation = useMapPresentation({
+  scene: () => scene,
+  definition: () => props.presentation,
+  reducedMotion: () => props.reducedMotion,
+  emit,
+});
 function updatePresentation() {
-  scene?.setPresentation(props.presentation);
+  mapPresentation.show();
   if (props.presentation) {
-    scene?.presentationFrame(presentationTime, props.reducedMotion);
     if (unavailable.value) emit('presentation-unavailable');
     if (scene || unavailable.value) emit('presentation-ready');
   }
@@ -592,7 +597,7 @@ function updatePresentation() {
 watch(
   () => props.presentation,
   () => {
-    presentationTime = 0;
+    mapPresentation.restart();
     updatePresentation();
   },
 );
@@ -722,10 +727,7 @@ defineExpose({
   cameraAction: (action) => scene?.cameraAction(action),
   resetView: () => scene?.cameraAction('reset'),
   focusPlace,
-  presentationFrame: (time) => {
-    presentationTime = time;
-    scene?.presentationFrame(time, props.reducedMotion);
-  },
+  presentationFrame: mapPresentation.frame,
   // A collection rises from the lot itself, as in the valley; TownResourceCollection
   // keeps it on screen.
   collectionOrigin: (id) => {

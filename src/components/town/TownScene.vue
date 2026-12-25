@@ -265,6 +265,7 @@ import { dressSpaceHelmet } from '../../game/town/TownSpaceHelmet';
 import { createTapGesture, keyboardActivation } from '../../game/town/TownTapGesture';
 import { cameraKeyAction } from '../../game/town/TownCameraKeys';
 import { useGraphicsRecovery } from '../../composables/useGraphicsRecovery';
+import { useMapPresentation } from '../../composables/useMapPresentation';
 import {
   constructionVisual,
   availablePurchases,
@@ -555,7 +556,12 @@ function collectionOrigin(id) {
   const origin = anchor?.collection?.visible ? anchor.collection : anchor;
   return { x: origin?.x ?? 50, y: origin?.y ?? 50 };
 }
-let presentationTime = 0;
+const mapPresentation = useMapPresentation({
+  scene: () => scene,
+  definition: () => valleyPresentation.value,
+  reducedMotion: () => props.reducedMotion,
+  emit,
+});
 let cinematicProgress = 0;
 // The camera of the map on screen: another settlement's while open, else the valley's.
 const camera = () => (shown.value !== HOME_SETTLEMENT ? settlementView.value : scene);
@@ -592,9 +598,8 @@ defineExpose({
     scene?.eraFrame(progress, props.reducedMotion);
   },
   presentationFrame: (time) => {
-    presentationTime = time;
     if (awayPresentation.value) settlementView.value?.presentationFrame(time);
-    else scene?.presentationFrame(time, props.reducedMotion);
+    else mapPresentation.frame(time);
   },
 });
 let lastVisual = '';
@@ -708,10 +713,13 @@ async function update() {
       props.town.displayDistinctions,
     ]);
   const newConstruction = props.construction?.serial !== lastConstruction;
-  if (visual !== lastVisual || newConstruction) {
+  // A presentation films the town as it is now, so no rebuild may still be waiting.
+  const filmed = !!mapPresentation.drawn();
+  const waiting = scene.plotsPending();
+  if (visual !== lastVisual || newConstruction || (filmed && waiting)) {
     const constructionId = newConstruction ? props.construction?.id : null;
     // A build from the list swaps the building at once, without the hammer cue.
-    const instant = newConstruction && !!props.construction?.instant;
+    const instant = filmed || (newConstruction && !!props.construction?.instant);
     if (constructionId && !instant) {
       scene.beginConstructionCue(constructionId);
       await new Promise((resolve) => afterPaint(resolve));
@@ -734,7 +742,8 @@ async function update() {
       {
         reducedMotion: props.reducedMotion,
         instant,
-        keepCamera: newConstruction && !!props.construction?.keepCamera,
+        // A finish tapped on the map may still be waiting for its turn.
+        keepCamera: (newConstruction || waiting) && !!props.construction?.keepCamera,
       },
     );
     lastVisual = visual;
@@ -744,11 +753,8 @@ async function update() {
   // town only changes while they are in the mine.
   scene.animateCostumes = props.readOnly && !props.reducedMotion;
   dressSpaceHelmet(scene, props.town, { animate: scene.animateCostumes });
-  scene.setPresentation(valleyPresentation.value);
-  if (valleyPresentation.value) {
-    scene.presentationFrame(presentationTime, props.reducedMotion);
-    emit('presentation-ready');
-  }
+  mapPresentation.show();
+  if (valleyPresentation.value) emit('presentation-ready');
   scene.setCinematic(props.cinematic, props.town.transition);
   if (props.cinematic) {
     scene.eraFrame(cinematicProgress, props.reducedMotion);
@@ -945,7 +951,7 @@ watch(
 watch(
   () => props.presentation?.id,
   () => {
-    presentationTime = 0;
+    mapPresentation.restart();
     // Another settlement's presentation plays on its own map.
     if (awayPresentation.value && mapOf(presentationSettlement.value))
       shown.value = presentationSettlement.value;

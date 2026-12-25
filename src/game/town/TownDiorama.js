@@ -657,12 +657,19 @@ export class TownDiorama extends TownPrimitives {
     this.render();
   }
   setPresentation(definition) {
-    if (this.presentation?.definition.id === definition?.id) return;
-    this.presentation?.dispose();
+    if (this.presentation?.definition.id === definition?.id && (definition || !this.eventCamera))
+      return;
+    const { presentation } = this;
     this.presentation = null;
-    if (definition && TownPresentation.supports(definition.id))
-      this.presentation = new TownPresentation(this, definition);
-    this.render();
+    try {
+      presentation?.dispose();
+      if (definition && TownPresentation.supports(definition.id))
+        this.presentation = new TownPresentation(this, definition);
+    } finally {
+      // Also after a rebuild that ended the last one, and when a new one cannot start.
+      restoreEventCamera(this);
+      this.render();
+    }
   }
   presentationFrame(time, still = false) {
     this.presentation?.frame(time, still);
@@ -671,15 +678,19 @@ export class TownDiorama extends TownPrimitives {
     if (!!this.cinematic === enabled) return;
     if (enabled) {
       if (!transition) return;
-      this.cinematic = {
-        plotIds: new Set(this.plotCache?.keys()),
-        presentation: new TownPresentation(this, {
-          id: 'era-mine',
-          from: transition.from,
-          to: transition.to,
-        }),
-        finished: false,
-      };
+      try {
+        this.cinematic = {
+          plotIds: new Set(this.plotCache?.keys()),
+          presentation: new TownPresentation(this, {
+            id: 'era-mine',
+            from: transition.from,
+            to: transition.to,
+          }),
+          finished: false,
+        };
+      } finally {
+        restoreEventCamera(this);
+      }
       this.overview = false;
     } else {
       const presentation = this.cinematic?.presentation;
@@ -692,7 +703,11 @@ export class TownDiorama extends TownPrimitives {
       }
       this.buildingRenderer?.refreshVisibility();
       if (this.frameCache) this.frameCache.valid = false;
-      presentation?.dispose();
+      try {
+        presentation?.dispose();
+      } finally {
+        restoreEventCamera(this);
+      }
       this.render();
     }
     syncTownControls(this);
@@ -759,8 +774,8 @@ export class TownDiorama extends TownPrimitives {
     this.cancelRouteWork?.();
     this.disposed = true;
     releaseNavigation(this);
-    this.cinematic?.presentation.dispose(false);
-    this.presentation?.dispose(false);
+    this.cinematic?.presentation.dispose();
+    this.presentation?.dispose();
     this.unwatchContext?.();
     cancelAnimationFrame(this.cameraFrame);
     cancelAnimationFrame(this.hoverFrame);

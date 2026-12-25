@@ -187,7 +187,12 @@ import { createTownHandoff } from '../services/townHandoff';
 import { createSyncScheduler } from '../services/syncScheduler';
 import { deferSync } from '../services/syncIdle';
 import { describeSaveState } from '../services/saveStatus';
-import { UNCHOSEN_LOADS, uploadBlocked } from '../services/syncService';
+import {
+  UNCHOSEN_LOADS,
+  checksCloudOnReturn,
+  storedInFull,
+  uploadBlocked,
+} from '../services/syncService';
 import { syncTownParam } from '../services/appRoute';
 import { receivedDistinctions } from '../data/playerDistinctions';
 import GameIcon from './GameIcon.vue';
@@ -332,7 +337,7 @@ const scheduler = createSyncScheduler({
     return (
       meta?.owner === cloud.account.id &&
       !meta.missing &&
-      (meta.pending || (meta.conflict ? !game.sessionActive : meta.dirty))
+      (meta.pending || (meta.conflict ? storedInFull(game, campaign) : meta.dirty))
     );
   },
   sync: syncNow,
@@ -478,15 +483,20 @@ function dismissRecovery() {
       entry.meta.desyncNotice = false;
     });
 }
+function retrySave() {
+  if (!campaign.saveWarning || game.sessionActive || !canSync()) return;
+  if (loadedKey === townStorage.selectedKey()) campaign.save();
+}
 function configureTownSync() {
   configureSync({
+    retrySave,
     targets: (owner) => {
       const meta = townStorage.activeMeta();
       return meta?.owner === owner ? [{ meta }] : [];
     },
     eligible: (id, owner) => canSync() && townStorage.selectedKey() === townKey(id, owner),
     run: (id, owner, operation) => townCoordinator.run(townKey(id, owner), operation),
-    canApply: (id) => townStorage.activeMeta().id !== id || !game.sessionActive,
+    canApply: (id) => townStorage.activeMeta().id !== id || storedInFull(game, campaign),
     integrityApplied: (id) => {
       if (townStorage.activeMeta()?.id === id) campaign.reloadLocal({ integrityOnly: true });
     },
@@ -512,11 +522,10 @@ function schedule() {
 function resume() {
   if (document.hidden || !cloud.account || cloud.sessionExpired || !canSync()) return;
   scheduler.resume();
-  // A clean town may have changed on another device, and a blocked one may have been
-  // reset by support. Check only on return, at most once per minute, never on every
-  // local checkpoint or storage event.
+  // Check only on return, at most once per minute, never on every local checkpoint or
+  // storage event.
   const meta = townStorage.activeMeta();
-  if ((!meta?.dirty || uploadBlocked(meta)) && !meta?.pending && Date.now() - lastResume > 60000) {
+  if (checksCloudOnReturn(meta) && Date.now() - lastResume > 60000) {
     lastResume = Date.now();
     syncNow();
   }
@@ -584,13 +593,13 @@ watch(
       });
   },
 );
-watch(
-  () => game.sessionActive,
-  (active) => {
-    deferSync();
-    if (!active) schedule();
-  },
-);
+// A cloud copy waits for both (storedInFull). The save event of a recovered save comes
+// before its warning clears, so it cannot start that sync itself.
+watch([() => game.sessionActive, () => !!campaign.saveWarning], ([active], [wasActive]) => {
+  deferSync();
+  if (wasActive) retrySave();
+  if (!active) schedule();
+});
 onMounted(() => {
   stopMetadataObserver = townStorage.observeMetadata();
   if (typeof BroadcastChannel === 'function')
