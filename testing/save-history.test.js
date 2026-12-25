@@ -40,7 +40,7 @@ vi.mock('../src/components/account/TownDeleteDialog.vue', () => ({
 let mounted;
 afterEach(() => mounted?.unmount());
 
-it('restores the chosen save over the town the player saw when confirming', async () => {
+async function openHistory() {
   const path = 'src/components/account/TownManage.vue';
   const meta = { id: 'town', name: 'Dustwater', sequence: 7, baseRevision: 4, cloudAt: 100 };
   mounted = mountComponent(clientComponent(TownManage, path), { active: { meta, profile: saved } });
@@ -55,8 +55,18 @@ it('restores the chosen save over the town the player saw when confirming', asyn
   };
   await press('Restore');
   await press('Restore this save');
+}
+const refusal = () => findNode(mounted.root, (entry) => entry.props?.role === 'alert');
+it('restores the chosen save over the town the player saw when confirming', async () => {
+  await openHistory();
+  expect(refusal()).toBeFalsy();
   expect(restoreSave).toHaveBeenCalledExactlyOnceWith('town', saved, {
     sequence: 7,
     baseRevision: 4,
   });
+});
+it('says beside the saves why one was not restored', async () => {
+  restoreSave.mockRejectedValueOnce(new Error('The cloud save changed first.'));
+  await openHistory();
+  expect(nodeText(refusal()).trim()).toBe('The cloud save changed first.');
 });

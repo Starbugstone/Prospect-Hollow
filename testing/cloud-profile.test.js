@@ -648,6 +648,28 @@ it('does not restore over a cloud save that loaded after the player confirmed', 
   await restore(profile(5));
   expect(townStorage.active().profile.town.coins).toBe(5);
 });
+it('restores after a pull that changed nothing', async () => {
+  setupAccount();
+  const pull = deferred();
+  api.mockReturnValue(pull.promise);
+  const pulling = sync.sync();
+  await vi.waitFor(() => expect(api).toHaveBeenCalledOnce());
+  const restoring = restore(profile(5));
+  api.mockResolvedValue(remote(2, 5));
+  pull.resolve(remote(1));
+  await Promise.all([pulling, restoring]);
+  expect(townStorage.active().profile.town.coins).toBe(5);
+});
+it('refuses a journal that is not the one of the receipt', async () => {
+  setupAccount();
+  const integrity = { version: 1, epoch: 'another-epoch', baseSequence: 4, actions: [] };
+  api.mockResolvedValue({
+    ...remote(2, 5),
+    profile: { ...profile(5), integrity },
+    integrity: { version: 1, epoch: 'server-epoch', ackSequence: 4 },
+  });
+  await expect(restore(profile(5))).rejects.toThrow('invalid save receipt');
+});
 it('restores a save from before the journal, which the server gives one', async () => {
   setupAccount();
   const integrity = { version: 1, epoch: 'server-epoch', baseSequence: 4, actions: [] };

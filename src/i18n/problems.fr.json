@@ -90,6 +90,7 @@
   "The selected town changed. Sign in again to recover the attached copy.": "La ville sélectionnée a changé. Reconnectez-vous pour récupérer la copie associée.",
   "Rename account towns from account settings.": "Renommez les villes du compte depuis les paramètres du compte.",
   "Use account town management to create or delete a town.": "Utilisez la gestion des villes du compte pour créer ou supprimer une ville.",
+  "The cloud save changed first, so the save you chose was not restored. Check your save history before you try again.": "La sauvegarde en ligne a changé entre-temps : la sauvegarde choisie n’a pas été restaurée. Consultez l’historique des sauvegardes avant de réessayer.",
   "This save cannot be exported by this version of the game.": "Cette sauvegarde ne peut pas être exportée par cette version du jeu.",
   "You found another town's astronaut recently. Come back later.": "Vous avez trouvé l’astronaute d’une autre ville récemment. Revenez plus tard.",
   "You found another town's wandering pair recently. Come back later.": "Vous avez trouvé le duo vagabond d’une autre ville récemment. Revenez plus tard.",

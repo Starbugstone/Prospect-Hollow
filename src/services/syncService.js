@@ -134,15 +134,15 @@ export function createSyncService({
     const ack = result.integrity;
     // A save from before the journal carries none: the server gives a restored one its own,
     // which comes with the profile that is loaded below.
-    const sealed = pending?.replace && !submittedIntegrity;
-    if (ack && pending && !corrected && !sealed) {
-      const submittedSequence =
-        submittedIntegrity?.actions?.at(-1)?.sequence ?? submittedIntegrity?.baseSequence;
+    const journal =
+      submittedIntegrity ?? (pending?.replace ? result.profile?.integrity : undefined);
+    if (ack && pending && !corrected) {
+      const submittedSequence = journal?.actions?.at(-1)?.sequence ?? journal?.baseSequence;
       if (
         ack.version !== 1 ||
-        ack.epoch !== submittedIntegrity?.epoch ||
+        ack.epoch !== journal?.epoch ||
         !Number.isSafeInteger(ack.ackSequence) ||
-        ack.ackSequence < submittedIntegrity?.baseSequence ||
+        ack.ackSequence < journal?.baseSequence ||
         ack.ackSequence > submittedSequence
       )
         throw new Error(
