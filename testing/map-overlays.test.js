@@ -27,7 +27,7 @@ function component(file) {
   const imports = new Map();
   for (const pattern of [
     /import\s+(\w+)\s+from\s+['"](\.[^'"]+\.vue)['"]/g,
-    /(\w+)\s*=\s*defineAsyncComponent\(\s*\(\)\s*=>\s*import\(\s*['"](\.[^'"]+\.vue)['"]/g,
+    /(\w+)\s*=\s*asyncGame(?:View|Dialog)\(\s*\(\)\s*=>\s*import\(\s*['"](\.[^'"]+\.vue)['"]/g,
   ])
     for (const [, name, path] of script.matchAll(pattern))
       imports.set(name, relative('.', resolve(dirname(file), path)));

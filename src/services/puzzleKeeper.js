@@ -55,6 +55,14 @@ export function createPuzzleKeeper({
       kept: true,
     });
   }
+  // Before a reload the player asked for: whether an unfinished puzzle will come back. One that
+  // was never at rest has nothing to lose, and one waiting on the home page stays stored.
+  function keptForReload() {
+    if (!playing()) return true;
+    keep();
+    if (settled?.state.runId !== game.runId) return true;
+    return store.activeMeta()?.handoff?.state.runId === game.runId;
+  }
   const stop = watch(
     () => [game.sessionVersion, game.sessionActive, game.levelCleared, game.handoffReady],
     () => {
@@ -71,6 +79,7 @@ export function createPuzzleKeeper({
   view.addEventListener('pageshow', sync);
   return {
     sync,
+    keptForReload,
     dispose() {
       stop();
       page.removeEventListener('visibilitychange', sync);

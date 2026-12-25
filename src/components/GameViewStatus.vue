@@ -16,17 +16,21 @@
     <p>
       {{
         t(
-          failed
-            ? 'Your saved progress has been kept. Reload the page to try again.'
-            : 'Your town is saved on this device.',
+          notice ||
+            (failed
+              ? 'Your saved progress has been kept. Reload the page to try again.'
+              : 'Your town is saved on this device.'),
         )
       }}
     </p>
-    <button v-if="failed || slow" @click="reload">{{ t('Reload the game') }}</button>
+    <button v-if="failed || slow" class="page-reload" :aria-disabled="checking" @click="reload">
+      {{ t(reloadLabel) }}
+    </button>
   </component>
 </template>
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { usePageReload } from '../composables/usePageReload';
 import { t } from '../i18n';
 const props = defineProps({
   label: { type: String, default: 'Loading your town…' },
@@ -34,7 +38,7 @@ const props = defineProps({
   cover: Boolean,
 });
 const title = computed(() => t(props.failed ? 'This view could not load' : props.label));
-const reload = () => location.reload();
+const { reload, checking, notice, label: reloadLabel } = usePageReload();
 // As a modal dialog the notice takes the focus, and nothing under it can be reached. It opens
 // with the next frame, so a view that is already here replaces it without moving the focus.
 const view = ref(null);

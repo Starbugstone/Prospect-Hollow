@@ -172,10 +172,19 @@ async function until(what, read, timeout = 90000) {
     await openNextStep(owner.page, 1);
     assert.equal(await freeBuild(owner).count(), builds, `${owner.name}: free well offered`);
   };
-  // Leaves Build open. A tab may show its older town until a save has arrived.
+  // Leaves Build open. A tab may show its older town until a save has arrived, which opens
+  // the town anew and closes the Build panel this may just have opened.
   const offersFreeWell = (owner) =>
     until(`the ${owner.name} to offer the free well`, async () => {
-      await openNextStep(owner.page, 1);
+      await owner.page.locator('.town-tab-build').click({ timeout: 120000 });
+      const step = owner.page.locator('.town-build-next');
+      if (
+        !(await step.waitFor({ timeout: 5000 }).then(
+          () => true,
+          () => false,
+        ))
+      )
+        return false;
       const offered = await freeBuild(owner).count();
       if (!offered) await closeTownPanel(owner.page);
       return offered;
@@ -250,6 +259,8 @@ async function until(what, read, timeout = 90000) {
       // Without the server, a reload shows what this device itself has stored.
       await laptop.page.route('**/api/**', (route) => route.abort());
       await laptop.page.reload();
+      // A device that lost the town would offer a free well too.
+      await laptop.page.locator('.save-pill-town', { hasText: TOWN }).waitFor();
       await offersFreeWell(laptop);
       await phone.page.reload();
       await saved(phone);

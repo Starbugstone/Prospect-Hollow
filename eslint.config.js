@@ -82,6 +82,33 @@ const hiddenOverlays = (choice, ...more) => [
   ]),
 ];
 
+const SHARED_GESTURES = {
+  patterns: [
+    {
+      group: ['three/addons/controls/*', 'three/examples/jsm/controls/*'],
+      message:
+        'Settlement maps share one gesture set: use createTownControls from src/game/town/TownControls.js.',
+    },
+  ],
+};
+const USE_ASYNC_GAME_VIEW =
+  'Use asyncGameDialog, or asyncGameView with a sharedLoader (src/services/loadCode.js): they offer a reload when the download fails and never open a view without its styles.';
+const RECOVERING_VIEWS = {
+  paths: [{ name: 'vue', importNames: ['defineAsyncComponent'], message: USE_ASYNC_GAME_VIEW }],
+};
+const USE_PAGE_RELOAD = {
+  // Bare, and through window, globalThis, document or any other owner of a location.
+  selector:
+    'MemberExpression[property.name="reload"]:matches([object.name="location"], [object.property.name="location"])',
+  message:
+    'Use usePageReload from src/composables/usePageReload.js, which keeps the game while the page cannot be reached or progress is not saved.',
+};
+const COMPONENT_IMPORT = 'ImportExpression[source.value=/\\.vue$/]';
+const BARE_COMPONENT_IMPORTS = [
+  `:not(ArrowFunctionExpression) > ${COMPONENT_IMPORT}`,
+  `:not(CallExpression) > ArrowFunctionExpression > ${COMPONENT_IMPORT}`,
+  `CallExpression[callee.name!=/^(asyncGameDialog|lazyPage|sharedLoader)$/] > ArrowFunctionExpression > ${COMPONENT_IMPORT}`,
+].map((selector) => ({ selector, message: USE_ASYNC_GAME_VIEW }));
 // Correctness rules only; Prettier owns formatting.
 export default [
   {
@@ -116,23 +143,37 @@ export default [
       // The admin panel names its single-word views after their routes.
       'vue/multi-word-component-names': 'off',
       // Every settlement map shares one camera gesture set (AGENTS.md, settlement maps).
-      'no-restricted-imports': [
-        'error',
-        {
-          patterns: [
-            {
-              group: ['three/addons/controls/*', 'three/examples/jsm/controls/*'],
-              message:
-                'Settlement maps share one gesture set: use createTownControls from src/game/town/TownControls.js.',
-            },
-          ],
-        },
-      ],
+      'no-restricted-imports': ['error', SHARED_GESTURES],
     },
   },
   {
+    // A missing chunk must show a reload, never an empty screen or a dead button.
+    files: ['src/**/*.{js,vue}'],
+    rules: {
+      'no-restricted-imports': ['error', { ...SHARED_GESTURES, ...RECOVERING_VIEWS }],
+    },
+  },
+  {
+    // The two files that wrap defineAsyncComponent, and the one that wraps OrbitControls.
+    files: ['src/services/asyncGameView.js', 'src/services/publicPages.js'],
+    rules: { 'no-restricted-imports': ['error', SHARED_GESTURES] },
+  },
+  {
     files: ['src/game/town/TownControls.js'],
-    rules: { 'no-restricted-imports': 'off' },
+    rules: { 'no-restricted-imports': ['error', RECOVERING_VIEWS] },
+  },
+  {
+    // The admin panel has its own notice.
+    files: ['src/**/*.{js,vue}'],
+    ignores: ['src/admin/**'],
+    rules: {
+      'no-restricted-syntax': ['error', ...BARE_COMPONENT_IMPORTS, USE_PAGE_RELOAD],
+    },
+  },
+  {
+    // The reload itself, and the error screen of a game that could not start.
+    files: ['src/composables/usePageReload.js', 'src/main.js'],
+    rules: { 'no-restricted-syntax': ['error', ...BARE_COMPONENT_IMPORTS] },
   },
   {
     // Puzzles replay from a seed and the player's moves: rules roll gameRandom. Animation may use Math.random.

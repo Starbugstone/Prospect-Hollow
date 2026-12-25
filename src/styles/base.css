@@ -30,8 +30,12 @@ button {
   cursor: pointer;
   color: inherit;
 }
-button:disabled {
+button:disabled,
+.page-reload[aria-disabled='true'] {
   cursor: default;
+}
+.page-reload[aria-disabled='true'] {
+  opacity: 0.6;
 }
 button,
 a {

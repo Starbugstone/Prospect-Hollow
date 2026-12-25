@@ -1,4 +1,5 @@
 import { nextTick, ref } from 'vue';
+import { loadCode } from '../services/loadCode';
 
 // Every settlement map recovers its renderer the same way, the valley (TownScene) and
 // the Moon (TownMoonView) alike. A lost WebGL context rebuilds the scene on a fresh
@@ -11,7 +12,8 @@ export const RECOVERY_ATTEMPTS = 2;
  * reference included, and returns it; `restart()` builds a new one; `fail(error)` shows the fallback.
  */
 export function useGraphicsRecovery({ scene, release, restart, fail }) {
-  const canvasVersion = ref(0);
+  const canvasVersion = ref(0),
+    needsReload = ref(false);
   let attempts = 0,
     recovering = false,
     pose = null;
@@ -33,6 +35,17 @@ export function useGraphicsRecovery({ scene, release, restart, fail }) {
   }
   return {
     canvasVersion,
+    /** The map's code could not be downloaded: only a page reload fetches it for sure. */
+    needsReload,
+    /** Imports the map's scene. Most browsers never download a failed chunk again. */
+    async load(loader) {
+      try {
+        return await loadCode(loader);
+      } catch (error) {
+        needsReload.value = true;
+        throw error;
+      }
+    },
     drop,
     get recovering() {
       return recovering;

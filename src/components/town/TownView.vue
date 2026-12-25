@@ -56,13 +56,6 @@
           ></span>
           <b>{{ projectGoal.done }}/{{ projectGoal.total }}</b>
         </button>
-        <p
-          v-if="(campaign.saveWarning || campaign.inventoryNotice) && !playingRaid"
-          role="status"
-          class="town-map-notice"
-        >
-          {{ t(campaign.saveWarning || campaign.inventoryNotice) }}
-        </p>
         <div v-if="playingRaid" class="town-raid-banner" role="status" aria-live="polite">
           <span class="town-kicker"
             >{{ t(eventHeading(playingRaid))
@@ -120,9 +113,16 @@
             </button>
           </div>
         </div>
-        <!-- The foot of the map on a phone: the waiting-event notice above the commission pill,
-             stacked so neither covers the other. Elsewhere each keeps its own place. -->
+        <!-- The foot of the map on a phone: the save warning, the waiting-event notice and the
+             commission pill, stacked so none covers another. Elsewhere each keeps its own place. -->
         <div class="town-map-foot">
+          <p
+            v-if="(campaign.saveWarning || campaign.inventoryNotice) && !playingRaid"
+            role="status"
+            class="town-map-notice"
+          >
+            {{ t(campaign.saveWarning || campaign.inventoryNotice) }}
+          </p>
           <TownSettlementNotice
             v-if="active && waitingEvent"
             :key="waitingEvent.key"
@@ -736,17 +736,7 @@ import { monumentPresentation, pendingPresentation } from '../../data/townPresen
 
 import { motorTraffic, modernTransport } from '../../game/town/TownEvolution';
 import { civicIncident } from '../../data/townEvents';
-import {
-  computed,
-  defineAsyncComponent,
-  inject,
-  nextTick,
-  onBeforeUnmount,
-  onMounted,
-  provide,
-  ref,
-  watch,
-} from 'vue';
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
 import { t, number } from '../../i18n';
 import { BUILDINGS, BUILDING_BY_ID, BANDIT_EVENT, INITIAL_STORY } from '../../data/town';
 import {
@@ -806,9 +796,13 @@ import TownTabBar from './TownTabBar.vue';
 import TownMoreMenu from './TownMoreMenu.vue';
 import TownDefenseStatus from './TownDefenseStatus.vue';
 import { useHonourNavigation } from '../../composables/useHonourNavigation';
+import { asyncGameDialog } from '../../services/asyncGameView';
 import { honourSummary } from '../honours/honourDisplay';
 import { usePlayerDistinctions } from '../../composables/usePlayerDistinctions';
-const HonourCollection = defineAsyncComponent(() => import('../honours/HonourCollection.vue'));
+const HonourCollection = asyncGameDialog(
+  () => import('../honours/HonourCollection.vue'),
+  'Town Honours',
+);
 
 const props = defineProps({
   mineEntryPending: Boolean,

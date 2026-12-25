@@ -5,6 +5,7 @@ import App from '../src/App.vue';
 import TownScene from '../src/components/town/TownScene.vue';
 import { createTown } from '../src/data/town';
 import { loadBoard, loadVictory, prefetchBoard } from '../src/game/phaser/loadBoard';
+import { loadTown } from '../src/services/loadTown';
 import { useCampaignStore } from '../src/stores/campaignStore';
 import { useGameStore } from '../src/stores/gameStore';
 import { find, sfc } from './helpers/componentFragments';
@@ -16,6 +17,11 @@ vi.mock('../src/game/phaser/loadBoard', () => ({
   loadVictory: vi.fn(),
   prefetchBoard: vi.fn(),
 }));
+const importTown = vi.hoisted(() => vi.fn());
+vi.mock('../src/services/loadTown', async () => {
+  const { sharedLoader } = await import('../src/services/loadCode');
+  return { loadTown: sharedLoader(importTown) };
+});
 vi.mock('../src/game/town/TownDiorama', () => ({
   TownDiorama: function (_canvas, handlers) {
     scene.handlers = handlers;
@@ -257,4 +263,23 @@ it.each(WAITS)('offers the reload at once when the %s download fails', async (..
   // A modal dialog focuses its first button when it opens, unless the notice takes the focus.
   expect(notice.showModal).toHaveBeenCalledTimes(won ? 1 : 0);
   expect(notice.focus).not.toHaveBeenCalled();
+});
+
+// Last here: a failed stylesheet holds back the village until the page is reloaded.
+it('offers the reload for a village whose stylesheet failed while it warmed up', async () => {
+  importTown
+    .mockRejectedValueOnce(new Error('Unable to preload CSS for /assets/TownView.css'))
+    .mockResolvedValue(view('unstyled village'));
+  // As main.js does during the start.
+  await loadTown().catch(() => {});
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  const Shell = clientComponent(App, APP, '<TownView />');
+  const mounted = mountComponent(Shell, {}, { pinia });
+  unmount = mounted.unmount;
+  useGameStore().setAudioManager(null);
+  const found = (match) => findNode(mounted.root, match);
+  await vi.waitFor(() => expect(found(({ props }) => props.role === 'alert')).toBeTruthy());
+  expect(found(({ type }) => type === 'button')).toBeTruthy();
+  expect(found(({ props }) => props['data-view'])).toBeFalsy();
 });

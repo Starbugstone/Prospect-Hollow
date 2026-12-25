@@ -223,6 +223,18 @@
         <span>{{ t('{count} homesteads', { count: moon.homesteads }) }}</span>
         <TownMoonstoneBalance :town="town" />
       </div>
+      <!-- The flat map stands in for 3D code that could not be downloaded. -->
+      <div v-if="needsReload" class="town-moon-reload" role="alert">
+        <span>{{ t(notice || 'This view could not load') }}</span>
+        <button
+          type="button"
+          class="town-moon-back page-reload"
+          :aria-disabled="checking"
+          @click="reload"
+        >
+          {{ t(reloadLabel) }}
+        </button>
+      </div>
     </header>
   </section>
 </template>
@@ -293,6 +305,7 @@ import TownMoonConstruction from './TownMoonConstruction.vue';
 import { cameraKeyAction } from '../../game/town/TownCameraKeys';
 import { keyboardActivation } from '../../game/town/TownTapGesture';
 import { useGraphicsRecovery } from '../../composables/useGraphicsRecovery';
+import { usePageReload } from '../../composables/usePageReload';
 import { useMapPresentation } from '../../composables/useMapPresentation';
 import { QUIET_STONE, quietStoneLabel, signalAnswered, starMap } from '../../data/quietSignal';
 import { t } from '../../i18n';
@@ -626,10 +639,18 @@ const recovery = useGraphicsRecovery({
     }
   },
 });
-const { canvasVersion } = recovery;
+const { canvasVersion, needsReload } = recovery;
+const {
+  reload,
+  checking,
+  notice,
+  label: reloadLabel,
+} = usePageReload({
+  covered: () => props.paused,
+});
 async function start() {
   try {
-    const { MoonScene } = await import('../../game/town/moon/MoonScene');
+    const { MoonScene } = await recovery.load(() => import('../../game/town/moon/MoonScene'));
     if (disposed || !canvas.value || scene) return;
     scene = new MoonScene(canvas.value, {
       reducedMotion: props.reducedMotion,

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { nextTick } from 'vue';
+import { inject, nextTick } from 'vue';
 import { createTown } from '../src/data/town';
+import { KEEP_PROGRESS, UNSAVED, UNSAVED_SESSION } from '../src/composables/usePageReload';
 import { freshProfile } from '../src/stores/campaignStore';
 
 const { scheduled } = vi.hoisted(() => ({ scheduled: vi.fn() }));
@@ -21,7 +22,7 @@ const CommunityPanel = {
 const settle = async () => {
   for (let i = 0; i < 8; i++) await nextTick();
 };
-let full, unmount, campaign, game, townStorage, shell, root;
+let full, refuses, unmount, campaign, game, townStorage, shell, root, keepProgress;
 
 const remote = (revision, coins) => ({
   townId: '11111111-1111-4111-8111-111111111111',
@@ -37,6 +38,7 @@ beforeEach(async ({ task }) => {
   vi.resetModules();
   const saves = new Map();
   full = false;
+  refuses = () => false;
   cloudTown = remote(1, 5);
   vi.stubGlobal('localStorage', {
     get length() {
@@ -45,7 +47,7 @@ beforeEach(async ({ task }) => {
     key: (index) => [...saves.keys()][index] ?? null,
     getItem: (key) => saves.get(key) ?? null,
     setItem: (key, value) => {
-      if (full) throw new DOMException('Storage is full', 'QuotaExceededError');
+      if (full || refuses(value)) throw new DOMException('Storage is full', 'QuotaExceededError');
       saves.set(key, value);
     },
     removeItem: (key) => saves.delete(key),
@@ -97,11 +99,20 @@ beforeEach(async ({ task }) => {
   const panels = ['AccountPanel', 'CommunityPanel'].map(
     (tag) => find(sfc(path).template.ast, (node) => node.tag === tag).loc.source,
   );
-  const Root = clientComponent(CloudRoot, path, panels.join(''), (state) => {
+  const Root = clientComponent(CloudRoot, path, `${panels.join('')}<AnyView />`, (state) => {
     shell = state;
     state.CommunityPanel = CommunityPanel;
     state.AccountPanel = AccountPanel;
   });
+  // Any view below the shell can ask it to keep the player's progress.
+  Root.components = {
+    AnyView: {
+      setup() {
+        keepProgress = inject(KEEP_PROGRESS);
+        return () => null;
+      },
+    },
+  };
   ({ root, unmount } = mountComponent(Root, {}, { pinia }));
   campaign = (await import('../src/stores/campaignStore')).useCampaignStore();
   game = (await import('../src/stores/gameStore')).useGameStore();
@@ -139,6 +150,37 @@ it('looks for a waiting cloud copy when saving recovers and when a puzzle ends',
   await settle();
   expect(campaign.saveWarning).toBe('');
   expect(looks.at(-1)).toBe(true);
+});
+
+it('stores the open town before a page reload, or says that it cannot', async () => {
+  expect(keepProgress()).toBe('');
+  failSaving();
+  full = true;
+  expect(keepProgress()).toBe(UNSAVED);
+  full = false;
+  expect(keepProgress()).toBe('');
+  expect(campaign.saveWarning).toBe('');
+  // A town from a newer version, or one that could not be read, stores nothing here.
+  campaign.readOnly = true;
+  expect(keepProgress()).toBe(UNSAVED_SESSION);
+});
+
+it('keeps an unfinished puzzle before a page reload, or says that it cannot', async () => {
+  game.setAudioManager(null);
+  game.bootstrap();
+  game.startLevel(1);
+  // The town fits on the device, but not with the board beside it.
+  refuses = (value) => value.includes('"handoff":{');
+  expect(keepProgress()).toBe(UNSAVED);
+  expect(campaign.saveWarning).toBe('');
+  expect(townStorage.handoff()).toBeNull();
+  refuses = () => false;
+  expect(keepProgress()).toBe('');
+  expect(townStorage.handoff()).toMatchObject({ kept: true, state: { runId: game.runId } });
+  // A won puzzle is already paid: only its town is stored.
+  game.levelCleared = true;
+  refuses = (value) => value.includes('"handoff":{');
+  expect(keepProgress()).toBe('');
 });
 
 it('saves again before a sync, so a newer cloud save can load after a failed save', async () => {

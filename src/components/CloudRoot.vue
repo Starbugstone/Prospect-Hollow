@@ -170,16 +170,7 @@
   />
 </template>
 <script setup>
-import {
-  computed,
-  ref,
-  nextTick,
-  onMounted,
-  onBeforeUnmount,
-  defineAsyncComponent,
-  provide,
-  watch,
-} from 'vue';
+import { computed, ref, nextTick, onMounted, onBeforeUnmount, provide, watch } from 'vue';
 import App from '../App.vue';
 import { useCampaignStore } from '../stores/campaignStore';
 import { useGameStore } from '../stores/gameStore';
@@ -211,9 +202,22 @@ import {
 import { isPlayRoute, navigate, syncTownParam } from '../services/appRoute';
 import { receivedDistinctions } from '../data/playerDistinctions';
 import GameIcon from './GameIcon.vue';
-const AccountPanel = defineAsyncComponent(() => import('./account/AccountPanel.vue'));
-const CommunityPanel = defineAsyncComponent(() => import('./community/CommunityPanel.vue'));
-const SaveRecoveryDialog = defineAsyncComponent(() => import('./account/SaveRecoveryDialog.vue'));
+import { asyncGameDialog } from '../services/asyncGameView';
+import {
+  BEFORE_RELOAD,
+  KEEP_PROGRESS,
+  UNSAVED,
+  UNSAVED_SESSION,
+} from '../composables/usePageReload';
+const AccountPanel = asyncGameDialog(() => import('./account/AccountPanel.vue'), 'Mayor’s Office');
+const CommunityPanel = asyncGameDialog(
+  () => import('./community/CommunityPanel.vue'),
+  'Shared towns',
+);
+const SaveRecoveryDialog = asyncGameDialog(
+  () => import('./account/SaveRecoveryDialog.vue'),
+  'Save history',
+);
 townStorage.setWriteGuard(townCoordinator.owns);
 const campaign = useCampaignStore(),
   game = useGameStore();
@@ -284,6 +288,22 @@ const recoveryToast = computed(
     (activeMeta.value.conflict || activeMeta.value.desyncNotice) &&
     !recoveryOpen.value,
 );
+// Before a reload: stores the open town and its unfinished puzzle, and says what would still be
+// lost. A town from a newer version, or one that could not be read, never stores what is played.
+provide(KEEP_PROGRESS, () => {
+  if (!ready.value) return '';
+  if (campaign.readOnly) return UNSAVED_SESSION;
+  const stored = !campaign.saveWarning || campaign.save();
+  return stored && puzzleKeeper.keptForReload() ? '' : UNSAVED;
+});
+// The address gives up an emailed link at once, for it signs in whoever has it. A reload that
+// fetches the missing panel gets it back, and takes it out again.
+provide(BEFORE_RELOAD, () => {
+  const link = new URLSearchParams();
+  if (loginLink.value) link.set('login', loginLink.value);
+  if (emailLink.value) link.set('email', emailLink.value);
+  if (`${link}`) setAddress(`#${link}`);
+});
 // Account controls live in the village save pill and the settings drawer.
 provide('cloudAccount', {
   townName,
@@ -621,7 +641,10 @@ function readLink() {
   if (login) openedLink.value = { login, session: cloud.session };
   if (email) emailLink.value = email;
   accountOpen.value = true;
-  history.replaceState(null, '', location.pathname + location.search);
+  setAddress('');
+}
+function setAddress(hash) {
+  history.replaceState(null, '', location.pathname + location.search + hash);
 }
 watch(
   () => cloud.account?.id,
