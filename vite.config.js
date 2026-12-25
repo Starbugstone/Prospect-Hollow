@@ -16,10 +16,62 @@ function clientBuild() {
   }
 }
 
+// Tests build towns synchronously, so the lazy mesh and footprint data must be ready as
+// soon as its module is. Loading it with the module, once per test file, spares the files
+// that never reach it from inflating every mesh and parsing 25 MB of footprints.
+const TOWN_DATA = {
+  '/src/game/town/assets/MeshCatalog.js': 'loadFamilies(ALL_MESH_FAMILIES)',
+  '/src/game/town/FootprintCatalog.js':
+    'loadFootprints({ buildingEras: Object.fromEntries(Object.keys(footprintLoaders).map((era) => [era, era])) })',
+};
+const preloadTownData = {
+  name: 'test-town-data',
+  transform(code, id) {
+    const file = Object.keys(TOWN_DATA).find((path) => id === __dirname + path);
+    if (file)
+      return {
+        code: `${code}\nif (globalThis.townDataToLoad?.delete('${file}')) await ${TOWN_DATA[file]};\n`,
+        map: null,
+      };
+  },
+};
+
+// Test files that took over 5 s on CI. `npm run test:quick` leaves them out while iterating;
+// `npm test` and CI run both lanes, so every file is in exactly one of them.
+const HEAVY_TESTS = [
+  'casual-progression',
+  'chain-reaction-invariants',
+  'cinematic-terrain',
+  'city-eras',
+  'deep-mine-levels',
+  'hollow-mine-levels',
+  'issue41',
+  'monument-construction',
+  'save-rules',
+  'save-transfer',
+  'town-animal-clearance',
+  'town-animals',
+  'town-clipping',
+  'town-construction-stutter',
+  'town-mine-sign-catalog',
+  'town-mine-tap',
+  'town-navigation',
+  'town-plot-cache',
+  'town-purpose-module-handover',
+  'town-resident-doors',
+  'town-retained-navigation',
+  'town-roads',
+  'town-setback-catalog',
+].map((name) => `testing/${name}.test.js`);
+// Whole-campaign level simulations are slow and only change with the levels: run them
+// locally with `npm run test:levels` (vitest.levels.config.js), not on every push.
+const NOT_IN_SUITE = [...configDefaults.exclude, 'testing/levels/**'];
+
 export default defineConfig({
   define: { __CLIENT_BUILD__: JSON.stringify(clientBuild()) },
   plugins: [
     vue(),
+    ...(process.env.VITEST ? [preloadTownData] : []),
     {
       name: 'town-landing-preloads',
       transformIndexHtml: {
@@ -87,10 +139,17 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    setupFiles: ['testing/setup-locale.js', 'testing/setup-meshes.js'],
-    include: ['testing/**/*.test.js'],
-    // Whole-campaign level simulations are slow and only change with the levels: run them
-    // locally with `npm run test:levels` (vitest.levels.config.js), not on every push.
-    exclude: [...configDefaults.exclude, 'testing/levels/**'],
+    setupFiles: ['testing/setup-random.js', 'testing/setup-locale.js', 'testing/setup-meshes.js'],
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'quick',
+          include: ['testing/**/*.test.js'],
+          exclude: [...NOT_IN_SUITE, ...HEAVY_TESTS],
+        },
+      },
+      { extends: true, test: { name: 'heavy', include: HEAVY_TESTS, exclude: NOT_IN_SUITE } },
+    ],
   },
 });
