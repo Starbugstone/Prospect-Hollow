@@ -74,7 +74,7 @@ describe('shared continuous completion and navigation', () => {
 
 // Compile the real template to retain its click handlers in the rendered VNodes.
 // SSR avoids a fake browser and runs the actual setup, getters and run lifecycle.
-async function render(component, file, { fragment, prepare, onContinuous } = {}) {
+async function render(component, file, { fragment, prepare, onContinuous, props } = {}) {
   const path = new URL(file, import.meta.url).pathname;
   const descriptor = sfc(path);
   const template = fragment
@@ -99,7 +99,7 @@ async function render(component, file, { fragment, prepare, onContinuous } = {})
       bindingMetadata: compileScript(descriptor, { id: path }).bindings,
     }),
   };
-  const app = Vue.createSSRApp({ render: () => Vue.h(harness, { onContinuous }) });
+  const app = Vue.createSSRApp({ render: () => Vue.h(harness, { onContinuous, ...props }) });
   app.use(pinia);
   const html = await renderToString(app);
   return { html, state, tree: instance.subTree };
@@ -211,4 +211,47 @@ describe('continuous banner', () => {
     campaign.continuousRecords = { 2: full(), 3: full() };
     expect(button((await banner()).tree, 'Next level')).toBeNull();
   });
+});
+
+it('offers a hint only once the board is on screen', async () => {
+  game.startLevel(1);
+  game.animationInProgress = game.inputPaused = false;
+  const hint = async () =>
+    (await render(App, '../src/App.vue', { fragment: 'board-tools' })).html.match(
+      /<button[^>]*Show next move[^>]*>/,
+    )[0];
+  expect(await hint()).not.toContain('disabled');
+  game.awaitingBoard = true;
+  expect(await hint()).toContain('disabled');
+});
+
+it.each([
+  ['Continue', 'showTown'],
+  ['the mine', 'goToMine'],
+  ['the museum', 'showMuseum'],
+])('resumes the waiting puzzle when the player enters the game through %s', async (_, enter) => {
+  vi.stubGlobal('location', { pathname: '/' });
+  vi.stubGlobal('history', { pushState: vi.fn(), replaceState: vi.fn() });
+  game.startLevel(1);
+  const { runId } = game;
+  const waiting = game.captureHandoff();
+  game.exitLevel();
+  const resumePuzzle = vi.fn(() => {
+    game.restoreHandoff(waiting);
+    return true;
+  });
+  const { state } = await render(App, '../src/App.vue', {
+    fragment: 'board-tools',
+    props: { resumePuzzle },
+    prepare: () => game.$patch({ tiles: waiting.state.tiles }),
+  });
+  expect(state.view.value).toBe('landing');
+  state[enter]();
+  expect(resumePuzzle).toHaveBeenCalledOnce();
+  expect(state.view.value).toBe('town');
+  expect(game).toMatchObject({ sessionActive: true, runId, inputPaused: false });
+  expect(state.returnToMuseum.value).toBe(false);
+  // Later moves between the town and the mine are the player's own.
+  state.showTown();
+  expect(resumePuzzle).toHaveBeenCalledOnce();
 });

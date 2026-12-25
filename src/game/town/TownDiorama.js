@@ -339,12 +339,14 @@ export class TownDiorama extends TownPrimitives {
   setUpgradeable(ids) {
     if (this.upgradeGlow.setAvailable(ids)) this.render();
   }
-  // The tutorial's plot keeps its label and joins the phone framing while the camera
-  // rests on the overview; a camera the player moved stays where it is.
+  // The tutorial's plot keeps its label, and the overview frames it when Ada starts to guide.
+  // A later step follows a tap in the village, which never moves the camera (AGENTS.md):
+  // her "Show me" does. A camera the player moved stays where it is.
   setCoachPlot(id) {
     if ((this.coachPlot ?? null) === (id ?? null)) return;
+    const arriving = !this.coachPlot;
     this.coachPlot = id ?? null;
-    if (this.overview) this.frameTown();
+    if (arriving && this.overview) this.frameTown();
     this.render();
   }
   setAvailable(ids) {
@@ -354,10 +356,11 @@ export class TownDiorama extends TownPrimitives {
     this.availablePlots = new Set(ids);
     this.render();
   }
-  // The map chrome over the view, `{ needs, project, commission }`: names keep clear of it
+  // The map chrome over the view, `{ needs, project, commission, left, right }`: names keep clear of it
   // (TownMapHud.js).
   setHud(hud) {
-    const key = ['needs', 'project', 'commission'].map((part) => !!hud?.[part]).join();
+    const { needs, project, commission, left, right } = hud ?? {};
+    const key = [!!needs, !!project, !!commission, left, right].join();
     if (key === this.hudKey) return;
     this.hudKey = key;
     this.hud = hud;

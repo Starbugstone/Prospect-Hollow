@@ -517,8 +517,8 @@ async function collectSaloon() {
   position: fixed;
   z-index: 91;
   bottom: max(16px, env(safe-area-inset-bottom));
-  left: 16px;
-  right: 16px;
+  left: max(16px, env(safe-area-inset-left));
+  right: max(16px, env(safe-area-inset-right));
   /* The gaps between the buttons belong to the map. */
   pointer-events: none;
 }
@@ -552,12 +552,14 @@ async function collectSaloon() {
   z-index: 6;
   /* Beside the full screen button. */
   top: max(12px, calc(env(safe-area-inset-top) + 12px));
-  left: 72px;
+  left: calc(max(16px, env(safe-area-inset-left)) + 56px);
   min-height: 44px;
   box-sizing: border-box;
-  right: 16px;
+  right: max(16px, env(safe-area-inset-right));
   width: fit-content;
-  max-width: calc(100% - 88px);
+  max-width: calc(
+    100% - 56px - max(16px, env(safe-area-inset-left)) - max(16px, env(safe-area-inset-right))
+  );
   margin: 0;
   padding: 0.55rem 0.8rem;
   border: 1px solid #9c997d;

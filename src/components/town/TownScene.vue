@@ -206,6 +206,7 @@
       :indicators="indicators"
       :available-ids="availableIds"
       :upgrade-ids="cinematic ? [] : upgradeIds"
+      :hud="hud"
       :read-only="readOnly"
       @select="choose($event)"
       @inspect="emit('inspect', $event)"
@@ -265,6 +266,7 @@ import { dressSpaceHelmet } from '../../game/town/TownSpaceHelmet';
 import { createTapGesture, keyboardActivation } from '../../game/town/TownTapGesture';
 import { cameraKeyAction } from '../../game/town/TownCameraKeys';
 import { useGraphicsRecovery } from '../../composables/useGraphicsRecovery';
+import { useMapSides } from '../../composables/useMapSides';
 import { usePageReload } from '../../composables/usePageReload';
 import { useMapPresentation } from '../../composables/useMapPresentation';
 import {
@@ -291,6 +293,8 @@ const props = defineProps({
   selected: String,
   // The plot the village tutorial points at: framed on phones and always labelled.
   coachPlot: String,
+  // Measures the height of Ada's bubble, which the camera keeps that plot clear of.
+  coachBubble: Function,
   reducedMotion: Boolean,
   paused: Boolean,
   nextLevel: Number,
@@ -479,8 +483,9 @@ const canvas = ref(null),
   anchors = shallowRef([]),
   unavailable = ref(false),
   graphicsReady = ref(false);
+// While the tutorial points at a building, the map suggests that one and no other.
 const suggestedId = computed(
-  () => (props.guidance ? props.guidance.goal : nextGoal(props.town))?.id,
+  () => props.coachPlot ?? (props.guidance ? props.guidance.goal : nextGoal(props.town))?.id,
 );
 const quietPlot = (id) =>
   id !== 'mine' &&
@@ -768,6 +773,7 @@ async function update() {
   scene.setAvailable([...availableIds.value, ...(props.town.income.stored > 0 ? ['saloon'] : [])]);
   scene.setUpgradeable(props.cinematic ? [] : upgradeIds.value);
   scene.select(props.selected);
+  scene.coachBubble = props.coachBubble;
   scene.setCoachPlot(props.coachPlot);
   scene.setMotion(motionEnabled());
   scene.setPaused(props.paused);
@@ -911,6 +917,7 @@ watch(
   },
 );
 const sceneElement = ref(null);
+const sides = useMapSides(sceneElement);
 onMounted(() => {
   box.observe(sceneElement.value);
   document.addEventListener('visibilitychange', visibilityChanged);
@@ -982,11 +989,12 @@ watch(
     scene?.setUpgradeable(value ? [] : upgradeIds.value);
   },
 );
-// The chrome over the valley's map: the needs row and the goal pills.
+// The chrome over the map: the needs row, the goal pills and how far from the sides they stand.
 const hud = computed(() => ({
   needs: props.needChips.length > 0 || !!moon.value.homesteads,
   project: !!props.goalPills.project,
   commission: !!props.goalPills.commission,
+  ...sides.value,
 }));
 watch(hud, (value) => scene?.setHud(value));
 function updateLabelActions() {
@@ -1002,7 +1010,11 @@ watch(
   () => props.coachPlot,
   (id) => {
     if (props.active) scene?.setCoachPlot(id);
+    // Back from the mine Ada starts anew, and the overview frames her next building.
+    else if (scene) scene.coachPlot = null;
   },
+  // Once her bubble is on the page, so that it can be measured.
+  { flush: 'post' },
 );
 watch(
   () => props.raid,

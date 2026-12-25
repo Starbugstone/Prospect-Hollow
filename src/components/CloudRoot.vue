@@ -132,6 +132,7 @@
     v-if="ready"
     :key="viewVersion"
     :suspended="handingOver || accountOpen || communityOpen || recoveryOpen"
+    :resume-puzzle="resumePuzzle"
   />
   <SaveRecoveryDialog
     v-if="recoveryOpen && ready"
@@ -188,6 +189,7 @@ import { t } from '../i18n';
 import { localProfile } from '../services/localProfile';
 import { townCoordinator } from '../services/townCoordinator';
 import { createTownHandoff } from '../services/townHandoff';
+import { createPuzzleKeeper, restorePuzzle } from '../services/puzzleKeeper';
 import { createSyncScheduler } from '../services/syncScheduler';
 import { deferSync } from '../services/syncIdle';
 import { describeSaveState } from '../services/saveStatus';
@@ -197,7 +199,7 @@ import {
   storedInFull,
   uploadBlocked,
 } from '../services/syncService';
-import { syncTownParam } from '../services/appRoute';
+import { isPlayRoute, navigate, syncTownParam } from '../services/appRoute';
 import { receivedDistinctions } from '../data/playerDistinctions';
 import GameIcon from './GameIcon.vue';
 import { asyncGameDialog } from '../services/asyncGameView';
@@ -344,6 +346,24 @@ let stopMetadataObserver,
   loadedKey,
   activation = Promise.resolve(),
   lastResume = 0;
+// A kept puzzle waits on the home page until the player enters the game or starts another.
+let puzzleWaiting = false;
+watch(
+  () => game.sessionActive,
+  (active) => active && (puzzleWaiting = false),
+  { flush: 'sync' },
+);
+const puzzleKeeper = createPuzzleKeeper({
+  game,
+  playing: () => ready.value && !handingOver.value && !campaign.readOnly && !puzzleWaiting,
+});
+function resumePuzzle() {
+  if (!puzzleWaiting) return false;
+  puzzleWaiting = false;
+  restorePuzzle(game);
+  puzzleKeeper.sync();
+  return game.sessionActive;
+}
 const canSync = () => ready.value && !handingOver.value && !campaign.readOnly;
 const scheduler = createSyncScheduler({
   pending: () => {
@@ -374,6 +394,7 @@ function activate({ takeOver = false } = {}) {
       transferError.value = '';
       blocked.value = false;
       ready.value = false;
+      puzzleWaiting = false;
       const release = localProfile.suspendWrites();
       try {
         // Dispose renderers before releasing ownership. Cleanup cannot write a stale save.
@@ -399,14 +420,13 @@ function activate({ takeOver = false } = {}) {
         campaign.reloadLocal();
         if (!campaign.readOnly) {
           townStorage.ensure(campaign.profile());
-          const puzzle = townStorage.handoff();
-          if (puzzle) {
-            game.restoreHandoff(puzzle);
-            townStorage.handoff(null);
-          }
+          puzzleWaiting = !restorePuzzle(game, { inGame: isPlayRoute() });
+          // A puzzle is played at the game's address, where a reload finds it again.
+          if (game.sessionActive) navigate(true);
         }
         moved.value = false;
         ready.value = true;
+        puzzleKeeper.sync();
         syncTownParam();
         // The renderer gets the first boot/switch frames before cloud work starts.
         deferSync();
@@ -469,10 +489,12 @@ async function prepareHandoff(key, checkDeadline) {
     const puzzle = game.captureHandoff();
     if (!campaign.save())
       throw new Error('Your progress could not be saved. Keep playing in the original window.');
-    townStorage.handoff(puzzle);
+    // One still waiting is stored already, with the rules it was made by.
+    if (!puzzleWaiting) townStorage.handoff(puzzle);
     const resumeWrites = localProfile.suspendWrites();
     try {
       ready.value = false;
+      puzzleWaiting = false;
       blocked.value = true;
       moved.value = true;
       transferError.value = '';
@@ -650,6 +672,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   stopMetadataObserver?.();
+  puzzleKeeper.dispose();
   handoff?.dispose();
   scheduler.dispose();
   townCoordinator.release();
@@ -672,7 +695,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 0.75rem;
   width: max-content;
-  max-width: calc(100vw - 24px);
+  max-width: calc(100vw - max(24px, 2 * env(safe-area-inset-left), 2 * env(safe-area-inset-right)));
   box-sizing: border-box;
   padding: 0.55rem 0.6rem 0.55rem 1rem;
   color: #fff7df;

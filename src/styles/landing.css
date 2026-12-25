@@ -1,7 +1,7 @@
 .frontier-landing {
   max-width: 1320px;
   margin: auto;
-  padding: 28px 28px 0;
+  padding: 28px max(28px, env(safe-area-inset-right)) 0 max(28px, env(safe-area-inset-left));
   font-family: 'Segoe UI', sans-serif;
 }
 .landing-hero {
@@ -415,7 +415,7 @@
 }
 @media (max-width: 600px) {
   .frontier-landing {
-    padding: 22px 20px 0;
+    padding: 22px max(20px, env(safe-area-inset-right)) 0 max(20px, env(safe-area-inset-left));
   }
   .landing-hero {
     grid-template-columns: 1fr;
