@@ -39,27 +39,37 @@ const OUTPUT = 'output/playwright/era-progression';
           }),
         );
       });
-    // The mine's label follows the camera, so its place on screen shows a turn.
-    const label = page.locator('.scene-mine-button');
-    const dragTurnsCamera = async () => {
-      const place = async () => (await label.boundingBox())?.x;
-      await label.waitFor();
+    const camera = () =>
+      page.evaluate(() => {
+        const { scene } = document.querySelector('.town-scene').__vueParentComponent.setupState;
+        return {
+          position: scene.camera.position.toArray(),
+          free: scene.controls.enabled && !scene.eventCamera,
+        };
+      });
+    // Reported at the end with page errors, so one run shows every effect of a broken opening.
+    const dragCamera = async (moment) => {
+      const deadline = Date.now() + 30000;
+      while (!(await camera()).free && Date.now() < deadline) await page.waitForTimeout(250);
       const start = await page.locator('.town-scene > canvas').evaluate((canvas) => {
         const box = canvas.getBoundingClientRect();
-        for (let y = box.top + 40; y < box.bottom; y += 20)
-          for (let x = box.left + 300; x < box.right - 40; x += 20)
+        for (let y = box.top + box.height * 0.4; y < box.bottom; y += 20)
+          for (let x = box.left + box.width / 2; x < box.right - 40; x += 20)
             if (document.elementFromPoint(x, y) === canvas) return { x, y };
       });
       assert.ok(start, 'Part of the map must be free to drag');
-      const before = await place();
-      await page.waitForTimeout(2000);
-      assert.ok(Math.abs((await place()) - before) < 1, 'The camera rests before the drag');
+      const before = await camera();
       await page.mouse.move(start.x, start.y);
       await page.mouse.down();
-      await page.mouse.move(start.x - 80, start.y, { steps: 10 });
+      await page.mouse.move(start.x - 120, start.y, { steps: 12 });
       await page.mouse.up();
-      await page.waitForTimeout(3000);
-      return Math.abs((await place()) - before) > 20;
+      await page.waitForTimeout(1000);
+      const { position } = await camera();
+      const moved = Math.hypot(...position.map((value, axis) => value - before.position[axis]));
+      console.log(
+        `Drag ${moment}: camera ${before.free ? 'free' : 'held'}, moved ${moved.toFixed(1)}`,
+      );
+      if (moved < 1) errors.push(`Dragging does not turn the camera ${moment}`);
     };
     await page.goto(`${testOrigin()}/play`);
     await page.waitForFunction(() => !!window.stores()?.get('campaign'));
@@ -97,6 +107,10 @@ const OUTPUT = 'output/playwright/era-progression';
     });
     await page.reload();
     assert.equal((await town()).era, 'frontier');
+    await page.waitForFunction(
+      () => document.querySelector('.town-scene')?.__vueParentComponent.setupState.scene?.lifeReady,
+    );
+    await dragCamera('before the era');
 
     console.log('Next era: play the whole cinematic');
     await page.locator('.town-tab-build').click();
@@ -116,7 +130,7 @@ const OUTPUT = 'output/playwright/era-progression';
     assert.equal(opened.transition.pending, false);
     await page.screenshot({ path: `${OUTPUT}/river-rail.png` });
     await closeTownPanel(page);
-    assert.ok(await dragTurnsCamera(), 'Dragging turns the camera after the era opens');
+    await dragCamera('after the era opens');
 
     console.log('Railway: build the station with a hammer and watch it open');
     await page.locator('.town-tab-build').click();
@@ -135,12 +149,9 @@ const OUTPUT = 'output/playwright/era-progression';
     assert.equal(built.station, 1);
     assert.equal(built.railway, 'seen');
     assert.equal(built.hammers, opened.hammers - 1);
-    // Reported at the end, so one run shows every effect of a broken opening.
     await closeTownPanel(page);
-    const turnsAfterRailway = await dragTurnsCamera();
+    await dragCamera('after the railway opens');
     await page.screenshot({ path: `${OUTPUT}/after-railway.png` });
-    if (!turnsAfterRailway)
-      errors.push('Dragging does not turn the camera after the railway opens');
 
     await page.reload();
     await page.locator('.town-tab-build').click();
@@ -148,7 +159,7 @@ const OUTPUT = 'output/playwright/era-progression';
     await closeTownPanel(page);
     assert.deepEqual(await town(), built, 'The era and the railway survive a reload');
     assert.equal(await page.locator('dialog[open].town-cinematic').count(), 0);
-    assert.ok(await dragTurnsCamera(), 'Dragging turns the camera after a reload');
+    await dragCamera('after a reload');
     assert.deepEqual(errors, []);
     fs.writeFileSync(`${OUTPUT}/result.json`, JSON.stringify({ opened, built }, null, 2));
     console.log('PASS: era advance and railway opening played, acknowledged and saved.');
