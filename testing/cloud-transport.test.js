@@ -1130,6 +1130,41 @@ it('stays with a player who signed in while a session the device cannot keep was
   expect(cloud.account?.id).toBe('account-c');
 });
 
+it('tells other tabs of a sign-in that a full device could not keep', async () => {
+  await openAs();
+  const { confirmLogin, missedSession } = await import('../src/services/cloudProfile');
+  const store = localStorage.setItem;
+  townStorage.expireSession();
+  configureSync({});
+  const before = townStorage.auth();
+  // A full device still takes what is no longer than the record it replaces.
+  const fill = () => {
+    localStorage.setItem = (key, value) => {
+      if (value.length > (localStorage.getItem(key)?.length ?? 0))
+        throw new DOMException('Storage is full', 'QuotaExceededError');
+      store.call(localStorage, key, value);
+    };
+  };
+  fill();
+  fetch.mockImplementationOnce(async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ account: { id: 'x'.repeat(200) }, csrf: 'csrf-b' }),
+  }));
+  await expect(confirmLogin('token')).rejects.toThrow('could not keep you signed in');
+  const { generation, ...kept } = townStorage.auth();
+  expect(generation).not.toBe(before.generation);
+  expect({ ...kept, generation: before.generation }).toEqual(before);
+  // This tab stays out of the stored account, as before.
+  expect(missedSession()).toBe(false);
+  // An expired session fits as well.
+  localStorage.setItem = store;
+  townStorage.account(before.account, true);
+  fill();
+  townStorage.expireSession();
+  expect(townStorage.auth().expired).toBe(true);
+});
+
 it.each(['a full device', 'a lost connection'])(
   'keeps nothing of the last account when another one signs in on %s',
   async (trouble) => {

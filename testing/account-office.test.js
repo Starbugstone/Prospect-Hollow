@@ -208,6 +208,20 @@ it.each([
   expect(close.focus).toHaveBeenCalledTimes(times);
 });
 
+it('takes the focus from a sign-in form that starts afresh, with its message', async () => {
+  townStorage.logout();
+  configureSync({});
+  await settle();
+  cloud.error = 'Of the last player';
+  const close = findNode(root, (node) => node.props['aria-label'] === 'Close account settings');
+  close.focus = vi.fn();
+  // The same as a session that came and went elsewhere: still nobody is signed in.
+  cloud.session++;
+  await settle();
+  expect(close.focus).toHaveBeenCalledOnce();
+  expect(nodeText(root)).not.toContain('Of the last player');
+});
+
 it('closes when another account signs in while the server answers', async () => {
   await press('Devices');
   const answer = fetch.getMockImplementation();

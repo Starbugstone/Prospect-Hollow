@@ -1,7 +1,7 @@
 import { attachmentAttempt, attachmentAttempts } from './attachmentAttempts';
 import { reactive } from 'vue';
 import { Capacitor } from '@capacitor/core';
-import { townStorage, townKey } from './townStorage';
+import { expiredGeneration, townStorage, townKey } from './townStorage';
 import { townCoordinator } from './townCoordinator';
 import { createSyncService, legacyRecovery, uploadBlocked } from './syncService';
 import { recoveryStore } from './recoveryStore';
@@ -17,7 +17,6 @@ let bearer = '',
   epoch = 0,
   service,
   sessionGeneration,
-  sessionOwner,
   accountRefresh;
 // Sync status codes: local, syncing, offline, expired, blocked, conflict, missing,
 // pending, saved. `describeSaveState` turns them into player-facing text.
@@ -36,12 +35,11 @@ export const cloud = reactive({
 });
 // Remembers the session stored for every tab as the one this tab follows.
 function followSession() {
-  const { account, generation, expired } = townStorage.auth();
-  // When a player's own session ends by itself, the same player is still there.
-  const ended = expired && !!sessionOwner && account?.id === sessionOwner;
+  const { generation } = townStorage.auth();
+  // When the very session of this tab ends by itself, the same player is still there.
+  const ended = cloud.account && generation === expiredGeneration(sessionGeneration ?? '');
   if (generation !== sessionGeneration && !ended) cloud.session++;
   sessionGeneration = generation;
-  sessionOwner = account?.id;
 }
 const accountChanged = () => new Error('The account changed. Sign in again.');
 // Fence replies from the previous session and forget its credentials.
@@ -329,7 +327,11 @@ export async function confirmLogin(link) {
     // Share links act for the browser's session, so it ends here too. Its CSRF token keeps
     // this from ending a later sign-in.
     await request('auth/logout', {}, 'POST', true).catch(() => {});
-    if (signIn === epoch) leaveAccount(); // Otherwise the tab follows a later sign-in by now.
+    // Otherwise the tab follows a later sign-in by now.
+    if (signIn === epoch) {
+      leaveAccount();
+      renewStoredSession();
+    }
     throw new Error(
       'This device could not keep you signed in. Free some storage space, then ask for a new sign-in link.',
       { cause },
@@ -347,12 +349,22 @@ export async function confirmLogin(link) {
 function leaveAccount() {
   resetSession();
   cloud.session++;
-  sessionOwner = undefined;
   cloud.account = null;
   cloud.sessionExpired = false;
   cloud.towns = [];
   cloud.status = 'local';
   cloud.storageVersion++;
+}
+// Other tabs may hold what the last player left open, and would not learn of this sign-in. The
+// stored account and its towns stay, so the record does not grow and fits a full device.
+function renewStoredSession() {
+  if (missedSession()) return;
+  try {
+    townStorage.renewSession();
+    followSession();
+  } catch {
+    // Not even that fits: only on a device that never stored a session.
+  }
 }
 // Another tab signed out or in to a different account, which this tab may not have heard: it
 // stops showing `owner`. The session it last followed stays, so it still follows the new one.

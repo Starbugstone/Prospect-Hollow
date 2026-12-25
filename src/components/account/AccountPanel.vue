@@ -102,16 +102,16 @@ const { message, act } = provideAccountContext({
 });
 // At once: whatever ends or replaces an account may still say why.
 watch(
-  () => cloud.account?.id,
+  [() => cloud.account?.id, () => cloud.session],
   () => {
     message.value = '';
     cloud.error = '';
   },
   { flush: 'sync' },
 );
-// The page that held the focus may be gone with the account.
+// The page that held the focus may be gone with the account, or the form with its session.
 watch(
-  () => cloud.account?.id,
+  [() => cloud.account?.id, () => cloud.session],
   () => {
     const { activeElement, body } = document;
     if (!activeElement || activeElement === body) closeButton.value?.focus({ preventScroll: true });
