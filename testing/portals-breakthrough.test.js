@@ -193,14 +193,19 @@ describe('breakthrough chambers', () => {
     expect(result.steps[0].breakthroughs).toEqual(['a']);
     const spawn = result.steps[0].spawns.find(({ index }) => index === at(4, 2));
     expect(spawn).toMatchObject({ appear: true });
-    expect(COLORS).toContain(result.board[at(4, 2)].type);
-    expect(result.board[at(4, 2)]).toBe(spawn.gem);
-    // The chain still holds it: nothing fell into, out of or past it.
-    expect(state.tiles[at(4, 2)].chainHealth).toBe(1);
-    for (const step of result.steps)
-      for (const drop of step.drops) expect([drop.from, drop.to]).not.toContain(at(4, 2));
-    expect(result.steps.flatMap((step) => step.spawns).filter((s) => s.index === at(4, 2))).toEqual(
-      [spawn],
+    expect(COLORS).toContain(spawn.gem.type);
+    // The chain holds it: nothing falls into, out of or past it. Only a later match of the
+    // new gems with this one may break the chain, in about 1 of 350 boards.
+    const match = result.steps.findIndex(({ matches }) =>
+      matches.some(({ indices }) => indices.includes(at(4, 2))),
     );
+    const held = match < 0 ? result.steps : result.steps.slice(0, match);
+    expect(state.tiles[at(4, 2)].chainHealth).toBe(match < 0 ? 1 : 0);
+    if (match < 0) expect(result.board[at(4, 2)]).toBe(spawn.gem);
+    for (const step of held)
+      for (const drop of step.drops) expect([drop.from, drop.to]).not.toContain(at(4, 2));
+    expect(held.flatMap((step) => step.spawns).filter((s) => s.index === at(4, 2))).toEqual([
+      spawn,
+    ]);
   });
 });
