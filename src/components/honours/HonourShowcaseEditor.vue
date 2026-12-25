@@ -311,6 +311,18 @@ function add(choice) {
   opacity: 0.45;
   cursor: not-allowed;
 }
+/* A full showcase dims what cannot be used and keeps the honour's name readable. */
+.honour-editor .honour-editor-choices button[aria-disabled='true'] {
+  border-color: #ebe7da;
+  opacity: 1;
+}
+.honour-editor-choices button[aria-disabled='true'] .honour-badge {
+  opacity: 0.45;
+}
+.honour-editor .honour-editor-choices button[aria-disabled='true'] small {
+  font-weight: 400;
+  color: #62665a;
+}
 .honour-editor button:focus-visible {
   outline: 3px solid #496d60;
   outline-offset: 2px;

@@ -89,7 +89,7 @@ final class SaveService
         $coins = $town->coins ?? 0;
         $buildings = is_object($town->buildings ?? null) ? get_object_vars($town->buildings) : [];
         // The owner's own Town Honours for the town card: earned IDs and the showcase order.
-        $honours = (new Honours())->sanitize($save->honours ?? null);
+        $honours = Honours::load()->sanitize($save->honours ?? null);
         return [
             'era' => is_string($town->era ?? null) ? $town->era : '',
             ...$town->personalisation->crest ?? null
