@@ -45,6 +45,13 @@ const CASES = [
   { name: 'lost-desktop-reduced', viewport: desktop, connection: 'lost', ...still },
   { name: 'notch-reduced', viewport: sideways, insets: NOTCH, ...still },
   { name: 'notch-fr-reduced', viewport: sideways, insets: NOTCH, ...french, ...still },
+  {
+    name: 'notch-812-fr',
+    viewport: { width: 812, height: 375 },
+    insets: NOTCH,
+    ...french,
+    ...still,
+  },
   { name: 'notch-wide-fr', viewport: { width: 844, height: 390 }, insets: NOTCH, ...french },
   { name: 'dropout-script', viewport: phone, block: SCRIPT, back: true, opens: true },
   { name: 'blocked-script', viewport: phone, block: SCRIPT },
@@ -264,12 +271,15 @@ async function won(page, { name, connection, reducedMotion, insets }) {
     await clearOfNotch(page, name, insets, '.chest-controls');
     for (const part of parts) await clearOfNotch(page, name, insets, part, '.chest-stage');
   };
-  const caption = (await page.locator('.chest-value').isVisible()) ? ['.chest-value'] : [];
-  if (insets) assert.equal(caption.length > 0, page.viewportSize().width >= 800, name);
-  await chestInView('.chest-announcement', '.chest-trigger', ...caption);
   const chests = await page.evaluate(() => window.stores().get('game').levelRewards.length);
   assert(chests > 0, `${name}: no chest was won`);
   for (let index = 0; index < chests; index++) {
+    await page.locator('.chest-trigger').waitFor();
+    if (insets && index) await page.screenshot({ path: `${OUTPUT}/${name}-1-closed-next.png` });
+    // The kinds of chest have captions of different lengths.
+    const caption = (await page.locator('.chest-value').isVisible()) ? ['.chest-value'] : [];
+    if (insets) assert.equal(caption.length > 0, page.viewportSize().width >= 800, name);
+    await chestInView('.chest-announcement', '.chest-trigger', ...caption);
     await page.locator('.chest-trigger').click();
     if (!reducedMotion) await page.locator('.slot-strip.rolling').waitFor();
     else assert.equal(await page.locator('.slot-strip.rolling').count(), 0);
