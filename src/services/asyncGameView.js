@@ -4,13 +4,17 @@ import LazyDialogStatus from '../components/LazyDialogStatus.vue';
 import { loadCode } from './loadCode';
 // Every lazily loaded game view has a visible loading and recovery state. A
 // missing chunk after deployment must not leave an apparently empty game.
-export function asyncGameView(loader, label) {
+// `cover` shows it at once as a dialog over the whole screen.
+export function asyncGameView(loader, label, { cover = false } = {}) {
+  const status = (failed) => ({
+    render: () => h(GameViewStatus, { label, failed, cover }),
+  });
   return defineAsyncComponent({
     loader: () => loadCode(loader),
-    delay: 150,
+    delay: cover ? 0 : 150,
     timeout: 15000,
-    loadingComponent: { render: () => h(GameViewStatus, { label }) },
-    errorComponent: { render: () => h(GameViewStatus, { label, failed: true }) },
+    loadingComponent: status(false),
+    errorComponent: status(true),
   });
 }
 

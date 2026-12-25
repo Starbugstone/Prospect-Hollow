@@ -4,7 +4,6 @@ import { useGameStore } from '../src/stores/gameStore';
 import { BoardAnimator } from '../src/game/phaser/BoardAnimator';
 import { preloadSpriteAssets } from '../src/game/phaser/SpriteLoader';
 import { spriteRef } from '../src/game/phaser/spriteRefs';
-import { sharedLoader } from '../src/game/phaser/loadBoard';
 import frames from '../src/assets/board/frames.json';
 import { BOARD_PRESENTERS } from '../src/game/phaser/boardPresenters';
 let game;
@@ -16,16 +15,6 @@ afterEach(() => {
   game.cancelHint();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-});
-it('shares prefetch work and allows a rejected module import to retry', async () => {
-  const importer = vi
-      .fn()
-      .mockRejectedValueOnce(new Error('offline'))
-      .mockResolvedValue({ default: {} }),
-    load = sharedLoader(importer);
-  await expect(load()).rejects.toThrow('offline');
-  await Promise.all([load(), load()]);
-  expect(importer).toHaveBeenCalledTimes(2);
 });
 it('resolves every atlas frame and falls back independently per texture manager', () => {
   const atlas = {

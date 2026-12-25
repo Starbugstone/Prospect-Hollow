@@ -9,11 +9,28 @@ const script = resolve(__dirname, '../scripts/check-bundle-budget.mjs');
 const made = [];
 afterAll(() => made.forEach((path) => rmSync(path, { recursive: true, force: true })));
 
+const BOARD = 'src/components/BoardCanvas.vue';
+const RESULTS = 'src/components/VictoryModal.vue';
+// What Vite writes about a build: the page, and the views it loads on demand.
+const MANIFEST = {
+  'index.html': { isEntry: true, css: ['assets/main-aaaaaaaa.css'], imports: ['_shared.js'] },
+  '_shared.js': { css: ['assets/shared-aaaaaaaa.css'] },
+  '_gift.js': {},
+  [BOARD]: { isDynamicEntry: true, imports: ['_shared.js'] },
+  [RESULTS]: {
+    isDynamicEntry: true,
+    css: ['assets/results-aaaaaaaa.css'],
+    imports: ['_shared.js', '_gift.js'],
+  },
+  'src/components/town/TownView.vue': { isDynamicEntry: true, imports: ['_shared.js', '_gift.js'] },
+};
 // Random bytes don't compress, so these sizes are close to the gzipped sizes.
-function site(files, page) {
+function site(files, page, manifest = MANIFEST) {
   const root = mkdtempSync(join(tmpdir(), 'ph-budget-'));
   made.push(root);
   mkdirSync(join(root, 'assets'));
+  mkdirSync(join(root, '.vite'));
+  if (manifest) writeFileSync(join(root, '.vite', 'manifest.json'), JSON.stringify(manifest));
   writeFileSync(join(root, 'index.html'), page);
   for (const [name, size] of Object.entries(files))
     writeFileSync(join(root, 'assets', name), randomBytes(size));
@@ -73,5 +90,38 @@ describe('the first-download budget', () => {
     const run = check(site({ 'main-aaaaaaaa.js': 10 }, page('main-aaaaaaaa.js')));
     expect(run.status).not.toBe(0);
     expect(run.stderr).toContain('French text chunks');
+  });
+});
+
+// The mine must never open without its styles (src/game/phaser/loadBoard.js).
+describe('the stylesheets of the board and the results', () => {
+  const build = (manifest) =>
+    check(
+      site(
+        { 'main-aaaaaaaa.js': 10, 'fr-aaaaaaaa.js': 10 },
+        page('main-aaaaaaaa.js'),
+        manifest && { ...MANIFEST, ...manifest },
+      ),
+    );
+  it('accepts styles of their own and styles the page has loaded at startup', () => {
+    const run = build({});
+    expect(run.status, run.stderr).toBe(0);
+  });
+  it.each([
+    ['the village', { '_gift.js': { css: ['assets/gift-aaaaaaaa.css'] } }],
+    ['the board', { [BOARD]: { isDynamicEntry: true, css: ['assets/results-aaaaaaaa.css'] } }],
+  ])('rejects one that the results share with %s', (_view, manifest) => {
+    const run = build(manifest);
+    expect(run.status).not.toBe(0);
+    expect(run.stderr).toContain('is shared by');
+  });
+  it.each([
+    ['without a manifest', null, 'Cannot read'],
+    ['with a chunk missing from it', { '_gift.js': undefined }, 'Cannot read'],
+    ['where the results load at startup', { [RESULTS]: {} }, 'no longer a view'],
+  ])('refuses a build %s, rather than passing it', (_case, manifest, reason) => {
+    const run = build(manifest);
+    expect(run.status).not.toBe(0);
+    expect(run.stderr).toContain(reason);
   });
 });
