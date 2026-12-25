@@ -184,6 +184,11 @@ jobs:
           curl --fail --retry 10 --retry-delay 2 --retry-all-errors http://localhost:8094/api/v1/health
           curl --fail http://localhost:8094/ > /dev/null
           TEST_HTTP_ORIGIN=http://localhost:8094 php backend/tests/api-http.php
+      - name: Check that data files are compressed and API answers are not
+        run: |
+          data=$(docker compose exec -T app sh -c 'cd public && ls assets/footprints-*.json' | head -1)
+          docker compose exec -T db psql -U cascade -d cascade -c "INSERT INTO admin_settings (name,value) VALUES ('privacy_contact',repeat('a',200))"
+          TEST_HTTP_ORIGIN=http://localhost:8094 php backend/tests/compression-http.php "$data"
       - if: failure()
         run: docker compose logs --tail=100
       - if: always()
