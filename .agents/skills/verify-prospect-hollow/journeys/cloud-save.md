@@ -2,14 +2,15 @@
 
 **Prerequisites:** fresh runner stack and passing doctor. No outside account or mail
 service. `start` points the API's mailer at port 2525 of the browser container, where
-only this script listens; `mayor@example.test` never leaves the stack.
+only this script listens. Each run registers a new `example.test` address, which never
+leaves the stack.
 **Command:** `bash scripts/verify-gameplay.sh run "$RUN" cloud-save`.
 **Implementation:** `testing/browser/cloud-save.cjs`.
 
 It plays the packaged game served by the backend image, with the real API and database.
 Each device is a separate browser context. **After changing frontend source, use a
 fresh `start`:** this page comes from the built image, not from Vite. WebGL is off, so
-the village uses its lightweight view.
+the map says that it needs 3D graphics; the script reads progress from Build and the API.
 
 1. Phone, signed out: open `/play`; no API request is made. In Town & saves choose
    **Save online · Sign in**, enter the address and open the emailed link. Click
@@ -20,8 +21,8 @@ the village uses its lightweight view.
 3. Laptop: sign in by pasting a second link under **Opened the email on another
    device?**, then **Open** the town. It has the well, also after a reload.
 4. Phone: **My towns** → **More** → **Share & rename**. Save a backup file and turn on
-   **Let other players visit**. A visitor without an account opens the link and sees
-   the town; the response holds neither the email address nor the private town ID.
+   **Let other players visit**. A visitor without an account opens the link: the
+   page names Juniper Bend and the API returns its level 1 well. The response holds neither the email address nor the private town ID.
    Turn sharing off: the visitor's reload says **This town is no longer shared.**
 5. Tablet, signed out: Settings refuses an unrelated JSON file, then loads the backup
    with **Replace and continue**. The well survives a reload without any API request.

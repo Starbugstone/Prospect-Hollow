@@ -22,8 +22,8 @@ search, reshuffle, matches, victory and save are the game's own. The script stop
 200 turns to end stuck automation; the game has no such limit.
 
 **Prove it can fail:** `PH_PUZZLE_INJECT_MOVE_CAP=1 bash scripts/verify-gameplay.sh run
-"$RUN2" puzzle`, in another fresh run, makes the game refuse swaps from move 151. The
-last step must then fail waiting for the next move.
+"$RUN2" puzzle`, in another fresh run, makes the game refuse every swap once 150 moves
+are played. Step 4 must then fail waiting for the next move.
 
 Evidence: `puzzle.log`, `artifacts/puzzle-recovery/` (`replay.log`, `replayed-log.json`,
 `reshuffle.png`, `victory.png`, `result.json`).
