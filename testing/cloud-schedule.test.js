@@ -434,3 +434,56 @@ it('resumes a kept puzzle in the game, and only once the player enters from the 
   expect(game).toMatchObject({ sessionActive: true, moves: 7 });
   expect(location.pathname).toBe('/play');
 });
+
+// "Play here instead": this window gives the town up, and the other one opens it.
+const giveUp = () => shell.prepareHandoff(townStorage.selectedKey(), () => {});
+it.each([
+  ['resumes it', '/play'],
+  ['lets it wait', '/'],
+])('hands a waiting puzzle to another window, which %s at %s', async (_, path) => {
+  Object.assign(campaign.town.buildings, { well: 1, farm: 1, home: 1, saloon: 1 });
+  campaign.town.income = { ...campaign.town.income, stored: 0, at: Date.now() - 6 * 3600000 };
+  keepPuzzle();
+  const puzzle = townStorage.handoff();
+  expect(puzzle.rules).toBeTruthy();
+  await reopen('/');
+  await giveUp();
+  // The saloon's income is saved on the way out, which does not cost the player the board.
+  expect(townStorage.active().profile.town.income.stored).toBeGreaterThan(0);
+  expect(shell.ready.value).toBe(false);
+  expect(townStorage.handoff()).toEqual(puzzle);
+  // Nothing of it waits here any more.
+  expect(shell.resumePuzzle()).toBe(false);
+  await reopen(path);
+  if (path === '/') {
+    expect(game.sessionActive).toBe(false);
+    expect(townStorage.handoff()).toEqual(puzzle);
+    expect(shell.resumePuzzle()).toBe(true);
+  }
+  expect(game).toMatchObject({ sessionActive: true, moves: 7, boardRules: puzzle.rules });
+  expect(townStorage.handoff()).toBeNull();
+});
+
+it('clears an old transfer when no puzzle waits, also after a town that had one', async () => {
+  keepPuzzle();
+  const old = townStorage.handoff();
+  townStorage.handoff(null);
+  await reopen('/');
+  townStorage.handoff(old);
+  await giveUp();
+  expect(townStorage.handoff()).toBeNull();
+
+  // A puzzle waits; then the town open here is one this version can only read.
+  keepPuzzle();
+  await reopen('/');
+  expect(townStorage.handoff()?.state.moves).toBe(7);
+  const reload = campaign.reloadLocal;
+  campaign.reloadLocal = () => {
+    reload.call(campaign);
+    campaign.readOnly = true;
+  };
+  await reopen('/');
+  expect(campaign.readOnly).toBe(true);
+  expect(shell.resumePuzzle()).toBe(false);
+  expect(game.sessionActive).toBe(false);
+});

@@ -381,6 +381,7 @@ function activate({ takeOver = false } = {}) {
       transferError.value = '';
       blocked.value = false;
       ready.value = false;
+      puzzleWaiting = false;
       const release = localProfile.suspendWrites();
       try {
         // Dispose renderers before releasing ownership. Cleanup cannot write a stale save.
@@ -475,10 +476,12 @@ async function prepareHandoff(key, checkDeadline) {
     const puzzle = game.captureHandoff();
     if (!campaign.save())
       throw new Error('Your progress could not be saved. Keep playing in the original window.');
-    townStorage.handoff(puzzle);
+    // One still waiting is stored already, with the rules it was made by.
+    if (!puzzleWaiting) townStorage.handoff(puzzle);
     const resumeWrites = localProfile.suspendWrites();
     try {
       ready.value = false;
+      puzzleWaiting = false;
       blocked.value = true;
       moved.value = true;
       transferError.value = '';

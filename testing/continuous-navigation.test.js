@@ -250,6 +250,7 @@ it.each([
   expect(resumePuzzle).toHaveBeenCalledOnce();
   expect(state.view.value).toBe('town');
   expect(game).toMatchObject({ sessionActive: true, runId, inputPaused: false });
+  expect(state.returnToMuseum.value).toBe(false);
   // Later moves between the town and the mine are the player's own.
   state.showTown();
   expect(resumePuzzle).toHaveBeenCalledOnce();

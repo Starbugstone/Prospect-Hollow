@@ -105,7 +105,8 @@ export function restoreHandoff(store, snapshot) {
     !state.board.some(Boolean) ||
     state.tiles?.length !== state.board.length ||
     !state.objectives?.length ||
-    (snapshot.kept && snapshot.rules !== levelRules(state.currentLevelId))
+    // Two unknown versions are not the same one.
+    (snapshot.kept && !(snapshot.rules && snapshot.rules === levelRules(state.currentLevelId)))
   )
     throw new Error('This puzzle transfer could not be restored. Its saved copy has been kept.');
   store.bootstrap();

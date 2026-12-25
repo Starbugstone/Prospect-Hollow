@@ -625,6 +625,26 @@ it('offers the automatic hint on a restored board that took long to load', () =>
   }
 });
 
+it('drops a kept board of a level this version does not know', () => {
+  const tab = open();
+  startPuzzle(tab);
+  const transfer = tab.game.captureHandoff();
+  discard(tab);
+  // Handed over by a window that knows the level but never said which version of it.
+  transfer.state.currentLevelId = 100000;
+  for (const rules of [null, undefined]) {
+    townStorage.handoff({ ...transfer, rules });
+    const received = open();
+    expect(received.game.sessionActive).toBe(true);
+    draw(received);
+    hide();
+    discard(received);
+    townStorage.handoff({ ...transfer, rules, kept: true });
+    expect(open().game.sessionActive).toBe(false);
+    expect(kept()).toBeNull();
+  }
+});
+
 it('never opens a kept board on a save that was imported since', () => {
   const tab = open();
   startPuzzle(tab);

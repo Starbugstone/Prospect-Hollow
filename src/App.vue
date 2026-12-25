@@ -411,7 +411,8 @@ const followRoute = () => {
 };
 const showMuseum = () => {
   if (game.sessionActive || view.value !== 'town') showTown();
-  returnToMuseum.value = true;
+  // A puzzle that waited on the home page opens first.
+  returnToMuseum.value = !game.sessionActive;
 };
 const goToMine = () => {
   if (game.sessionActive || resumedPuzzle()) return;
