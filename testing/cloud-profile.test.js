@@ -648,6 +648,32 @@ it('does not restore over a cloud save that loaded after the player confirmed', 
   await restore(profile(5));
   expect(townStorage.active().profile.town.coins).toBe(5);
 });
+it('restores a save from before the journal, which the server gives one', async () => {
+  setupAccount();
+  const integrity = { version: 1, epoch: 'server-epoch', baseSequence: 4, actions: [] };
+  api.mockResolvedValue({
+    ...remote(2, 5),
+    profile: { ...profile(5), integrity },
+    integrity: { version: 1, epoch: 'server-epoch', ackSequence: 4 },
+  });
+  await restore(profile(5));
+  const { profile: restored, meta } = townStorage.active();
+  expect(restored).toMatchObject({ town: { coins: 5 }, integrity });
+  expect(meta).toMatchObject({ baseRevision: 2, pending: null, dirty: false });
+});
+it('does not restore over progress made after the player confirmed', async () => {
+  setupAccount();
+  const { id, sequence, baseRevision } = townStorage.active().meta;
+  townStorage.save(profile(9));
+  // Uploaded already, so only the sequence tells that the town moved on.
+  townStorage.mutate(id, owner.id, (r) => {
+    r.meta.dirty = false;
+  });
+  await expect(sync.restore(id, profile(5), { sequence, baseRevision })).rejects.toThrow(
+    'Your save changed. Review it',
+  );
+  expect(api).not.toHaveBeenCalled();
+});
 it('says that the chosen save was not restored when another device saved first', async () => {
   setupAccount();
   api.mockRejectedValue(

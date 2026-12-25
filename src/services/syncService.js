@@ -7,7 +7,7 @@ const applicationKey = (profile) => progressKey(profile, { includeIncomeCheckpoi
 const queues = new WeakMap();
 const CHANGED_SINCE_REVIEW = 'Your save changed. Review it before confirming another overwrite.';
 const NOT_RESTORED =
-  'The cloud save changed first, so the save you chose was not restored. You can choose it again.';
+  'The cloud save changed first, so the save you chose was not restored. Check your save history before you try again.';
 const LEAVE_MINE_TO_REVIEW = 'Return to the village to review your preserved save.';
 const WRONG_TOWN = 'The server returned a different town.';
 // Formats the server will never accept: it records no comparison support could approve.
@@ -132,7 +132,10 @@ export function createSyncService({
     // support's reset. The corrected profile carries its own receipt.
     const corrected = !!(pending && result.correction && !pending.replace);
     const ack = result.integrity;
-    if (ack && pending && !corrected) {
+    // A save from before the journal carries none: the server gives a restored one its own,
+    // which comes with the profile that is loaded below.
+    const sealed = pending?.replace && !submittedIntegrity;
+    if (ack && pending && !corrected && !sealed) {
       const submittedSequence =
         submittedIntegrity?.actions?.at(-1)?.sequence ?? submittedIntegrity?.baseSequence;
       if (
