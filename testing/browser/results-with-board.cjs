@@ -44,6 +44,8 @@ const CASES = [
   { name: 'arrives-won-fr', viewport: phone, arrives: true, ...french },
 ].filter(({ name }) => !process.env.ONLY || process.env.ONLY.split(',').includes(name));
 
+// The village behind the mine keeps a hidden notice of its own while its map is not drawn yet.
+const NOTICE = '.game-view-status:visible';
 const boardReady = (page) =>
   page.waitForFunction(
     (id) => {
@@ -90,7 +92,7 @@ async function blocked(page, { name, block, locale, back, opens }) {
     const reloads = status.waitFor({ timeout: 60000 }).then(() => true);
     reloads.catch(() => {});
     if (!(await Promise.race([boardReady(page).then(() => false), reloads]))) {
-      assert.equal(await page.locator('.game-view-status').count(), 0);
+      assert.equal(await page.locator(NOTICE).count(), 0);
       return { name, refused, second: 'opened' };
     }
   }
@@ -105,7 +107,7 @@ async function blocked(page, { name, block, locale, back, opens }) {
   await status
     .getByRole('button', { name: locale ? 'Recharger le jeu' : 'Reload the game' })
     .click();
-  await page.waitForFunction(() => !document.querySelector('.game-view-status'));
+  await page.locator(NOTICE).first().waitFor({ state: 'hidden' });
   await enterMine(page);
   await boardReady(page);
   return { name, refused, second: 'offered the reload' };
@@ -193,7 +195,9 @@ async function won(page, { name, connection, reducedMotion }) {
           const chest = document.querySelector('dialog[open] .arcade-chest');
           frames.push({
             ms: Math.round(performance.now() - start),
-            status: !!document.querySelector('.game-view-status'),
+            status: [...document.querySelectorAll('.game-view-status')].some((node) =>
+              node.checkVisibility(),
+            ),
             chest: !!chest?.querySelector('.chest-trigger'),
             styled: !!chest && getComputedStyle(chest).backgroundColor === 'rgb(22, 10, 43)',
           });
@@ -302,13 +306,15 @@ async function arrivesWon(page, { name }) {
     const look = (playing) => {
       if (playing)
         window.noticeFrames.push(
-          [...document.querySelectorAll('.game-view-status')].map((node) => {
-            const { width, height } = node.getBoundingClientRect();
-            return {
-              covers: width === innerWidth && height === innerHeight && node.matches(':modal'),
-              focused: node.contains(document.activeElement),
-            };
-          }),
+          [...document.querySelectorAll('.game-view-status')]
+            .filter((node) => node.checkVisibility())
+            .map((node) => {
+              const { width, height } = node.getBoundingClientRect();
+              return {
+                covers: width === innerWidth && height === innerHeight && node.matches(':modal'),
+                focused: node.contains(document.activeElement),
+              };
+            }),
         );
       if (window.noticeFrames.length < 40) afterFrame();
     };
@@ -339,7 +345,7 @@ async function arrivesWon(page, { name }) {
   await page.screenshot({ path: `${OUTPUT}/${name}.png` });
   release();
   await page.locator('dialog[open] .chest-trigger, dialog[open] #victory-title').first().waitFor();
-  assert.equal(await page.locator('.game-view-status').count(), 0);
+  assert.equal(await page.locator(NOTICE).count(), 0);
   // The next puzzle gets a board that can be played.
   const skip = page.locator('.arcade-skip');
   if (await skip.isVisible()) await skip.click();
