@@ -43,6 +43,15 @@ export const progressKey = (profile, { includeIncomeCheckpoint = false } = {}) =
       return sorted;
     },
   );
+// Everything a puzzle can pay for or spend. Only the saloon's income moves without the player.
+const paidKey = (profile) =>
+  progressKey({ ...profile, town: profile.town && { ...profile.town, income: undefined } });
+// A kept puzzle (puzzleKeeper.js) belongs to the progress it was stored with: a write that
+// changes that progress drops the board, so the same move can never pay twice.
+function dropPaidPuzzle(meta, before, after) {
+  if (meta.handoff?.kept && before !== after && paidKey(before) !== paidKey(after))
+    delete meta.handoff;
+}
 // Account towns only accept their own backups; the import screens show this as written.
 export const OTHER_TOWN_BACKUP =
   'This backup belongs to another town. Sign out to load it into the local slot, then attach it to an available account slot.';
@@ -162,12 +171,21 @@ export function createTownStorage({
   }
   function persist(entry, key = selected(), current) {
     assertWrite(key);
-    return write(
-      key,
-      rootOf(entry),
-      current === undefined ? storage()?.getItem(key) : current,
-      entry.meta,
-    );
+    const store = () =>
+      write(
+        key,
+        rootOf(entry),
+        current === undefined ? storage()?.getItem(key) : current,
+        entry.meta,
+      );
+    try {
+      return store();
+    } catch (error) {
+      // A kept puzzle never stands in the way of a save.
+      if (!entry.meta.handoff?.kept) throw error;
+      delete entry.meta.handoff;
+      return store();
+    }
   }
   const api = {
     // Run once under the browser migration lock before mounting the application.
@@ -316,6 +334,7 @@ export function createTownStorage({
         }
         if (!owned()) return false;
         assertWrite(key);
+        const before = next.meta.handoff?.kept ? jsonCopy(next.profile) : next.profile;
         if (operation(next) === false) {
           // A no-op must also be evaluated against current gameplay. Successful
           // operations need only the final comparison, after all worker yields.
@@ -325,6 +344,7 @@ export function createTownStorage({
           }
           return false;
         }
+        dropPaidPuzzle(next.meta, before, next.profile);
         const root = rootOf(next);
         const serialized = await backgroundJson.stringify(root);
         await waitForSyncIdle();
@@ -334,7 +354,12 @@ export function createTownStorage({
           continue;
         }
         assertWrite(key);
-        commitRaw(key, serialized, raw, next.meta, root);
+        try {
+          commitRaw(key, serialized, raw, next.meta, root);
+        } catch (error) {
+          if (!next.meta.handoff?.kept) throw error;
+          persist(next, key, raw);
+        }
         return true;
       }
     },
@@ -379,6 +404,7 @@ export function createTownStorage({
           updatedAt: Date.now(),
         };
       }
+      dropPaidPuzzle(entry.meta, entry.profile, next);
       entry.profile = next;
       const serialized = persist(entry, key, raw ?? null);
       // Exact serialized-record matching invalidates this cache after any other writer.
@@ -508,7 +534,9 @@ export function createTownStorage({
       const next = this.get(id, owner);
       if (!next || usesNewerSchema(next.profile)) return false;
       assertWrite(townKey(id, owner));
+      const before = next.meta.handoff?.kept ? jsonCopy(next.profile) : next.profile;
       if (operation(next) === false) return false;
+      dropPaidPuzzle(next.meta, before, next.profile);
       persist(next, townKey(id, owner));
       return true;
     },
@@ -561,6 +589,8 @@ export function createTownStorage({
         restoreIntent: current.meta.owner ? crypto.randomUUID() : null,
         updatedAt: Date.now(),
       };
+      // A puzzle stored with the replaced save is not one of this save.
+      delete current.meta.handoff;
       current.profile = profile;
       persist(current);
     },
