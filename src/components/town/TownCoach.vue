@@ -51,6 +51,8 @@ const props = defineProps({
   bottom: { type: Number, default: 0 },
 });
 defineEmits(['locate', 'skip']);
+// What the camera keeps the building clear of: the text wraps differently in each language.
+defineExpose({ height: () => bubble.value?.offsetHeight ?? 0 });
 const selector = computed(() => {
   const { plot, tab } = props.step.target;
   if (tab) return `.town-tab-${tab}`;

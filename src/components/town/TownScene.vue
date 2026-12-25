@@ -283,6 +283,8 @@ const props = defineProps({
   selected: String,
   // The plot the village tutorial points at: framed on phones and always labelled.
   coachPlot: String,
+  // Measures the height of Ada's bubble, which the camera keeps that plot clear of.
+  coachBubble: Function,
   reducedMotion: Boolean,
   paused: Boolean,
   nextLevel: Number,
@@ -761,6 +763,7 @@ async function update() {
   scene.setAvailable([...availableIds.value, ...(props.town.income.stored > 0 ? ['saloon'] : [])]);
   scene.setUpgradeable(props.cinematic ? [] : upgradeIds.value);
   scene.select(props.selected);
+  scene.coachBubble = props.coachBubble;
   scene.setCoachPlot(props.coachPlot);
   scene.setMotion(motionEnabled());
   scene.setPaused(props.paused);
@@ -997,6 +1000,8 @@ watch(
     // Back from the mine Ada starts anew, and the overview frames her next building.
     else if (scene) scene.coachPlot = null;
   },
+  // Once her bubble is on the page, so that it can be measured.
+  { flush: 'post' },
 );
 watch(
   () => props.raid,

@@ -130,12 +130,12 @@ function settleFrame(d) {
   }
 }
 
-// Ada's bubble (TownCoach.vue): at most 460 px wide, up to three lines and its buttons high,
-// at the foot of the map. A phone on its side has no rows left above it, so there it stands
+// Ada's bubble (TownCoach.vue): at most 460 px wide at the foot of the map, 156 px high with
+// the gap below it for three lines and its buttons, or as high as it measures (`coachBubble`). A phone on its side has no rows left above it, so there it stands
 // at the left, 46% of the width and at most 380 px, beside a notch of up to 48 px. A name
 // hangs from 13 px above its place to 29 px below it.
 const COACHED_DISTANCE = 32,
-  BUBBLE = { width: 460, height: 140 },
+  BUBBLE = { width: 460, height: 156, gap: 10 },
   SIDE_BUBBLE = { width: 380, share: 0.46 },
   NOTCH = 48,
   NAME = { above: 13, below: 29, side: 56 };
@@ -144,6 +144,7 @@ const coachedPoint = (d) => {
   d.camera.updateMatrixWorld();
   return point(x, 0.2, z + 1.85).project(d.camera);
 };
+const bubbleHeight = (d) => Math.max(BUBBLE.height, (d.coachBubble?.() ?? 0) + BUBBLE.gap);
 // The part of the map the header and the bubble leave free, in CSS pixels.
 function freeArea(d) {
   const { clientWidth: width, clientHeight: height } = d.canvas;
@@ -152,7 +153,7 @@ function freeArea(d) {
   return {
     side,
     top,
-    bottom: side ? height : height - BUBBLE.height,
+    bottom: side ? height : height - bubbleHeight(d),
     left: side ? NOTCH + Math.min(width * SIDE_BUBBLE.share, SIDE_BUBBLE.width) : 0,
     right: side ? width - NOTCH : width,
   };
@@ -178,7 +179,7 @@ function coachedPlotClear(d) {
 function frameCoachedPlot(d) {
   const { clientWidth: width, clientHeight: height } = d.canvas;
   const free = freeArea(d);
-  const middle = (free.top + height - BUBBLE.height + NAME.above - NAME.below) / 2;
+  const middle = (free.top + height - bubbleHeight(d) + NAME.above - NAME.below) / 2;
   // On a very low map the building itself still needs some room under the header.
   const row = free.side ? Math.max(free.top + NAME.above + 30, middle) : middle;
   const wantedY = Math.max(1 - (2 * row) / height, labelFloor(width) + 0.02);

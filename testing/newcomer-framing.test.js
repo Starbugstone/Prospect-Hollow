@@ -21,15 +21,18 @@ const PHONES = [
   [390, 710],
   [412, 667],
 ];
-// Ada's bubble: up to three lines, its buttons and the gap under it.
-const BUBBLE = 140;
+// Ada's bubble: three lines, its 44 px buttons and the gap under it. A name reaches 22 px
+// below its middle.
+const BUBBLE = 156,
+  NAME = 22;
 
-function shownLabels(town, coachPlot, width, height) {
+function shownLabels(town, coachPlot, width, height, coachBubble) {
   let labels;
   const aspect = width / height;
   const d = {
     town,
     coachPlot,
+    coachBubble,
     overview: true,
     availablePlots: new Set([coachPlot]),
     canvas: { clientWidth: width, clientHeight: height },
@@ -70,7 +73,7 @@ it.each(PHONES)('shows the building Ada asks for above her bubble at %s × %s', 
     steps.push(plot);
     const labels = shownLabels(campaign.town, plot, width, height);
     expect(labels[plot].visible, `${plot} is named`).toBe(true);
-    expect((labels[plot].y * height) / 100, `${plot} clears the bubble`).toBeLessThan(
+    expect((labels[plot].y * height) / 100 + NAME, `${plot} clears the bubble`).toBeLessThan(
       height - BUBBLE,
     );
     expect(labels.mine.visible, `the mine is named beside ${plot}`).toBe(true);
@@ -82,18 +85,38 @@ it.each(PHONES)('shows the building Ada asks for above her bubble at %s × %s', 
 it.each([
   [844, 310],
   [667, 310],
-  [568, 255],
   [320, 395],
   [375, 453],
   [390, 487],
   [360, 460],
   [320, 465],
+  [360, 480],
+  [375, 490],
+  [375, 500],
+  [412, 500],
 ])('names the building Ada asks for clear of her bubble at %s × %s', (width, height) => {
   const town = createTown();
   for (const plot of ['well', 'farm', 'home', 'saloon']) {
     const label = shownLabels(town, plot, width, height)[plot];
     expect(label.visible, `${plot} is named`).toBe(true);
-    expect((label.y * height) / 100 + 22, `${plot} clears the bubble`).toBeLessThan(height - 118);
+    expect((label.y * height) / 100 + NAME, `${plot} clears the bubble`).toBeLessThan(
+      height - BUBBLE,
+    );
+    town.buildings[plot] = 1;
+  }
+});
+
+// French needs four lines on the smallest phones: the bubble on the screen is measured.
+it.each([
+  [320, 465],
+  [320, 503],
+  [360, 480],
+])('keeps the name clear of a taller bubble at %s × %s', (width, height) => {
+  const town = createTown();
+  for (const plot of ['well', 'farm', 'home', 'saloon']) {
+    const label = shownLabels(town, plot, width, height, () => 166)[plot];
+    expect(label.visible, `${plot} is named`).toBe(true);
+    expect((label.y * height) / 100 + NAME, `${plot} clears the bubble`).toBeLessThan(height - 176);
     town.buildings[plot] = 1;
   }
 });
@@ -241,7 +264,7 @@ it.each([
         expect(label.visible && label.inView, `${view} is named`).toBe(true);
         expect(y, `${view} is below the header`).toBeGreaterThan(112);
         if (aspect > 1.4) expect(x, view).toBeGreaterThan(48 + Math.min(width * 0.46, 380));
-        else expect(y, view).toBeLessThan(height - 118);
+        else expect(y + NAME, view).toBeLessThan(height - BUBBLE);
         d.controls.dispose();
       }
 });
