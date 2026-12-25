@@ -644,7 +644,8 @@ async function start() {
       onFind: (tap) => emit('find', tap),
       onFindZoom: (find) => emit('find-zoom', find),
       onVillagerLabel: (label) => emit('villager-label', label),
-      onUnavailable: (error, contextLost) => !disposed && recovery.recover(error, contextLost),
+      onUnavailable: (error, contextLost) =>
+        disposed || unavailable.value || recovery.recover(error, contextLost),
       // A shared town is only a view: VIP guests visit the owner's own game.
       vipsHidden: props.readOnly,
     });
