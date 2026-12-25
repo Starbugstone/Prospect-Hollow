@@ -590,9 +590,10 @@ session scratchpad, not the repository.
 
 `testing/browser/town-construction-frames.cjs` can now also report the main thread's processor time
 (`PH_TOWN_CPU=1`). On a shared machine a frame or long task also counts the time other programs
-took; processor time counts only the work of the game, so it compares two builds better.
+took; processor time counts only what the page's main thread did (game, browser and the measuring itself),
+so it compares two builds better.
 
-What changed. The parcel and shader log changes have no test of their own:
+What changed:
 
 - Models already drawn by a batch leave the per-frame matrix walk.
 - A street leg is checked against the cells it crosses, not the whole town, and a layout change
@@ -600,10 +601,10 @@ What changed. The parcel and shader log changes have no test of their own:
 - The road and wire batches of a layout change are merged ahead of its rebuild.
 - A plot kept through a change is measured once.
 - Villagers, visitors, animals and bird arcs come in one step at a time.
-- Shader logs are read in development only.
 
 Industrial town, 412 × 732, 4x slowdown, software WebGL, one fresh page per run, alternating builds,
-in milliseconds. "Blocking" is the processor time of main-thread tasks beyond their first 50 ms.
+in milliseconds. "After" is `f634e996`, before the review fixes; see the pull request for a repeat on
+the final code. "Blocking" is the processor time of main-thread tasks beyond their first 50 ms.
 
 | Scenario                                  | Before                      | After                       |
 | ----------------------------------------- | --------------------------- | --------------------------- |
@@ -614,7 +615,6 @@ in milliseconds. "Blocking" is the processor time of main-thread tasks beyond th
 | Construction starts, blocking             | 532 / 526 / 693             | 611 / 312 / 488             |
 
 - Opening a building that changes the layout has 25 to 34% less blocking time in every pair.
-- Shader logs were read in both builds, as the dev server does, so their removal is not in these figures.
 - Replacing a building and starting construction show no clear difference. One replacement run had a
   single 663 ms task outside every measured stage; four more pairs did not repeat it.
 - Frame times and total long-task time swing too much between runs on this machine (load average

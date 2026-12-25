@@ -18,9 +18,6 @@ export function createTownRenderer(canvas, { exposure }) {
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = exposure;
-  // Reading a program's logs waits for the driver to finish compiling it, in the middle of
-  // the frame that first shows a new material. Only development needs those messages.
-  renderer.debug.checkShaderErrors = !!import.meta.env.DEV;
   return { renderer, renderQuality };
 }
 

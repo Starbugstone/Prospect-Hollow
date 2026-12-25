@@ -126,6 +126,12 @@ describe('passive VIP transport arrivals', () => {
       d.retainedVipActors = new Map(d.vipArrivals.actors.map((a) => [a.source, a]));
       return d.vipArrivals.attachSteps(d.town);
     };
+    // Stopped right after the rail visitor is created, then after every later step.
+    const first = rebuild();
+    while (!d.vipArrivals.actors.some(({ source }) => source === 'railDepot'))
+      expect(first.next().done).toBe(false);
+    expect(d.vipArrivals.actors).toContain(walker);
+    first.return();
     const steps = [...rebuild()].length;
     expect(steps).toBeGreaterThan(2);
     for (let stop = 1; stop <= steps; stop++) {

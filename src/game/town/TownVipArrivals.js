@@ -30,8 +30,7 @@ export class TownVipArrivals {
     finishWork(this.attachSteps(town));
   }
   // One visitor per step: each plans a whole street walk. Between steps `actors` still holds
-  // everyone from before, so another rebuild keeps a visitor who is out walking and nobody
-  // else arrives meanwhile.
+  // everyone from before, so another rebuild keeps a visitor who is out walking.
   *attachSteps(town) {
     const arrivals = [];
     this.actors = this.actors.filter(({ source }) => source !== GUEST);

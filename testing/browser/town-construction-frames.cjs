@@ -22,9 +22,6 @@ const SCENARIOS = (env.PH_TOWN_SCENARIOS ?? 'start,finish-swap,finish-topology')
 const ERA = env.PH_TOWN_ERA ?? 'industrial';
 const THROTTLE = Number(env.PH_TOWN_THROTTLE ?? 4);
 const TIER = env.PH_TOWN_TIER ?? 'low';
-// The dev server reads every new shader's log, which stalls a frame; a production build
-// only does so when the renderer says so (TownRenderer). `0` measures without it.
-const SHADER_LOGS = env.PH_TOWN_SHADER_LOGS !== '0';
 // Also traces the page's main thread in processor time, which a busy machine hardly changes.
 const CPU = env.PH_TOWN_CPU === '1';
 const VIEWPORT = { width: 412, height: 732 };
@@ -112,7 +109,7 @@ function sampleFrames(time) {
 requestAnimationFrame(sampleFrames);
 
 // Opens the scenario's town as TownScene does and returns what it will change.
-window.prepare = async (scenario, era, tier, wanted, shaderLogs) => {
+window.prepare = async (scenario, era, tier, wanted) => {
   localStorage.setItem('prospect.renderTier', tier);
   const options = constructions(era);
   const pick = wanted ? options.find(({ id }) => id === wanted)
@@ -130,7 +127,6 @@ window.prepare = async (scenario, era, tier, wanted, shaderLogs) => {
     onSelect() {}, onLabels() {}, onCameraDistance() {}, onFirstFrame() {},
     onUnavailable: (error) => errors.push(String(error)),
   });
-  scene.renderer.debug.checkShaderErrors = shaderLogs;
   // A pinned tier keeps runs comparable: adaptive quality would change it mid-run.
   scene.renderQuality.sample = () => null;
   scene.setReducedMotion(false);
@@ -297,7 +293,7 @@ async function runOnce(browser, scenario, run) {
   await page.waitForFunction(() => typeof window.prepare === 'function');
   const pick = await page.evaluate(
     (args) => window.prepare(...args),
-    [scenario, ERA, TIER, env.PH_TOWN_BUILDING || null, SHADER_LOGS],
+    [scenario, ERA, TIER, env.PH_TOWN_BUILDING || null],
   );
   await page.waitForFunction(() => window.ready(), null, { polling: 250 });
   // Let the deferred life, animal and route work finish before measuring.
@@ -310,7 +306,7 @@ async function runOnce(browser, scenario, run) {
     await cdp.send('Profiler.setSamplingInterval', { interval: 250 });
   }
   const stop = orbit(page, await page.locator('#town').boundingBox());
-  let steady, raw, loadAverage, cpu;
+  let steady, raw, loadAverage, cpu, tracing;
   try {
     // Plain orbiting first: the camera-frame cost without construction work.
     await page.waitForTimeout(1500);
@@ -325,10 +321,12 @@ async function runOnce(browser, scenario, run) {
       }),
     );
     if (profiling) await cdp.send('Profiler.start');
-    if (CPU)
+    if (CPU) {
       await browser.startTracing(page, {
         categories: ['devtools.timeline', 'disabled-by-default-devtools.timeline'],
       });
+      tracing = true;
+    }
     loadAverage = os.loadavg()[0];
     await page.evaluate(() => window.trigger());
     await page
@@ -340,8 +338,13 @@ async function runOnce(browser, scenario, run) {
     // Animal and route repair continue after the shadow render; keep orbiting through them.
     await page.waitForTimeout(2500);
     raw = await page.evaluate(() => window.collect());
-    if (CPU) cpu = processorTime(await browser.stopTracing());
+    if (tracing) {
+      tracing = false;
+      cpu = processorTime(await browser.stopTracing());
+    }
   } finally {
+    // The next scenario shares this browser and starts its own trace.
+    if (tracing) await browser.stopTracing().catch(() => {});
     await stop().catch(() => {});
   }
   if (profiling) {
@@ -436,7 +439,6 @@ async function runOnce(browser, scenario, run) {
       era: ERA,
       throttle: THROTTLE,
       tier: TIER,
-      shaderLogs: SHADER_LOGS,
       viewport: VIEWPORT,
       cpus: os.cpus().length,
       summary,
