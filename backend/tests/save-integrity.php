@@ -603,6 +603,47 @@ assertIntegrity(
     $validator->accept(integrityObject($continued), $midAnchor, $now)->town->coins === 5,
     'enrolling mid-continuous puzzle preserves already credited amounts and run context',
 );
+// Compact guest journals may contain only an open start. The museum is still
+// required both at enrollment and for a context sealed by an older server.
+$guest = integrityData($before);
+$guest['issuedRun'] = 1;
+$guest['integrity']['baseSequence'] = 200;
+$guest['integrity']['actions'] = [
+    integrityAction(201, 'run-start', ['runId' => 1, 'mode' => 'continuous', 'levelId' => 1]),
+];
+$noMuseum = $validator->accept(integrityObject($guest), null, $now);
+assertIntegrity(
+    !isset($noMuseum->integrity->context->run),
+    'enrollment cannot open continuous play before the museum',
+);
+$legacy = integrityData($noMuseum);
+$legacy['integrity']['context']['run'] = [
+    'runId' => 1,
+    'mode' => 'continuous',
+    'levelId' => 1,
+    'credited' => 0,
+];
+$rechecked = $validator->acceptOverride($noMuseum, integrityObject($legacy), $now, '');
+assertIntegrity(
+    !isset($rechecked->integrity->context->run),
+    'rebuilding a previous context still requires the museum',
+);
+$claim = $legacy;
+$claim['town']['coins'] = 25;
+$claim['continuousRecords'][1] = ['coins' => 25, 'score' => 1000];
+$claim['integrity']['actions'] = [
+    integrityAction(202, 'continuous', [
+        'runId' => 1,
+        'levelId' => 1,
+        'jewels' => 250,
+        'score' => 1000,
+    ]),
+];
+integrityDenied(
+    fn() => $validator->accept(integrityObject($claim), integrityObject($legacy), $now),
+    'save_integrity_mismatch',
+    'an old continuous context without a museum cannot earn coins',
+);
 $wrongClock = integrityData($before);
 $wrongClock['integrity']['clientAt'] = $now + 86400000;
 $wrongAnchor = $validator->accept(integrityObject($wrongClock), null, $now);

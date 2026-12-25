@@ -687,6 +687,7 @@ export const useCampaignStore = defineStore('campaign', {
       );
     },
     beginRun(mode = 'normal', id = null) {
+      if (mode === 'continuous' && !this.canPlay(id, mode)) return false;
       this.settlePendingChests();
       const at = Date.now();
       this.lastChapterReward = null;

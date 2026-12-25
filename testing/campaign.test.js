@@ -367,6 +367,10 @@ it('opens normal replays before the museum is affordable, never continuous play'
   game.bootstrap();
   expect(game.startLevel(1, 'continuous')).toBe(false);
   expect(campaign.nextContinuousLevel()).toBeNull();
+  expect(campaign.beginRun('continuous', 1)).toBe(false);
+  expect(campaign.integrity.actions).toHaveLength(0);
+  expect(campaign.issuedRun).toBe(0);
+  expect(campaign.activeRun).toBeNull();
   expect(game.startLevel(1)).toBe(true);
   expect(campaign.integrity.actions.at(-1)).toMatchObject({
     kind: 'run-start',

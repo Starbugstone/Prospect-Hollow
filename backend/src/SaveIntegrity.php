@@ -1247,13 +1247,22 @@ final class SaveIntegrity
         ?int $previousServerAt = null,
         ?MoneyBudget $budget = null,
     ): object {
+        // A previous server may have sealed a continuous start without a museum.
+        if (
+            ($context['run']['mode'] ?? null) === 'continuous' &&
+            !$this->canPlayContinuous($incoming, $context['run']['levelId'] ?? null)
+        ) {
+            unset($context['run']);
+        }
         // Enrollment may happen during an offline puzzle, and a testing upload during a run.
         foreach ($journal['actions'] as $action) {
             $data = $action['data'];
             if (
                 $action['kind'] === 'run-start' &&
                 self::integer($data['runId'] ?? null, 1) &&
-                in_array($data['mode'] ?? null, ['normal', 'continuous'], true)
+                (($data['mode'] ?? null) === 'normal' ||
+                    (($data['mode'] ?? null) === 'continuous' &&
+                        $this->canPlayContinuous($incoming, $data['levelId'] ?? null)))
             ) {
                 $context['run'] = [
                     'runId' => $data['runId'],
@@ -1268,10 +1277,9 @@ final class SaveIntegrity
                 ];
             } elseif (
                 $action['kind'] === 'continuous' &&
-                isset($context['run']) &&
+                ($context['run']['mode'] ?? null) === 'continuous' &&
                 $context['run']['runId'] === ($data['runId'] ?? null) &&
-                self::integer($data['levelId'] ?? null, 1) &&
-                isset($this->rules['levels'][$data['levelId']]) &&
+                $context['run']['levelId'] === ($data['levelId'] ?? null) &&
                 self::integer($data['jewels'] ?? null)
             ) {
                 if (($data['moonstoneVersion'] ?? null) === 2) {
@@ -1726,8 +1734,7 @@ final class SaveIntegrity
             } elseif (
                 !isset($state['continuousRecords'][$level]) &&
                 $record['coins'] === 0 &&
-                $state['town']['buildings']['museum'] &&
-                $this->unlocked($state, (int) $level)
+                $this->canPlayContinuous($state, (int) $level)
             ) {
                 $state['continuousRecords'][$level] = array_diff_key($record, [
                     'moonstoneGems' => true,
@@ -2280,6 +2287,12 @@ final class SaveIntegrity
         }
         return true;
     }
+    private function canPlayContinuous(array $state, mixed $level): bool
+    {
+        return $state['town']['buildings']['museum'] &&
+            self::integer($level, 1) &&
+            $this->unlocked($state, $level);
+    }
     private function canReplay(array $state, mixed $startBuild = null): bool
     {
         if ($state['town']['buildings']['museum']) {
@@ -2437,19 +2450,16 @@ final class SaveIntegrity
                 if (
                     $run !== $s['issuedRun'] + 1 ||
                     !in_array($mode, ['normal', 'continuous'], true) ||
-                    ($mode === 'continuous' &&
-                        (!self::integer($level, 1) ||
-                            !$this->unlocked($s, $level) ||
-                            !$s['town']['buildings']['museum']))
+                    ($mode === 'continuous' && !$this->canPlayContinuous($s, $level))
                 ) {
                     self::mismatch('run-start');
                 }
                 if (
+                    $mode === 'normal' &&
                     $level !== null &&
                     (!self::integer($level, 1) ||
                         !$this->unlocked($s, $level) ||
-                        ($mode === 'normal' &&
-                            isset($s['records'][$level]) &&
+                        (isset($s['records'][$level]) &&
                             !$this->canReplay($s, $d['clientBuild'] ?? null)))
                 ) {
                     self::mismatch('run-start.levelId');
@@ -2477,7 +2487,7 @@ final class SaveIntegrity
                     $run['runId'] !== ($d['runId'] ?? null) ||
                     $run['mode'] !== 'continuous' ||
                     $run['levelId'] !== $level ||
-                    !$this->unlocked($s, $level)
+                    !$this->canPlayContinuous($s, $level)
                 ) {
                     self::mismatch('continuous');
                 }
