@@ -45,7 +45,8 @@
             t('Your session expired. Keep playing offline; sign in again to resume cloud saving.')
           }}
         </p>
-        <AccountSignIn :login-link="loginLink" />
+        <!-- Nor what somebody left in the form: an address, or a link pasted by hand. -->
+        <AccountSignIn :key="cloud.session" :login-link="loginLink" />
       </template>
       <!-- What a view holds, such as a half-filled form, is never carried to another account. -->
       <TownManage
@@ -101,16 +102,16 @@ const { message, act } = provideAccountContext({
 });
 // At once: whatever ends or replaces an account may still say why.
 watch(
-  () => cloud.account?.id,
+  [() => cloud.account?.id, () => cloud.session],
   () => {
     message.value = '';
     cloud.error = '';
   },
   { flush: 'sync' },
 );
-// The page that held the focus may be gone with the account.
+// The page that held the focus may be gone with the account, or the form with its session.
 watch(
-  () => cloud.account?.id,
+  [() => cloud.account?.id, () => cloud.session],
   () => {
     const { activeElement, body } = document;
     if (!activeElement || activeElement === body) closeButton.value?.focus({ preventScroll: true });

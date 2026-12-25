@@ -63,6 +63,7 @@ watch(
 );
 const browserToken = visitorBrowserToken();
 let presence,
+  refused = false,
   generation = 0,
   startGeneration = 0,
   disposed = false;
@@ -79,10 +80,15 @@ async function start() {
     changed(active, result) {
       emit('presence', active ? (result?.visitId ?? null) : null);
       if (active) error.value = '';
+      if (result) refused = false;
     },
     failed(problem) {
       error.value = 'Live visit unavailable. You can still look around.';
-      if (problem.status === 409) initialize({ replaced: true });
+      // The session is another one: 409 when this tab names an account, and 403 on a share
+      // link, whose token belongs to the session before. A second refusal is about no player.
+      if (refused || ![403, 409].includes(problem.status)) return;
+      refused = true;
+      initialize({ replaced: true });
     },
   });
   presence.start();

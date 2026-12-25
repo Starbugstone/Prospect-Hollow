@@ -2,6 +2,8 @@
 declare(strict_types=1);
 /**
  * The game's data files are compressed, API answers never are (backend/public/.htaccess).
+ * The live host only compresses by type, so data files must also have the type of a script
+ * (backend/public/assets/.htaccess), and still be kept like every hashed asset.
  * Apache only compresses successful answers of more than 64 bytes, whatever the rule says,
  * so the API is checked with the privacy contact: a public answer an admin can make long.
  * Store a contact of 100 characters or more first, then name one served data file:
@@ -15,7 +17,7 @@ $dataFile = trim($argv[1] ?? '');
 if (!preg_match('~^assets/[\w.-]+\.json$~D', $dataFile)) {
     throw new RuntimeException('Name a data file to check: "' . $dataFile . '" is not one.');
 }
-/** @return array{status: int, type: string, encoding: string, body: string} */
+/** @return array{status: int, type: string, encoding: string, cache: string, body: string} */
 function fetchCompressed(string $path): array
 {
     global $origin;
@@ -43,16 +45,23 @@ function fetchCompressed(string $path): array
         'status' => (int) $status[1],
         'type' => explode(';', $headers['content-type'] ?? '')[0],
         'encoding' => $headers['content-encoding'] ?? '',
+        'cache' => $headers['cache-control'] ?? '',
         'body' => $body,
     ];
 }
 $data = fetchCompressed($dataFile);
-if ($data['status'] !== 200 || $data['type'] !== 'application/json') {
-    throw new RuntimeException($dataFile . ' is not served as a JSON file.');
+if ($data['status'] !== 200 || $data['type'] !== 'application/javascript') {
+    throw new RuntimeException(
+        $dataFile . ' does not have the type of a script (backend/public/assets/.htaccess).',
+    );
+}
+if (!str_contains($data['cache'], 'immutable')) {
+    throw new RuntimeException($dataFile . ' is not cached (backend/public/assets/.htaccess).');
 }
 if ($data['encoding'] !== 'gzip') {
     throw new RuntimeException($dataFile . ' is sent uncompressed (backend/public/.htaccess).');
 }
+json_decode((string) gzdecode($data['body']), flags: JSON_THROW_ON_ERROR);
 $answer = fetchCompressed('api/v1/privacy');
 if ($answer['encoding'] !== '') {
     throw new RuntimeException(

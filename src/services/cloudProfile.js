@@ -1,7 +1,7 @@
 import { attachmentAttempt, attachmentAttempts } from './attachmentAttempts';
 import { reactive } from 'vue';
 import { Capacitor } from '@capacitor/core';
-import { townStorage, townKey } from './townStorage';
+import { expiredGeneration, townStorage, townKey } from './townStorage';
 import { townCoordinator } from './townCoordinator';
 import { createSyncService, legacyRecovery, uploadBlocked } from './syncService';
 import { recoveryStore } from './recoveryStore';
@@ -29,7 +29,18 @@ export const cloud = reactive({
   busy: false,
   error: '',
   storageVersion: 0,
+  // Goes up whenever somebody signs in or out, here or in another tab. What one player left
+  // open, such as a sign-in link, is good only for the number it was opened under.
+  session: 0,
 });
+// Remembers the session stored for every tab as the one this tab follows.
+function followSession() {
+  const { generation } = townStorage.auth();
+  // When the very session of this tab ends by itself, the same player is still there.
+  const ended = cloud.account && generation === expiredGeneration(sessionGeneration ?? '');
+  if (generation !== sessionGeneration && !ended) cloud.session++;
+  sessionGeneration = generation;
+}
 const accountChanged = () => new Error('The account changed. Sign in again.');
 // Fence replies from the previous session and forget its credentials.
 function resetSession() {
@@ -139,7 +150,7 @@ export async function request(
       resetSession();
       cloud.sessionExpired = true;
       townStorage.expireSession();
-      sessionGeneration = townStorage.auth().generation;
+      followSession();
       cloud.storageVersion++;
     }
     // Nothing here can work until the player signs in, so the pages of this account close.
@@ -189,7 +200,7 @@ export function configureSync(options) {
     cloud.towns = [];
     cloud.error = '';
   }
-  sessionGeneration = townStorage.auth().generation;
+  followSession();
   service = createSyncService({
     storage: {
       ...townStorage,
@@ -316,13 +327,17 @@ export async function confirmLogin(link) {
     // Share links act for the browser's session, so it ends here too. Its CSRF token keeps
     // this from ending a later sign-in.
     await request('auth/logout', {}, 'POST', true).catch(() => {});
-    if (signIn === epoch) leaveAccount(); // Otherwise the tab follows a later sign-in by now.
+    // Otherwise the tab follows a later sign-in by now.
+    if (signIn === epoch) {
+      leaveAccount();
+      renewStoredSession();
+    }
     throw new Error(
       'This device could not keep you signed in. Free some storage space, then ask for a new sign-in link.',
       { cause },
     );
   }
-  sessionGeneration = townStorage.auth().generation;
+  followSession();
   if (cloud.account?.id !== result.account.id) cloud.towns = [];
   cloud.account = result.account;
   cloud.sessionExpired = false;
@@ -333,11 +348,23 @@ export async function confirmLogin(link) {
 // `missedSession` keeps this one out of it until another session is stored.
 function leaveAccount() {
   resetSession();
+  cloud.session++;
   cloud.account = null;
   cloud.sessionExpired = false;
   cloud.towns = [];
   cloud.status = 'local';
   cloud.storageVersion++;
+}
+// Other tabs may hold what the last player left open, and would not learn of this sign-in. The
+// stored account and its towns stay, so the record does not grow and fits a full device.
+function renewStoredSession() {
+  if (missedSession()) return;
+  try {
+    townStorage.renewSession();
+    followSession();
+  } catch {
+    // Not even that fits: only on a device that never stored a session.
+  }
 }
 // Another tab signed out or in to a different account, which this tab may not have heard: it
 // stops showing `owner`. The session it last followed stays, so it still follows the new one.
@@ -349,7 +376,7 @@ function leaveIfReplaced(owner) {
 export function disconnect() {
   leaveAccount();
   townStorage.logout();
-  sessionGeneration = townStorage.auth().generation;
+  followSession();
 }
 export async function logout(account, all = false) {
   // Revocation must succeed before claiming the server session is signed out.
@@ -531,8 +558,8 @@ export async function overwriteRecovery(id, review) {
   }
 }
 
-export async function restoreSave(id, profile) {
-  await service.restore(id, profile);
+export async function restoreSave(id, profile, review) {
+  await service.restore(id, profile, review);
   cloud.storageVersion++;
 }
 // Metadata changes use the same per-town queue as uploads and resolutions.
