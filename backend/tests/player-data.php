@@ -174,6 +174,68 @@ try {
     );
     check(count($live) === 2, 'other visitors’ towns are not marked gone');
 
+    // Every table has a decision, so data a new migration keeps about a player cannot be
+    // left out of the export and the privacy notice. Name the export's key, or say why the
+    // player does not find it there.
+    $inventory = [
+        'activity_days' => 'activity.activeDays',
+        'email_changes' => 'account.pendingEmailChange',
+        'helmet_finds' => 'astronautFinds',
+        'hidden_finds' => 'wanderersFinds',
+        'player_activity' => 'activity.lastIpAddress',
+        'player_distinctions' => 'distinctions',
+        'player_profiles' => 'publicProfile.publicName',
+        'players' => 'account',
+        'saloon_collections' => 'towns.0.saloonCollectedByVisitorAt',
+        'sessions' => 'signedInDevices',
+        'town_favourites' => 'favouriteTowns',
+        'town_history' => 'towns.0.earlierSaves',
+        'town_sync_rejections' => 'refusedCloudSaves',
+        'town_travels' => 'towns.0.otherPlayersTownsVisited',
+        'towns' => 'towns',
+        'visitor_visits' => 'visitsMade',
+    ];
+    $notExported = [
+        'admin_audit' => 'staff actions, kept by player ID only',
+        'admin_sessions' => 'staff',
+        'admin_settings' => 'site settings',
+        'admins' => 'staff',
+        'identities' => 'a hash of the email address the export already gives',
+        'limits' => 'short-lived request counters under hashed keys',
+        'login_intents' => 'a sign-in link of the last minutes, stored as a hash',
+        'player_distinction_revocations' => 'staff decisions against cheating',
+        'schema_versions' => 'no player data',
+        'town_guests' => 'a queue migration 14 emptied',
+        'visitor_leases' => 'a visit in progress, exported as its visit',
+    ];
+    $unquoted = fn(string $name) => strtolower(
+        preg_replace('/^.*\./', '', str_replace(['"', '`'], '', $name)),
+    );
+    // The text columns of every table: IDs, email addresses, hashes, names and saves.
+    $columns = [];
+    foreach ($db->get()->createSchemaManager()->introspectTables() as $table) {
+        $columns[$unquoted($table->getObjectName()->toString())] = array_map(
+            fn($column) => $unquoted($column->getObjectName()->toString()),
+            array_filter(
+                $table->getColumns(),
+                fn($column) => $column->getType() instanceof \Doctrine\DBAL\Types\StringType ||
+                    $column->getType() instanceof \Doctrine\DBAL\Types\TextType,
+            ),
+        );
+    }
+    $undecided = array_diff(array_keys($columns), array_keys($inventory), array_keys($notExported));
+    check(
+        $undecided === [],
+        'backend/tests/player-data.php needs a decision for the new table ' .
+            implode(', ', $undecided) .
+            ': export it in PlayerData::export(), name it in the privacy notice, then list it',
+    );
+    $dropped = array_diff(array_keys($inventory + $notExported), array_keys($columns));
+    check(
+        $dropped === [],
+        'remove the dropped table ' . implode(', ', $dropped) . ' from the lists',
+    );
+
     // Overview and export of the named visitor.
     status(401, dataApi('GET', 'account/data'), 'overview needs sign in');
     status(401, dataApi('GET', 'account/export'), 'export needs sign in');
@@ -236,7 +298,79 @@ try {
         status(200, dataApi('GET', 'account/data', null, $named), 'overview')['refusedSaves'] === 1,
         'the overview counts refused cloud saves',
     );
+    // Rows for the tables these journeys leave empty, so the export and the erasure of each
+    // table are tested with a value.
+    foreach (
+        [
+            'town_favourites' => [
+                'player_id' => $named['id'],
+                'town_id' => $hostTown['townId'],
+                'created_at' => time(),
+            ],
+            'town_history' => [
+                'town_id' => $namedHome['townId'],
+                'revision' => 6,
+                'profile' => json_encode(profile(24)),
+                'saved_at' => time(),
+            ],
+            'saloon_collections' => [
+                'town_id' => $namedHome['townId'],
+                'collected_at' => time(),
+            ],
+            'player_distinctions' => [
+                'player_id' => $named['id'],
+                'distinction_id' => 'player-alpha',
+                'awarded_at' => time(),
+            ],
+            'email_changes' => [
+                'token_hash' => $auth->hash(bin2hex(random_bytes(32))),
+                'player_id' => $named['id'],
+                'email' => 'erased-' . bin2hex(random_bytes(6)) . '@example.test',
+                'expires_at' => time() + 900,
+            ],
+            'login_intents' => [
+                'token_hash' => $auth->hash(bin2hex(random_bytes(32))),
+                'email' => email($named['id']),
+                'expires_at' => time() + 900,
+            ],
+            'player_distinction_revocations' => [
+                'player_id' => $named['id'],
+                'distinction_id' => 'erasure-revoked',
+                'revoked_at' => time(),
+            ],
+            'town_guests' => [
+                'town_id' => $namedHome['townId'],
+                'name' => 'Clementine',
+                'visited_at' => time(),
+            ],
+            'visitor_leases' => [
+                'token_hash' => $auth->hash(bin2hex(random_bytes(32))),
+                'town_id' => $namedHome['townId'],
+                'expires_at' => time() + 45,
+            ],
+            'admin_audit' => [
+                'at' => time(),
+                'admin' => 'player-data-test',
+                'action' => 'player_signed_out',
+                'target' => $named['id'],
+            ],
+        ]
+        as $table => $row
+    ) {
+        $db->get()->insert($table, $row);
+    }
     $export = status(200, dataApi('GET', 'account/export', null, $named), 'export');
+    foreach ($inventory as $table => $path) {
+        $value = $export;
+        foreach (explode('.', $path) as $key) {
+            check(
+                is_array($value) && array_key_exists($key, $value),
+                "the export has $path for the table $table",
+            );
+            $value = $value[$key];
+        }
+        check(!in_array($value, [null, [], '', 0], true), "the export fills $path from $table");
+    }
     $refused = $export['refusedCloudSaves'];
     check(
         count($refused) === 1 &&
@@ -266,7 +400,7 @@ try {
             count($export['signedInDevices']) === 1 &&
             $export['towns'][0]['name'] === 'Copper Ridge' &&
             $export['towns'][0]['save']['town']['coins'] === 26 &&
-            $export['towns'][0]['earlierSaves'] === [] &&
+            count($export['towns'][0]['earlierSaves']) === 1 &&
             count($export['visitsMade']) === 2 &&
             $export['visitsMade'][0]['town'] === 'Lantern Rest' &&
             $export['visitsMade'][0]['shownAs'] === 'Clementine' &&
@@ -278,6 +412,39 @@ try {
             $export['wanderersFinds'][0]['foundIn'] === 'Lantern Rest',
         'the export holds the account, activity, towns and visits ' .
             json_encode(array_diff_key($export, ['towns' => 1])),
+    );
+    status(
+        200,
+        dataApi('PUT', 'villages/' . $hostTown['publicId'] . '/favourite', (object) [], $named),
+        'favourite the host',
+    );
+    $shown = status(200, dataApi('GET', 'account/export', null, $named), 'shared host export');
+    check(
+        $shown['favouriteTowns'][0]['town'] === 'Lantern Rest' &&
+            $shown['visitsMade'][0]['from'] === 'Copper Ridge',
+        'the export names a shared favourite and the home town a visit was made from',
+    );
+    // A name the host chose after unsharing was never shown to this visitor.
+    $db->get()->update(
+        'towns',
+        ['listed' => 0, 'name' => 'Private Valley'],
+        ['id' => $hostTown['townId']],
+    );
+    $unshared = status(200, dataApi('GET', 'account/export', null, $named), 'unshared host export');
+    check(
+        !str_contains(json_encode($unshared), 'Private Valley') &&
+            $unshared['visitsMade'][0]['town'] === null &&
+            $unshared['visitsMade'][0]['from'] === 'Copper Ridge' &&
+            count($unshared['favouriteTowns']) === 1 &&
+            $unshared['favouriteTowns'][0]['town'] === null &&
+            $unshared['astronautFinds'][0]['foundIn'] === null &&
+            $unshared['astronautFinds'][0]['rewardedTown'] === 'Copper Ridge',
+        'the export never names a town that is no longer shared',
+    );
+    $db->get()->update(
+        'towns',
+        ['listed' => 1, 'name' => 'Lantern Rest'],
+        ['id' => $hostTown['townId']],
     );
     $hostExport = status(200, dataApi('GET', 'account/export', null, $host), 'host export');
     $deletedRow = $db
@@ -407,6 +574,43 @@ try {
     status(401, dataApi('POST', 'account/email/confirm', ['token' => $token]), 'expired link');
 
     // Erasure: every visitor deletes their account; the host keeps all three visits.
+    $traces = [$namedHome['townId'], $privateHome['townId']];
+    foreach ([$named['id'], $nameless['id'], $private['id']] as $id) {
+        array_push(
+            $traces,
+            $id,
+            email($id),
+            $auth->identityHash(email($id)),
+            $auth->visitorKey($id),
+        );
+    }
+    // The columns of a table that still name one of these accounts, also inside a longer text.
+    $pointing = fn(string $table) => array_filter(
+        $columns[$table],
+        fn($name) => (bool) $db
+            ->get()
+            ->fetchOne(
+                "SELECT COUNT(*) FROM $table WHERE " .
+                    implode(' OR ', array_fill(0, count($traces), "$name LIKE ?")),
+                array_map(fn($trace) => "%$trace%", $traces),
+            ),
+    );
+    $ofPlayers = array_filter(
+        array_keys($notExported),
+        fn($table) => array_intersect($columns[$table], [
+            'player_id',
+            'town_id',
+            'email',
+            'email_hash',
+            'target',
+        ]),
+    );
+    foreach ([...array_keys($inventory), ...$ofPlayers] as $table) {
+        check(
+            $pointing($table) !== [],
+            "$table needs a row of an erased account here, or its erasure is not tested",
+        );
+    }
     $namedEmail = email($named['id']);
     status(
         422,
@@ -462,23 +666,11 @@ try {
             ]),
         'each erased visitor keeps one key unrelated to the account',
     );
-    foreach (
-        [
-            'SELECT COUNT(*) FROM players WHERE id IN (?,?,?)',
-            'SELECT COUNT(*) FROM towns WHERE player_id IN (?,?,?)',
-            'SELECT COUNT(*) FROM player_profiles WHERE player_id IN (?,?,?)',
-            'SELECT COUNT(*) FROM player_activity WHERE player_id IN (?,?,?)',
-            'SELECT COUNT(*) FROM activity_days WHERE player_id IN (?,?,?)',
-            'SELECT COUNT(*) FROM sessions WHERE player_id IN (?,?,?)',
-            'SELECT COUNT(*) FROM email_changes WHERE player_id IN (?,?,?)',
-        ]
-        as $query
-    ) {
-        check(
-            (int) $db->get()->fetchOne($query, [$named['id'], $nameless['id'], $private['id']]) ===
-                0,
-            'nothing of the erased accounts is left: ' . $query,
-        );
+    // Whatever table a later migration adds, none may still point at an erased account. Only
+    // the target of a staff action keeps the player ID.
+    foreach (array_keys($columns) as $table) {
+        $left = array_diff($pointing($table), $table === 'admin_audit' ? ['target'] : []);
+        check($left === [], "an erased account is still named in $table: " . implode(', ', $left));
     }
     check(
         (int) $db

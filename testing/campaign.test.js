@@ -8,7 +8,7 @@ import { useInventoryStore } from '../src/stores/inventoryStore';
 import { LEVEL_COUNT, scoreChestEarned } from '../src/data/campaign';
 import { localProfile } from '../src/services/localProfile';
 import { townStorage } from '../src/services/townStorage';
-import { createSyncService } from '../src/services/syncService';
+import { createSyncService, storedInFull } from '../src/services/syncService';
 
 let saved;
 beforeEach(() => {
@@ -214,7 +214,7 @@ it('never refreshes receipts during a victory reveal, so a synced chest is claim
       getUpload: async (id) => structuredClone(outbox.get(id)),
       removeUpload: async (id) => outbox.delete(id),
     },
-    canApply: (id) => townStorage.activeMeta().id !== id || !game.sessionActive,
+    canApply: (id) => townStorage.activeMeta().id !== id || storedInFull(game, campaign),
     integrityApplied: refresh,
     applied,
   });
