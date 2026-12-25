@@ -96,6 +96,30 @@ it.each([
   }
 });
 
+// A notch, a home indicator and the tab bar leave a phone on its side a very low map. Ada's
+// bubble stands at its left there, so the building has the right-hand part to itself.
+it.each([
+  [844, 209],
+  [844, 310],
+  [667, 230],
+  [568, 209],
+  [568, 255],
+])('names the building beside her bubble on a phone on its side at %s × %s', (width, height) => {
+  const bubble = 48 + Math.min(width * 0.46, 380);
+  const town = createTown();
+  for (const plot of ['well', 'farm', 'home', 'saloon']) {
+    const label = shownLabels(town, plot, width, height)[plot];
+    expect(label.visible, `${plot} is named`).toBe(true);
+    const x = (label.x * width) / 100,
+      y = (label.y * height) / 100;
+    expect(x - label.width / 2, `${plot} is beside the bubble`).toBeGreaterThan(bubble);
+    expect(x + label.width / 2, `${plot} clears a notch`).toBeLessThan(width - 47);
+    expect(y, `${plot} is below the header`).toBeGreaterThan(60);
+    expect(y, `${plot} is on the map`).toBeLessThan(height - 22);
+    town.buildings[plot] = 1;
+  }
+});
+
 function overviewOf(town, coachPlot) {
   const d = {
     town,

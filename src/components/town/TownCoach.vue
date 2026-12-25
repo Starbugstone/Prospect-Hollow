@@ -177,6 +177,16 @@ watch(selector, () => {
   font-size: 12px;
   text-decoration: underline;
 }
+/* A phone on its side has no rows left above the bubble: it stands at the left, and the
+   camera frames the building in the half beside it (freeArea in TownCamera.js). */
+@media (orientation: landscape) and (max-height: 500px) {
+  .town-coach-bubble {
+    left: max(10px, env(safe-area-inset-left));
+    right: auto;
+    box-sizing: border-box;
+    width: min(46vw, 380px);
+  }
+}
 @keyframes town-coach-pulse {
   50% {
     box-shadow:

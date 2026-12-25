@@ -134,40 +134,57 @@ function settleFrame(d) {
 }
 
 // Ada's bubble (TownCoach.vue): at most 460 px wide, up to three lines and its buttons high,
-// at the foot of the map. A name hangs from 13 px above its place to 29 px below it.
+// at the foot of the map. A phone on its side has no rows left above it, so there it stands
+// at the left, 46% of the width and at most 380 px, beside a notch of up to 48 px. A name
+// hangs from 13 px above its place to 29 px below it.
 const COACHED_DISTANCE = 32,
   BUBBLE = { width: 460, height: 140 },
+  SIDE_BUBBLE = { width: 380, share: 0.46 },
+  NOTCH = 48,
   NAME = { above: 13, below: 29, side: 56 };
 const coachedPoint = (d) => {
   const [x, z] = PLOTS[d.coachPlot];
   d.camera.updateMatrixWorld();
   return point(x, 0.2, z + 1.85).project(d.camera);
 };
-const freeRows = (d) => ({
-  top: mapHud(d.canvas.clientWidth, d.canvas.clientHeight, d.hud).top,
-  bottom: d.canvas.clientHeight - BUBBLE.height,
-});
+// The part of the map the header and the bubble leave free, in CSS pixels.
+function freeArea(d) {
+  const { clientWidth: width, clientHeight: height } = d.canvas;
+  const { top } = mapHud(width, height, d.hud);
+  const side = width > height * 1.4 && height < 420;
+  return {
+    side,
+    top,
+    bottom: side ? height : height - BUBBLE.height,
+    left: side ? NOTCH + Math.min(width * SIDE_BUBBLE.share, SIDE_BUBBLE.width) : 0,
+    right: side ? width - NOTCH : width,
+  };
+}
 function coachedPlotClear(d) {
   if (!PLOTS[d.coachPlot] || !d.canvas?.clientHeight) return true;
   const { clientWidth: width, clientHeight: height } = d.canvas;
   const p = coachedPoint(d),
+    x = ((p.x + 1) * width) / 2,
     y = ((1 - p.y) * height) / 2,
-    { top, bottom } = freeRows(d);
-  if (Math.abs(p.z) >= 1 || Math.abs(p.x) >= 0.95 || y - NAME.above < top) return false;
+    free = freeArea(d);
+  if (Math.abs(p.z) >= 1 || Math.abs(p.x) >= 0.95 || y - NAME.above < free.top) return false;
+  if (p.y <= labelFloor(width)) return false;
+  const above = y + NAME.below <= free.bottom;
+  if (free.side) return above && x - NAME.side >= free.left && x + NAME.side <= free.right;
   // A name near the side slides inward (projectLabelPositions).
-  const offCentre = Math.min(Math.abs(p.x) * (width / 2), width / 2 - NAME.side - 9);
-  const beside = offCentre > Math.min(BUBBLE.width, width) / 2 + NAME.side;
-  return p.y > labelFloor(width) && (beside || y + NAME.below <= bottom);
+  const offCentre = Math.min(Math.abs(x - width / 2), width / 2 - NAME.side - 9);
+  return above || offCentre > Math.min(BUBBLE.width, width) / 2 + NAME.side;
 }
 // Slides the view over the ground, without turning or zooming, until the name of Ada's
-// building stands in the middle of the rows the header and her bubble leave free.
+// building stands in the middle of the free part of the map.
 function clearCoachedPlot(d) {
-  const { top, bottom } = freeRows(d);
-  const middle = (top + bottom + NAME.above - NAME.below) / 2;
-  const wanted = Math.max(
-    1 - (2 * middle) / d.canvas.clientHeight,
-    labelFloor(d.canvas.clientWidth) + 0.02,
-  );
+  const { clientWidth: width, clientHeight: height } = d.canvas;
+  const free = freeArea(d);
+  const middle = (free.top + height - BUBBLE.height + NAME.above - NAME.below) / 2;
+  // On a very low map the building itself still needs some room under the header.
+  const row = free.side ? Math.max(free.top + NAME.above + 30, middle) : middle;
+  const wantedY = Math.max(1 - (2 * row) / height, labelFloor(width) + 0.02);
+  const wantedX = free.side ? (free.left + free.right) / width - 1 : null;
   const view = Math.tan(THREE.MathUtils.degToRad(d.camera.fov / 2));
   const [x, z] = PLOTS[d.coachPlot];
   settleFrame(d);
@@ -179,10 +196,19 @@ function clearCoachedPlot(d) {
       .sub(d.camera.position)
       .dot(sight);
     const rise = ahead.dot(point(0, 1, 0).addScaledVector(sight, -sight.y).normalize());
-    const slide =
-      ((coachedPoint(d).y - wanted) * depth * view) / (rise + wanted * view * ahead.dot(sight));
-    d.controls.target.addScaledVector(ahead, slide);
-    d.camera.position.addScaledVector(ahead, slide);
+    const at = coachedPoint(d);
+    const slide = ahead
+      .clone()
+      .multiplyScalar(
+        ((at.y - wantedY) * depth * view) / (rise + wantedY * view * ahead.dot(sight)),
+      );
+    if (wantedX !== null)
+      slide.addScaledVector(
+        ahead.cross(point(0, 1, 0)),
+        (at.x - wantedX) * depth * view * d.camera.aspect,
+      );
+    d.controls.target.add(slide);
+    d.camera.position.add(slide);
     settleFrame(d);
   }
 }
