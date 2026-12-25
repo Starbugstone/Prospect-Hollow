@@ -67,7 +67,11 @@ const when = (at) =>
 const facts = computed(() => {
   const s = props.summary;
   return [
-    { label: 'Email address', value: s.email, note: t('Only you can see it') },
+    {
+      label: 'Email address',
+      value: t('Hidden'),
+      note: t('It can’t appear on a stream this way. Your data download includes it.'),
+    },
     { label: 'Public name', value: s.publicName || t('None') },
     { label: 'Private visits', value: s.anonymousVisits ? t('On') : t('Off') },
     {

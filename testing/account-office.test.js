@@ -1,3 +1,4 @@
+import { ESLint } from 'eslint';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AccountPanel from '../src/components/account/AccountPanel.vue';
 import { cloud, configureSync, missedSession, refreshAccount } from '../src/services/cloudProfile';
@@ -75,10 +76,15 @@ beforeEach(async () => {
       }
       return reply(
         {
-          account: { account: { id: session }, towns: [], csrf: `csrf-${session}` },
+          account: {
+            account: { id: session, email: `${session}@example.test` },
+            towns: [],
+            csrf: `csrf-${session}`,
+          },
           'account/data': {
             publicName: `Mayor ${session}`,
             email: `${session}@example.test`,
+            pendingEmail: `new-${session}@example.test`,
             createdAt: 10000,
             sessions: 2,
           },
@@ -216,4 +222,51 @@ it('offers the sign-in form when the server says the session is another account�
   expect(nodeText(root)).not.toContain('Mayor account-a');
   // Every tab's account stays: the sign-in that replaced it is about to be stored.
   expect(townStorage.auth()).toEqual(stored);
+});
+
+// Players stream: an address on screen, whole or masked, shows them to everyone watching.
+it.each(['Profile', 'Your data', 'Devices', 'Delete'])(
+  'shows no part of the account’s address in the %s tab',
+  async (tab) => {
+    await press(tab);
+    await vi.waitFor(() => expect(nodeText(root)).not.toContain('Loading…'));
+    if (tab === 'Profile') expect(nodeText(root)).toContain('we sent to your new address');
+    expect(nodeText(root)).not.toMatch(/@|example\.test|•/);
+  },
+);
+
+it('forgets a typed address once it is sent or cancelled', async () => {
+  const field = () => findNode(root, (node) => node.props.type === 'email');
+  const form = () =>
+    findNode(root, (node) => node.type === 'form' && !!findNode(node, (n) => n === field()));
+  const leave = {
+    cancel: () => press('Cancel'),
+    send: () => form().props.onSubmit({ preventDefault() {} }),
+  };
+  for (const [how, close] of Object.entries(leave)) {
+    await press('Change email');
+    expect(field().value, how).toBe('');
+    field().props['onUpdate:modelValue']('typed@example.test');
+    await settle();
+    expect(field().value, how).toBe('typed@example.test');
+    await close();
+    await vi.waitFor(() => expect(field()).toBeFalsy());
+  }
+  expect(sent).toEqual(['POST account/email on account-a']);
+  await press('Change email');
+  expect(field().value).toBe('');
+});
+
+it('keeps components from reading an address to show it', async () => {
+  const lint = async (code) =>
+    (
+      await new ESLint().lintText(code, { filePath: 'src/components/account/NewCard.vue' })
+    )[0].messages.filter(({ ruleId }) => ruleId === 'address/never-shown').length;
+  const card = (template, script = '') =>
+    `<template><p>${template}</p></template>\n<script setup>\n${script}\n</script>\n`;
+  expect(await lint(card('{{ cloud.account?.email }}'))).toBe(1);
+  expect(await lint(card('{{ mask(summary.pendingEmail) }}'))).toBe(1);
+  expect(await lint(card('{{ to }}', 'const to = summary.email;'))).toBe(1);
+  expect(await lint(card('{{ email }}', 'const { email } = cloud.account;'))).toBe(1);
+  expect(await lint(card('{{ summary.emailSignIns }}', 'const email = ref(email.value);'))).toBe(0);
 });

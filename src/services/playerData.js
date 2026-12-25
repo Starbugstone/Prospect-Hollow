@@ -9,7 +9,11 @@ import { t } from '../i18n';
 export const loadPrivacyContact = async () =>
   (await request('privacy', undefined, 'GET', true)).contact ?? null;
 // The account overview: counts and the latest connection the server keeps.
-export const loadDataSummary = (account) => accountRequest(account, 'account/data');
+// The address stays out of it: no screen shows it (players stream), only the data download.
+export async function loadDataSummary(account) {
+  const { email, pendingEmail, ...summary } = await accountRequest(account, 'account/data');
+  return { ...summary, emailChangePending: !!pendingEmail };
+}
 // Mails a link to the new address; the account keeps its email until the link is opened.
 export const requestEmailChange = (account, email) =>
   accountRequest(account, 'account/email', { email });
@@ -23,12 +27,6 @@ export function describeBrowser(agent) {
   const { browser, system } = userAgentParts(agent);
   if (browser && system) return t('{browser} on {system}', { browser, system });
   return browser ?? system ?? agent.slice(0, 60);
-}
-
-// Shows the start and domain only: c•••••@example.com.
-export function maskEmail(email) {
-  const [name, domain] = String(email ?? '').split('@');
-  return domain ? `${name.slice(0, 1)}${'•'.repeat(Math.max(3, name.length - 1))}@${domain}` : '';
 }
 
 export const dataFileName = (kind, now = new Date()) =>

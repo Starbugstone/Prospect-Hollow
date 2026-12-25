@@ -28,7 +28,6 @@ const {
   downloadAccountData,
   loadDataSummary,
   loadPrivacyContact,
-  maskEmail,
   requestEmailChange,
 } = await import('../src/services/playerData');
 const { provideAccountContext } = await import('../src/components/account/accountContext');
@@ -254,15 +253,11 @@ describe('Player data services', () => {
     expect(describeBrowser('Mozilla/5.0 (X11; Linux x86_64) Firefox/131.0')).toBe(
       'Firefox sur Linux',
     );
-    expect(maskEmail('clementine@example.test')).toBe('c•••••••••@example.test');
-    expect(maskEmail('al@example.test')).toBe('a•••@example.test');
-    expect(maskEmail('')).toBe('');
   });
 });
 
 describe('Mayor’s Office screens', () => {
   const summary = {
-    email: 'mayor@example.test',
     createdAt: Date.UTC(2026, 2, 1),
     publicName: 'Clementine',
     anonymousVisits: true,
@@ -283,7 +278,7 @@ describe('Mayor’s Office screens', () => {
     visits: 12,
     townsVisited: 9,
     favourites: 3,
-    pendingEmail: null,
+    emailChangePending: false,
   };
   const render = (component, props) =>
     renderToString(
@@ -298,7 +293,7 @@ describe('Mayor’s Office screens', () => {
   it('shows the player every value the server keeps', async () => {
     const html = await render(OfficeData, { account: 'a', summary });
     for (const value of [
-      'mayor@example.test',
+      'Your data download includes it.',
       'Clementine',
       '203.0.113.7',
       'Firefox on Windows',

@@ -5,8 +5,7 @@
       <div>
         <h2 id="office-name">{{ summary?.publicName || t('Mayor without a public name') }}</h2>
         <p v-if="summary">
-          {{ t('Member since {date}', { date: since }) }} ·
-          {{ maskEmail(summary.email) }}
+          {{ t('Member since {date}', { date: since }) }}
         </p>
       </div>
     </section>
@@ -41,7 +40,7 @@
       </p>
       <template v-if="tab === 'profile'">
         <PublicProfile :account="account" />
-        <EmailChange :account="account" :pending="summary?.pendingEmail" @requested="load" />
+        <EmailChange :account="account" :pending="summary?.emailChangePending" @requested="load" />
       </template>
       <template v-else-if="tab === 'data'">
         <p v-if="!summary && !problem" role="status">{{ t('Loading…') }}</p>
@@ -76,7 +75,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import { cloud, logout } from '../../services/cloudProfile';
-import { loadDataSummary, maskEmail } from '../../services/playerData';
+import { loadDataSummary } from '../../services/playerData';
 import { privacyUrl } from '../../services/appRoute';
 import { useAccountContext } from './accountContext';
 import { t, number, locale } from '../../i18n';
