@@ -74,11 +74,21 @@ function overlays() {
       if (node.tagType === COMPONENT && node.tag !== 'component') visit(path, child, node.tag);
   };
   for (const node of elements(frame)) if (node.tagType === COMPONENT) visit(VIEW, view, node.tag);
-  return { drawn, files: [...files].sort(), unresolved };
+  return { frame, drawn, files: [...files].sort(), unresolved };
 }
 
 describe('Map overlays hold only labels, action buttons and the header', () => {
-  const { drawn, files, unresolved } = overlays();
+  const { frame, drawn, files, unresolved } = overlays();
+  const eslint = new ESLint();
+  // What the overlay rules say about a piece of template drawn over a map.
+  async function complaints(template) {
+    const [{ messages }] = await eslint.lintText(`<template>${template}</template>\n`, {
+      filePath: 'src/components/town/TownMoonView.vue',
+    });
+    return messages.filter(
+      ({ ruleId, fatal }) => fatal || /^vue\/no-restricted-(html-elements|syntax)$/.test(ruleId),
+    );
+  }
 
   it('finds every component drawn over the maps', () => {
     // A dynamic or global component in the frame cannot be checked: name it in an import.
@@ -99,7 +109,6 @@ describe('Map overlays hold only labels, action buttons and the header', () => {
   it('puts every overlay component under the ESLint overlay rule', async () => {
     expect(MAP_OVERLAY_FILES.filter((file) => !existsSync(file))).toEqual([]);
     expect(files.filter((file) => !MAP_OVERLAY_FILES.includes(file))).toEqual([]);
-    const eslint = new ESLint();
     for (const file of files) {
       const config = await eslint.calculateConfigForFile(file);
       const [severity, ...options] = config.rules['vue/no-restricted-html-elements'] ?? [0];
@@ -107,6 +116,27 @@ describe('Map overlays hold only labels, action buttons and the header', () => {
       expect(options.map((option) => option.element)).toEqual(
         expect.arrayContaining(MAP_OVERLAY_ELEMENTS),
       );
+      expect(config.rules['vue/no-restricted-syntax']?.[0], file).toBe(2);
     }
+  });
+
+  // TownView holds the tabs too, so ESLint checks its map frame here.
+  it('hides no list, dropdown or letter behind a component in the map frame', async () => {
+    expect(await complaints(frame.loc.source)).toEqual([]);
+  });
+
+  it.each([
+    ['<GameViewStatus cover />', 1],
+    ['<GameViewStatus :cover="!graphicsReady" />', 1],
+    ["<component :is=\"open ? 'dialog' : 'section'\" />", 1],
+    ['<component is="ul" />', 1],
+    ['<dialog />', 1],
+    ['<GameViewStatus v-if="!graphicsReady" label="Preparing your village…" />', 0],
+    ["<component :is=\"open ? 'section' : 'div'\" />", 0],
+  ])('checks %s', async (overlay, found) => {
+    // The same frame with this in it.
+    const end = frame.loc.source.lastIndexOf('</');
+    const source = `${frame.loc.source.slice(0, end)}${overlay}${frame.loc.source.slice(end)}`;
+    expect(await complaints(source)).toHaveLength(found);
   });
 });

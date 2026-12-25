@@ -36,6 +36,24 @@ export const MAP_OVERLAY_FILES = [
 ];
 // Lists, dropdowns and letters, which belong in the Build, Story or More tabs.
 export const MAP_OVERLAY_ELEMENTS = ['details', 'summary', 'ul', 'ol', 'select', 'dialog'];
+const MAP_OVERLAY_MESSAGE =
+  'Map overlays hold only labels and action buttons. Put lists, dropdowns and letters in the Build, Story or More tabs.';
+// The same elements behind a component: <component :is="…"> and GameViewStatus's `cover`,
+// which makes it a dialog over the whole screen.
+const BIND = 'VAttribute[directive=true][key.name.name="bind"]';
+const COVER = [
+  'VAttribute[directive=false][key.name="cover"]',
+  `${BIND}[key.argument.name="cover"]`,
+];
+const NAMES = MAP_OVERLAY_ELEMENTS.join('|');
+const DYNAMIC = [
+  `VElement[rawName="component"] > VStartTag > ${BIND}[key.argument.name="is"] Literal[value=/^(${NAMES})$/]`,
+  `VElement[rawName="component"] > VStartTag > VAttribute[directive=false][key.name="is"][value.value=/^(${NAMES})$/]`,
+];
+const hiddenOverlays = (selectors) => [
+  'error',
+  ...selectors.map((selector) => ({ selector, message: MAP_OVERLAY_MESSAGE })),
+];
 
 // Correctness rules only; Prettier owns formatting.
 export default [
@@ -128,10 +146,15 @@ export default [
         'error',
         ...MAP_OVERLAY_ELEMENTS.map((element) => ({
           element,
-          message:
-            'Map overlays hold only labels and action buttons. Put lists, dropdowns and letters in the Build, Story or More tabs.',
+          message: MAP_OVERLAY_MESSAGE,
         })),
       ],
+      'vue/no-restricted-syntax': hiddenOverlays([...COVER, ...DYNAMIC]),
     },
+  },
+  {
+    // The notice itself chooses between a section and, with `cover`, a dialog.
+    files: ['src/components/GameViewStatus.vue'],
+    rules: { 'vue/no-restricted-syntax': hiddenOverlays(COVER) },
   },
 ];
