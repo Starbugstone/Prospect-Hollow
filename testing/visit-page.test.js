@@ -143,6 +143,24 @@ describe('another tab signs in during a visit', () => {
     expect(sfc(VISIT).template.content).toContain('@player="forgetPlayer"');
   });
 
+  it('takes them out as well when only the server knows of the next player', async () => {
+    townStorage.account({ id: 'alice' }, true);
+    visitor = { profile: { displayName: 'Alice', visitingTownId: null }, towns: [home] };
+    const players = [];
+    const answer = fetch.getMockImplementation();
+    let refused = false;
+    fetch.mockImplementation(async (url, options) => {
+      if (refused || !url.endsWith('/presence')) return answer(url, options);
+      refused = true;
+      return { ok: false, status: 409, json: async () => ({ code: 'account_changed' }) };
+    });
+    await mount(VisitPresence, PRESENCE, {
+      villageId: 'shared-town',
+      onPlayer: () => players.push(1),
+    });
+    await vi.waitFor(() => expect(players).toHaveLength(1));
+  });
+
   it.each([orders, orders.toReversed()])(
     'forgets the first player, whose towns must not show under the next: %s, then %s',
     async (...order) => {

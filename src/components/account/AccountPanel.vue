@@ -87,6 +87,7 @@ const emit = defineEmits([
   'community',
   'recovery',
   'signed-in',
+  'login-link-dropped',
   'email-link-used',
 ]);
 const { dialog, closeButton, dismissBackdrop } = useNativeDialog(() => emit('close'));
@@ -96,6 +97,7 @@ const { message, act } = provideAccountContext({
   community: () => emit('community'),
   recovery: () => emit('recovery'),
   signedIn: () => emit('signed-in'),
+  dropLink: () => emit('login-link-dropped'),
 });
 // At once: whatever ends or replaces an account may still say why.
 watch(

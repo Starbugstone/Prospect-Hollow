@@ -307,7 +307,7 @@ export function sendLogin(email) {
 export async function confirmLogin(link) {
   const token = link.includes('#login=') ? link.split('#login=')[1] : link.trim();
   const result = await request('auth/confirm', { token, native }, 'POST', true);
-  epoch++;
+  const signIn = ++epoch;
   bearer = result.token ?? '';
   try {
     townStorage.account(result.account, true);
@@ -316,7 +316,7 @@ export async function confirmLogin(link) {
     // Share links act for the browser's session, so it ends here too. Its CSRF token keeps
     // this from ending a later sign-in.
     await request('auth/logout', {}, 'POST', true).catch(() => {});
-    leaveAccount();
+    if (signIn === epoch) leaveAccount(); // Otherwise the tab follows a later sign-in by now.
     throw new Error(
       'This device could not keep you signed in. Free some storage space, then ask for a new sign-in link.',
       { cause },

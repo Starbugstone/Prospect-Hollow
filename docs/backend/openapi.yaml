@@ -796,7 +796,7 @@
           'get':
             {
               'summary': 'The account owner’s overview of what the server keeps',
-              'description': 'Counts and the latest connection for the Mayor’s Office: email, createdAt, publicName, anonymousVisits, lastSeenAt, lastIp, lastBrowser, platform (web|app), lastSignInAt, emailSignIns, activeDays, sessions, towns, deletedTowns, savedVersions, honours, distinctions, visits, townsVisited, favourites and pendingEmail (null or the address awaiting confirmation). Times are Unix milliseconds or null.',
+              'description': 'Counts and the latest connection for the Mayor’s Office: email, createdAt, publicName, anonymousVisits, lastSeenAt, lastIp, lastBrowser, platform (web|app), lastSignInAt, emailSignIns, activeDays, sessions, towns, deletedTowns, savedVersions, honours (families with an earned rank, each once across live towns), distinctions, visits, townsVisited, favourites and pendingEmail (null or the address awaiting confirmation). Times are Unix milliseconds or null.',
               'parameters': [{ '$ref': '#/components/parameters/AccountId' }],
               'responses':
                 {

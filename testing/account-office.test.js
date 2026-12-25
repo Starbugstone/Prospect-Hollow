@@ -23,7 +23,7 @@ vi.mock('../src/services/recoveryStore', () => ({
 }));
 
 const cleanup = vi.hoisted(() => vi.fn(async () => {}));
-let session, sent, names, root, unmount;
+let session, sent, names, root, unmount, reloaded;
 const button = (label) =>
   findNode(root, (node) => node.type === 'button' && nodeText(node).includes(label));
 const press = async (label) => {
@@ -96,7 +96,10 @@ beforeEach(async () => {
   townStorage.account({ id: session }, true);
   configureSync({});
   const Panel = clientComponent(AccountPanel, 'src/components/account/AccountPanel.vue');
-  ({ root, unmount } = mountComponent(Panel, { section: 'office' }));
+  ({ root, unmount } = mountComponent(Panel, {
+    section: 'office',
+    onChanged: (reloaded = vi.fn()),
+  }));
   await vi.waitFor(() => expect(nodeText(root)).toContain('Mayor account-a'));
   await vi.waitFor(() => expect(cloud.csrf).toBe('csrf-account-a'));
 });
@@ -166,6 +169,43 @@ it.each([
   await vi.waitFor(() => expect(nodeText(root)).toContain('Mayor account-b'));
   await settle();
   expect(nodeText(root)).not.toContain('account was deleted');
+  expect(nodeText(root)).not.toContain('backup cleanup failed');
+  // The next player may be in the middle of a puzzle.
+  expect(reloaded).not.toHaveBeenCalled();
+});
+
+it.each(['another account', 'nobody'])(
+  'tells only its own player that a download failed (now signed in: %s)',
+  async (next) => {
+    await press('Delete');
+    let answer;
+    fetch.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    const download = button('Download my data').props.onClick();
+    await vi.waitFor(() => expect(answer).toBeTypeOf('function'));
+    if (next === 'nobody') townStorage.logout();
+    else signInElsewhere('account-b');
+    configureSync({});
+    await settle();
+    answer({ ok: true, status: 200, json: async () => ({}) });
+    await download;
+    await settle();
+    const reason = 'The account changed while this request was in progress.';
+    if (next === 'nobody') expect(nodeText(root)).toContain(reason);
+    else expect(nodeText(root)).not.toContain(reason);
+  },
+);
+
+it.each([
+  ['the page is gone that held it', () => null, 1],
+  ['something else still holds it', () => ({}), 0],
+])('takes the focus when the account changes and %s', async (_, holder, times) => {
+  document.activeElement = holder();
+  const close = findNode(root, (node) => node.props['aria-label'] === 'Close account settings');
+  close.focus = vi.fn();
+  signInElsewhere('account-b');
+  configureSync({});
+  await settle();
+  expect(close.focus).toHaveBeenCalledTimes(times);
 });
 
 it('closes when another account signs in while the server answers', async () => {
@@ -192,6 +232,16 @@ it('shows a new Office when this tab follows the other account', async () => {
   expect(nodeText(root)).not.toContain('account-a');
   // Nothing opened for the first account stays open on the second.
   expect(button('Sign out on every device')).toBeUndefined();
+});
+
+it('greets a renewed session without the error of the last one', async () => {
+  cloud.error = 'Please sign in again.';
+  await settle();
+  expect(nodeText(root)).toContain('Please sign in again.');
+  signInElsewhere('account-a');
+  configureSync({});
+  await settle();
+  expect(nodeText(root)).not.toContain('Please sign in again.');
 });
 
 it('saves no public profile, email or download for another account', async () => {

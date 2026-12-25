@@ -1109,6 +1109,27 @@ it.each(['ends', 'could not end'])(
   },
 );
 
+it('stays with a player who signed in while a session the device cannot keep was ended', async () => {
+  await openAs();
+  const { confirmLogin } = await import('../src/services/cloudProfile');
+  const store = localStorage.setItem;
+  fetch.mockImplementationOnce(async () => {
+    localStorage.setItem = () => {
+      throw new DOMException('Storage is full', 'QuotaExceededError');
+    };
+    const reply = { account: { id: 'account-b' }, csrf: 'csrf-b' };
+    return { ok: true, status: 200, json: async () => reply };
+  });
+  fetch.mockImplementationOnce(async () => {
+    localStorage.setItem = store;
+    townStorage.account({ id: 'account-c' }, true);
+    configureSync({});
+    return { ok: true, status: 200, json: async () => ({ ok: true }) };
+  });
+  await expect(confirmLogin('token')).rejects.toThrow('could not keep you signed in');
+  expect(cloud.account?.id).toBe('account-c');
+});
+
 it.each(['a full device', 'a lost connection'])(
   'keeps nothing of the last account when another one signs in on %s',
   async (trouble) => {

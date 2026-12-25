@@ -82,12 +82,13 @@ async function start() {
     },
     failed(problem) {
       error.value = 'Live visit unavailable. You can still look around.';
-      if (problem.status === 409) initialize();
+      if (problem.status === 409) initialize({ replaced: true });
     },
   });
   presence.start();
 }
-async function initialize() {
+// `replaced`: the server says so before this browser's storage does.
+async function initialize({ replaced = false } = {}) {
   const current = ++generation;
   presence?.stop();
   loading.value = true;
@@ -99,7 +100,7 @@ async function initialize() {
   const before = [account, session];
   account = cloud.account?.id;
   session = storedSession();
-  if (current > 1 && (before[0] !== account || before[1] !== session)) emit('player');
+  if (current > 1 && (replaced || before[0] !== account || before[1] !== session)) emit('player');
   try {
     const result = await loadVisitorProfile();
     if (disposed || generation !== current) return;

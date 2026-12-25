@@ -1,6 +1,5 @@
 <template>
   <section class="honour-gallery" :aria-labelledby="`${uid}-title`">
-    <p class="town-kicker">{{ town }}</p>
     <h2 :id="`${uid}-title`" class="honour-gallery-title">{{ t('Town Honours') }}</h2>
     <p class="honour-gallery-lead">
       {{
@@ -73,7 +72,6 @@ import {
 // reads the visitor's own save: progress, counts and locked goals stay private.
 const props = defineProps({
   honours: { type: Object, required: true },
-  town: { type: String, default: '' },
 });
 const uid = `honour-gallery-${useId()}`;
 const items = computed(() => earnedFamilies(props.honours.earned));

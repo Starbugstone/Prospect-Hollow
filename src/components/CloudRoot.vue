@@ -150,6 +150,7 @@
     @close="accountOpen = false"
     @changed="reload"
     @signed-in="signedIn"
+    @login-link-dropped="loginLink = ''"
     @email-link-used="emailLink = ''"
     @recovery="
       accountOpen = false;
@@ -530,6 +531,8 @@ function schedule() {
 // Follow the account stored for every tab.
 function followStoredAccount() {
   configureTownSync();
+  // A link opened before another player signed in must not wait for that player's sign-out.
+  if (cloud.account && !cloud.sessionExpired) loginLink.value = '';
   if (loadedKey !== townStorage.selectedKey()) activate();
   scheduler.schedule();
   if (cloud.account)

@@ -77,15 +77,11 @@ const PHRASE = 'DELETE MY ACCOUNT';
 const { busy, message, act, changed } = useAccountContext();
 const confirmation = ref('');
 async function remove() {
-  // Another player may sign in while this device's copies are cleaned up.
-  const replaced = () => cloud.account && cloud.account.id !== props.account;
-  try {
-    await deleteAccount(props.account, confirmation.value);
-  } catch (error) {
-    if (replaced()) return;
-    throw error;
-  }
+  await deleteAccount(props.account, confirmation.value);
+  // Another player may have signed in while this device's copies were cleaned up: their game
+  // goes on, and the message is not for them.
+  if (cloud.account && cloud.account.id !== props.account) return;
   changed();
-  if (!replaced()) message.value = 'Your account was deleted. We sent a last email to confirm.';
+  message.value = 'Your account was deleted. We sent a last email to confirm.';
 }
 </script>
