@@ -4,6 +4,7 @@ import { ESLint } from 'eslint';
 import { createPinia, setActivePinia } from 'pinia';
 import { h, ref } from 'vue';
 import App from '../src/App.vue';
+import GameViewStatus from '../src/components/GameViewStatus.vue';
 import HonourCollectionHost from '../src/components/honours/HonourCollectionHost.vue';
 import TownMoonView from '../src/components/town/TownMoonView.vue';
 import TownScene from '../src/components/town/TownScene.vue';
@@ -313,6 +314,46 @@ it('asks for the page once, whichever notices are open', async () => {
   expect(location.reload).toHaveBeenCalledOnce();
   closeFirst();
 });
+
+it.each([
+  [
+    'en',
+    'Reload the game',
+    'Your town is saved on this device.',
+    'The game cannot be reached right now.',
+  ],
+  [
+    'fr',
+    'Recharger le jeu',
+    'Votre ville est sauvegardée sur cet appareil.',
+    'Le jeu est injoignable pour le moment.',
+  ],
+])(
+  'says why a notice that still loads cannot reload yet (%s)',
+  async (locale, reload, saved, unreachable) => {
+    await setLocale(locale);
+    vi.stubGlobal('requestAnimationFrame', () => 0);
+    vi.stubGlobal('cancelAnimationFrame', () => {});
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const Status = clientComponent(GameViewStatus, 'src/components/GameViewStatus.vue');
+      const { root, ...mounted } = mountComponent(Status, { cover: true });
+      unmount = mounted.unmount;
+      await vi.advanceTimersByTimeAsync(25000);
+      expect(nodeText(root)).toContain(saved);
+      page.mockImplementation(() => Promise.reject(new TypeError('Failed to fetch')));
+      await button(root, reload).props.onClick();
+      await settle();
+      expect(nodeText(root)).toContain(unreachable);
+      expect(location.reload).not.toHaveBeenCalled();
+      page.mockImplementation(gamePage);
+      await button(root, reload).props.onClick();
+      expect(location.reload).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
 
 it.each(['index.html', 'admin.html'])('knows %s by its mark, which never changes', (file) => {
   expect(readFileSync(file, 'utf8')).toContain('<meta name="prospect-hollow-page" />');

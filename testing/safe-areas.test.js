@@ -100,8 +100,8 @@ const LANDSCAPE = [
   { width: 852, height: 393, insets: { top: 0, right: 59, bottom: 21, left: 59 } },
 ];
 // Every centred dialog of the game, with the rules that size it. A new one is found by itself.
-// These four fill the screen or its side: the list below checks what is inside them, except
-// for the results, whose sides are not safe yet on the smallest phones.
+// These four fill the screen or its side: the list below checks what is inside them, and
+// results-safe-area.test.js the chests and results.
 const NOT_CENTRED = [
   'SettingsDrawer',
   'TownEraCinematic',

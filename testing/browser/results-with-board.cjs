@@ -2,14 +2,17 @@
 // check wins a puzzle on a slow connection and after the connection is lost, opens the
 // chests and reads the results, in English and French, with and without reduced motion. It
 // fails when a script, style, font or picture is requested after the win, when a prize has no
-// picture, when a frame after the win shows a loading state or an unstyled screen, or when a
-// chest sound is missing. It follows the focus and the chapter gift's styles, and returns to
+// picture, when a frame after the win shows a loading state or an unstyled screen, or when the
+// game does not ask for a chest sound (nothing here listens to one). It follows the focus and the chapter gift's styles, and returns to
 // the village, where an honour earned in the puzzle must be announced.
 // It also blocks the results download while the village loads the board early. Once the
 // connection is back, the mine must open after a failed script, or offer the reload in a
 // browser that does not ask for a failed script twice; it must offer "Reload the game"
 // after a failed stylesheet; without a connection it offers the reload too. Last, a puzzle
-// that arrives from another window already won must show one notice until its results load.
+// that arrives from another window already won must show one notice until its results load, and
+// offer the reload when they cannot.
+// On a phone held sideways, the chests and the results must stay clear of the notch, and each
+// chest shows its heading and its prize without scrolling.
 // A connection lost before the pictures arrive is not covered.
 // Run it on a production build: serve `dist` with `vite preview` in place of the dev server in
 // docs/deep-mine-levels.md#board-motion-check. ONLY=lost-phone-fr runs one case. Captures and
@@ -29,6 +32,8 @@ const OUTPUT = process.env.CAPTURES || 'output/playwright/results-with-board';
 const LEVEL = 37;
 const desktop = { width: 1280, height: 800 };
 const phone = { width: 412, height: 732 };
+const sideways = { width: 568, height: 320 };
+const NOTCH = { top: 0, right: 47, bottom: 21, left: 47 };
 const french = { locale: 'fr-FR' };
 const still = { reducedMotion: 'reduce' };
 const SCRIPT = /\/assets\/VictoryModal-[^/]+\.js$/;
@@ -38,21 +43,32 @@ const CASES = [
   { name: 'slow-phone-fr-reduced', viewport: phone, connection: 'slow', ...french, ...still },
   { name: 'lost-phone-fr', viewport: phone, connection: 'lost', ...french },
   { name: 'lost-desktop-reduced', viewport: desktop, connection: 'lost', ...still },
+  { name: 'notch-reduced', viewport: sideways, insets: NOTCH, ...still },
+  { name: 'notch-fr-reduced', viewport: sideways, insets: NOTCH, ...french, ...still },
+  {
+    name: 'notch-812-fr',
+    viewport: { width: 812, height: 375 },
+    insets: NOTCH,
+    ...french,
+    ...still,
+  },
+  { name: 'notch-wide-fr', viewport: { width: 844, height: 390 }, insets: NOTCH, ...french },
   { name: 'dropout-script', viewport: phone, block: SCRIPT, back: true, opens: true },
   { name: 'blocked-script', viewport: phone, block: SCRIPT },
   { name: 'dropout-style-fr', viewport: phone, block: STYLE, back: true, ...french },
   { name: 'arrives-won-fr', viewport: phone, arrives: true, ...french },
+  { name: 'arrives-won-blocked-fr', viewport: phone, arrives: true, block: SCRIPT, ...french },
 ].filter(({ name }) => !process.env.ONLY || process.env.ONLY.split(',').includes(name));
 
 // The village behind the mine keeps a hidden notice of its own while its map is not drawn yet.
 const NOTICE = '.game-view-status:visible';
-const boardReady = (page) =>
+const boardReady = (page, level = LEVEL) =>
   page.waitForFunction(
     (id) => {
       const game = window.stores?.()?.get('game');
       return game?.currentLevelId === id && game.renderer?.animator && !game.animationInProgress;
     },
-    LEVEL,
+    level,
     { timeout: 60000 },
   );
 
@@ -97,19 +113,24 @@ async function blocked(page, { name, block, locale, back, opens }) {
     }
   }
   await status.waitFor({ timeout: 30000 });
-  const game = await page.evaluate(() => {
-    const { renderer, moves, levelCleared } = window.stores().get('game');
-    return { board: !!renderer, moves, levelCleared };
+  const puzzle = await page.evaluate(() => {
+    const { renderer, moves, levelCleared, runId } = window.stores().get('game');
+    return { runId, begun: { board: !!renderer, moves, levelCleared } };
   });
-  assert.deepEqual(game, { board: false, moves: 0, levelCleared: false }, `${name}: play began`);
+  assert.deepEqual(
+    puzzle.begun,
+    { board: false, moves: 0, levelCleared: false },
+    `${name}: play began`,
+  );
   await page.screenshot({ path: `${OUTPUT}/${name}.png` });
   if (!back) await page.unroute(block);
   await status
     .getByRole('button', { name: locale ? 'Recharger le jeu' : 'Reload the game' })
     .click();
   await page.locator(NOTICE).first().waitFor({ state: 'hidden' });
-  await enterMine(page);
+  // The reload keeps the unfinished puzzle (puzzleKeeper.js), so the mine opens by itself.
   await boardReady(page);
+  assert.equal(await page.evaluate(() => window.stores().get('game').runId), puzzle.runId, name);
   return { name, refused, second: 'offered the reload' };
 }
 
@@ -137,10 +158,39 @@ async function journeyStyled(page, name, place) {
   assert.deepEqual(found, { row: 'flex', stamp: '5px' }, `${name}: chapter gift in ${place}`);
 }
 
-async function won(page, { name, connection, reducedMotion }) {
+// Everything the player reads or taps in `root` lies between the insets, scrolled to or, in
+// the chest opening's `stage`, already in view.
+async function clearOfNotch(page, name, insets, root, stage = null) {
+  const { count, hidden } = await page.evaluate(
+    ({ insets, root, stage }) => {
+      const view = stage && document.querySelector(stage).getBoundingClientRect();
+      const parts = [...document.querySelectorAll(`${root} *`)].filter(
+        (node) =>
+          node.checkVisibility() &&
+          (node.matches('button, summary, img') ||
+            [...node.childNodes].some((child) => child.nodeType === 3 && child.data.trim())),
+      );
+      const hidden = parts.flatMap((node) => {
+        if (!view) node.scrollIntoView({ block: 'end' });
+        const { left, right, top, bottom } = node.getBoundingClientRect();
+        const inView = !view || (top >= view.top - 1 && bottom <= view.bottom + 1);
+        return inView && left >= insets.left && right <= innerWidth - insets.right
+          ? []
+          : [`${node.tagName}.${node.className}: ${left}–${right}, ${top}–${bottom}`];
+      });
+      return { count: parts.length, hidden };
+    },
+    { insets, root, stage },
+  );
+  assert(count > 0, `${name}: nothing in ${root}`);
+  assert.deepEqual(hidden, [], `${name}: hidden in ${root}`);
+}
+
+async function won(page, { name, connection, reducedMotion, insets }) {
   const context = page.context();
   const network = await context.newCDPSession(page);
   await network.send('Network.enable');
+  if (insets) await network.send('Emulation.setSafeAreaInsetsOverride', { insets });
   const waiting = new Set();
   page.on('request', (request) => waiting.add(request));
   for (const end of ['requestfinished', 'requestfailed'])
@@ -220,21 +270,37 @@ async function won(page, { name, connection, reducedMotion }) {
       timeout: 5000,
     });
   await focused('.chest-trigger');
+  const chestInView = async (...parts) => {
+    if (!insets) return;
+    await clearOfNotch(page, name, insets, '.chest-topbar');
+    await clearOfNotch(page, name, insets, '.chest-controls');
+    for (const part of parts) await clearOfNotch(page, name, insets, part, '.chest-stage');
+  };
   const chests = await page.evaluate(() => window.stores().get('game').levelRewards.length);
   assert(chests > 0, `${name}: no chest was won`);
   for (let index = 0; index < chests; index++) {
+    await page.locator('.chest-trigger').waitFor();
+    if (insets && index) await page.screenshot({ path: `${OUTPUT}/${name}-1-closed-next.png` });
+    // The kinds of chest have captions of different lengths.
+    const caption = (await page.locator('.chest-value').isVisible()) ? ['.chest-value'] : [];
+    if (insets) assert.equal(caption.length > 0, page.viewportSize().width >= 800, name);
+    await chestInView('.chest-announcement', '.chest-trigger', ...caption);
     await page.locator('.chest-trigger').click();
     if (!reducedMotion) await page.locator('.slot-strip.rolling').waitFor();
     else assert.equal(await page.locator('.slot-strip.rolling').count(), 0);
     await page.locator('.slot-machine.landed').waitFor();
-    const missing = await page
+    const pictures = await page
       .locator('.reward-art img')
-      .evaluateAll((images) => images.filter((image) => !image.naturalWidth).map(({ src }) => src));
-    assert.deepEqual(missing, [], `${name}: prizes without a picture`);
+      .evaluateAll((images) => images.map(({ src, naturalWidth }) => ({ src, naturalWidth })));
+    assert(
+      pictures.length > 0 && pictures.every(({ naturalWidth }) => naturalWidth),
+      `${name}: prizes without a picture: ${JSON.stringify(pictures)}`,
+    );
     if (!index) {
       await page.waitForTimeout(700);
       styles.opened = await computedStyles(page);
       await page.screenshot({ path: `${OUTPUT}/${name}-2-opened.png` });
+      await chestInView('.chest-announcement', '.slot-result');
     }
     await focused('.slot-machine');
     await page.locator('.slot-machine').click();
@@ -242,8 +308,18 @@ async function won(page, { name, connection, reducedMotion }) {
   await focused('#victory-title');
   await page.waitForTimeout(700);
   styles.results = await computedStyles(page);
-  await journeyStyled(page, name, 'dialog[open]');
   await page.screenshot({ path: `${OUTPUT}/${name}-3-results.png` });
+  // A phone held sideways has no room for the chapter gift.
+  if (!insets) await journeyStyled(page, name, 'dialog[open]');
+  else {
+    await clearOfNotch(page, name, insets, '.arcade-results');
+    const foot = await page.locator('.arcade-results').evaluate((node) => {
+      node.parentElement.scrollTop = node.parentElement.scrollHeight;
+      return innerHeight - node.lastElementChild.getBoundingClientRect().bottom;
+    });
+    assert(foot >= insets.bottom, `${name}: ${foot} px under the results`);
+    await page.screenshot({ path: `${OUTPUT}/${name}-3-results-end.png` });
+  }
   const cues = await page.evaluate(() => [...window.cues]);
   const lateAfterWin = [...late];
 
@@ -259,7 +335,7 @@ async function won(page, { name, connection, reducedMotion }) {
   assert(announced.includes('gem-ruby-bronze'), `${name}: announced ${announced}`);
   await page.screenshot({ path: `${OUTPUT}/${name}-4-village.png` });
   await page.locator('.town-tab-build').click();
-  await journeyStyled(page, name, '.town-build-next');
+  if (!insets) await journeyStyled(page, name, '.town-build-next');
   styles.village = await computedStyles(page, '.town-build-next .journey-trail');
   fs.writeFileSync(`${OUTPUT}/${name}-styles.json`, JSON.stringify(styles));
   const expected = reducedMotion
@@ -268,14 +344,69 @@ async function won(page, { name, connection, reducedMotion }) {
   assert.deepEqual(
     cues.filter((cue, index) => cue !== cues[index - 1]),
     Array.from({ length: chests }, () => expected).flat(),
-    `${name}: chest sounds`,
+    `${name}: chest sounds requested`,
   );
   assert.deepEqual(lateAfterWin, [], `${name}: requested after the win`);
   return { name, chests, firstFrameMs: frames[0].ms, cues: cues.length };
 }
 
+// What the puzzle paid: the supplies and coins the player owns, and the claim of each chest.
+const rewards = (page) =>
+  page.evaluate((id) => {
+    const campaign = window.stores().get('campaign');
+    return {
+      won: !!campaign.records[id],
+      run: campaign.settledRun,
+      unopened: campaign.pendingChests.length,
+      coins: campaign.town.coins,
+      hammers: campaign.builderHammers,
+      powers: campaign.powers.map(({ id, quantity }) => `${id} ${quantity}`),
+      claims: campaign.integrity.actions
+        .filter(({ kind }) => kind === 'chest-claim')
+        .map(({ data }) => data.chestId)
+        .sort(),
+    };
+  }, LEVEL);
+
+// The notice becomes an alert over the mine with the focus on its button. The reload leads to
+// the village, where the win and its chests are kept, and the mine opens again.
+async function resultsBlocked(page, name) {
+  const alert = page.locator('dialog.game-view-status[role=alertdialog]:modal');
+  await alert.waitFor({ timeout: 90000 });
+  const reload = alert.getByRole('button', { name: 'Recharger le jeu' });
+  for (const key of [null, 'Escape', 'Escape', 'Tab', 'Shift+Tab']) {
+    if (key) await page.keyboard.press(key);
+    await page.waitForTimeout(100);
+    const place = await page.evaluate(() => ({
+      notices: [...document.querySelectorAll('.game-view-status')].filter((node) =>
+        node.checkVisibility(),
+      ).length,
+      modal: !!document.querySelector('.game-view-status:modal'),
+      mine: !!document.activeElement.closest('.app-shell > :not(.game-view-status)'),
+    }));
+    assert.deepEqual(place, { notices: 1, modal: true, mine: false }, `${name}: after ${key}`);
+    if (!key?.includes('Tab'))
+      assert(await reload.evaluate((node) => node === document.activeElement), `${name}: ${key}`);
+  }
+  await page.screenshot({ path: `${OUTPUT}/${name}.png` });
+  // Opening the town claimed both chests of the win, each once.
+  const paid = await rewards(page);
+  assert(paid.won && !paid.unopened, `${name}: ${JSON.stringify(paid)}`);
+  assert.deepEqual(paid.claims, [`${paid.run}-score`, `${paid.run}-speed`]);
+  await page.unroute(SCRIPT);
+  await reload.click();
+  await page.locator('.town-tab-mine').waitFor({ timeout: 90000 });
+  assert.deepEqual(await rewards(page), paid, `${name}: after the reload`);
+  await page.reload({ timeout: 90000 });
+  await page.locator('.town-tab-mine').waitFor({ timeout: 90000 });
+  assert.deepEqual(await rewards(page), paid, `${name}: after another reload`);
+  await enterMine(page);
+  await boardReady(page, LEVEL + 1);
+  return { name };
+}
+
 // A puzzle won in another window: this one restores it while its results still download.
-async function arrivesWon(page, { name }) {
+async function arrivesWon(page, { name, block }) {
   await page.goto(`${testOrigin()}/play`, { timeout: 90000 });
   await enterMine(page);
   await boardReady(page);
@@ -283,12 +414,17 @@ async function arrivesWon(page, { name }) {
     const game = window.stores().get('game');
     game.board = game.board.map((gem) => (gem?.type === 'relic' ? null : gem));
     Object.assign(game, { remainingLayers: 0, oreOrders: [] });
+    // Both chests: enough points, in time.
+    game.score = game.objectives.find(({ type }) => type === 'score').target;
+    game.playClock.elapsed = game.speedTargetMs * 0.8;
+    game.playClock.started = true;
+    game.syncRunClock(false);
     game.completeLevel();
     return game.captureHandoff();
   });
   let release;
   const held = new Promise((resolve) => (release = resolve));
-  await page.route(SCRIPT, (route) => held.then(() => route.continue()));
+  await page.route(SCRIPT, (route) => (block ? route.abort() : held.then(() => route.continue())));
   // The other window left the puzzle in the save: the game restores it, then mounts the mine.
   await page.evaluate((snapshot) => {
     sessionStorage.setItem('handoff', JSON.stringify(snapshot));
@@ -325,6 +461,7 @@ async function arrivesWon(page, { name }) {
     afterFrame();
   });
   await page.reload({ timeout: 90000 });
+  if (block) return resultsBlocked(page, name);
   await page.waitForFunction(() => window.noticeFrames?.length >= 40, null, { timeout: 90000 });
   const frames = await page.evaluate(() => window.noticeFrames);
   assert(
@@ -344,12 +481,12 @@ async function arrivesWon(page, { name }) {
   }
   await page.screenshot({ path: `${OUTPUT}/${name}.png` });
   release();
-  await page.locator('dialog[open] .chest-trigger, dialog[open] #victory-title').first().waitFor();
+  // Opening the town claimed the chests, so the results say what they gave.
+  await page.locator('dialog[open] #victory-title').waitFor();
+  assert.equal(await page.locator('.chest-trigger').count(), 0);
   assert.equal(await page.locator(NOTICE).count(), 0);
+  await page.screenshot({ path: `${OUTPUT}/${name}-results.png` });
   // The next puzzle gets a board that can be played.
-  const skip = page.locator('.arcade-skip');
-  if (await skip.isVisible()) await skip.click();
-  await page.locator('#victory-title').waitFor();
   await page.locator('.result-destinations button').first().click();
   await page.waitForFunction(
     (id) => {
@@ -402,7 +539,7 @@ async function check(browser, entry) {
     const page = await context.newPage();
     // The API is absent on a bare server, so only page errors count.
     const errors = pageErrors(page, { consoleErrors: false });
-    const result = await (entry.block ? blocked : entry.arrives ? arrivesWon : won)(page, entry);
+    const result = await (entry.arrives ? arrivesWon : entry.block ? blocked : won)(page, entry);
     if (!entry.block) assert.deepEqual(errors, [], `${entry.name}: page errors`);
     return result;
   } finally {

@@ -258,6 +258,11 @@ header {
   align-items: center;
   gap: 12px;
 }
+.icon-button {
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
 h2 {
   margin: 8px 0;
   font-size: 24px;

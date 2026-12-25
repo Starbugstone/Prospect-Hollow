@@ -330,11 +330,14 @@ const props = defineProps({ suspended: Boolean, resumePuzzle: Function });
 import MineTip from './components/MineTip.vue';
 import { t } from './i18n';
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
-import { asyncGameView } from './services/asyncGameView';
+import { asyncGameView, MINE_TIMEOUT } from './services/asyncGameView';
 import { loadTown } from './services/loadTown';
 const TownView = asyncGameView(loadTown, 'Loading your village…');
 import { loadVictory, prefetchBoard } from './game/phaser/loadBoard';
-const VictoryModal = asyncGameView(loadVictory, 'Loading your mine…', { cover: true });
+const VictoryModal = asyncGameView(loadVictory, 'Loading your mine…', {
+  cover: true,
+  timeout: MINE_TIMEOUT,
+});
 import BoardHost from './components/BoardHost.vue';
 import { performanceMark } from './game/PresentationWork';
 import TownDialog from './components/town/TownDialog.vue';

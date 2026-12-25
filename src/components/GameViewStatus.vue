@@ -16,13 +16,14 @@
     <p>
       {{
         t(
-          failed
-            ? notice || 'Your saved progress has been kept. Reload the page to try again.'
-            : 'Your town is saved on this device.',
+          notice ||
+            (failed
+              ? 'Your saved progress has been kept. Reload the page to try again.'
+              : 'Your town is saved on this device.'),
         )
       }}
     </p>
-    <button v-if="failed" class="page-reload" :aria-disabled="checking" @click="reload">
+    <button v-if="failed || slow" class="page-reload" :aria-disabled="checking" @click="reload">
       {{ t(reloadLabel) }}
     </button>
   </component>
@@ -41,7 +42,10 @@ const { reload, checking, notice, label: reloadLabel } = usePageReload();
 // As a modal dialog the notice takes the focus, and nothing under it can be reached. It opens
 // with the next frame, so a view that is already here replaces it without moving the focus.
 const view = ref(null);
-let frame;
+// Nothing else can be reached then, so a slow download offers the reload while it goes on.
+const RELOAD_AFTER = 25000;
+const slow = ref(false);
+let frame, timer;
 const open = () => {
   if (!view.value || view.value.open) return;
   view.value.showModal();
@@ -49,10 +53,14 @@ const open = () => {
   if (!props.failed) view.value.focus();
 };
 onMounted(() => {
-  if (props.cover) frame = requestAnimationFrame(open);
+  if (!props.cover) return;
+  frame = requestAnimationFrame(open);
+  timer = setTimeout(() => (slow.value = true), RELOAD_AFTER);
 });
 onBeforeUnmount(() => {
-  if (props.cover) cancelAnimationFrame(frame);
+  if (!props.cover) return;
+  cancelAnimationFrame(frame);
+  clearTimeout(timer);
 });
 </script>
 <style>

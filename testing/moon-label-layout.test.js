@@ -528,6 +528,17 @@ it('keeps names out of a notch on either side, and moves none without one', () =
   expect(place(62, plain)).toBe(false);
 });
 
+it.each([false, true])(
+  'hides a name too wide for the room beside a notch, without moving it (tapped: %s)',
+  (keepInView) => {
+    const lot = { ...label('lot', 50, 60), width: 760, keepInView };
+    const place = (side) =>
+      layoutMoonLabels([lot], 852, 313, { hud: { left: side, right: side } })[0];
+    expect(place(59)).toMatchObject({ visible: false, x: 50 });
+    expect(place(12)).toMatchObject({ visible: true, x: 50 });
+  },
+);
+
 it("reserves a phone's project pill below both rows of the Moon's header", () => {
   const bottom = (hud) => {
     const [{ y, height }] = mapHud(390, 700, hud).chrome;

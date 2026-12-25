@@ -11,6 +11,7 @@ import { LEVEL_NAMES } from '../src/data/levelNames';
 import { PROTOTYPE_BOARDS, prototypeName } from '../src/data/prototypeBoards';
 import { MOON_MODERNIZATIONS } from '../src/data/moonModernizations';
 import { CHAPTERS, POWERS, CHEST_LABELS } from '../src/data/campaign';
+import { CHEST_TEXTS } from '../src/data/chestTexts';
 import { CHEST_DROPS } from '../src/data/rewards';
 import { FUSION_STYLES } from '../src/game/engine/BonusFusion';
 import { BUILDINGS, INITIAL_STORY } from '../src/data/town';
@@ -103,6 +104,7 @@ describe('One browser language across the game and town', () => {
       ...CHAPTERS.map((c) => c.name),
       ...POWERS.map((p) => p.label),
       ...Object.values(CHEST_LABELS),
+      ...Object.values(CHEST_TEXTS).flatMap((texts) => Object.values(texts)),
       ...Object.values(INITIAL_STORY),
       ...ERAS.flatMap((era) => [era.label, era.yearLabel, ...(era.story ? [era.story] : [])]),
       ...Object.values(RIVER_RAIL_VARIANTS).flat(),

@@ -65,6 +65,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   unmount?.();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -122,6 +124,7 @@ function mine() {
     game,
     notices: () => all(({ props }) => String(props.class).includes('game-view-status')),
     view: (name) => all(({ props }) => props['data-view'] === name)[0],
+    views: (name) => all(({ props }) => props['data-view'] === name),
   };
 }
 const view = (name) => ({
@@ -171,6 +174,95 @@ it('shows one modal notice for a puzzle that arrives won, and gives the next one
   game.exitLevel();
   await settle();
   expect(shown('board')).toBeFalsy();
+});
+
+// A tap on the mine, and a puzzle that arrives won: what each waits for, and its notices.
+const WAITS = [
+  ['board', loadBoard, false, ['status', 'alert']],
+  ['results', loadVictory, true, ['dialog', 'alertdialog']],
+];
+function waiting(levelCleared) {
+  const frames = [];
+  vi.stubGlobal('requestAnimationFrame', (run) => frames.push(run));
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  // Vue reports the failed download, which these tests expect.
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const shown = mine();
+  shown.game.$patch({ sessionActive: true, levelCleared, currentLevelId: 1 });
+  return {
+    ...shown,
+    roles: () => shown.notices().map(({ props }) => props.role),
+    // Draws the next frame; the notices record which of them take the focus.
+    draw() {
+      for (const notice of shown.notices())
+        Object.assign(notice, { showModal: vi.fn(), focus: vi.fn() });
+      frames.splice(0).forEach((run) => run());
+    },
+  };
+}
+const reloadButton = (notice) => findNode(notice, ({ type }) => type === 'button');
+
+// The modal notice of the results leaves nothing else to tap, so it offers the reload early.
+it.each(WAITS)('waits for a slow %s download', async (name, loader, won, [loading]) => {
+  loader.mockClear();
+  let arrive;
+  loader.mockReturnValue(new Promise((resolve) => (arrive = resolve)));
+  const { roles, notices, views: shown } = waiting(won);
+  // Just before 25 seconds, at 25 seconds and at 119.
+  for (const [wait, reload] of [
+    [24999, false],
+    [1, won],
+    [94000, won],
+  ]) {
+    await vi.advanceTimersByTimeAsync(wait);
+    expect(roles()).toEqual([loading]);
+    expect(!!reloadButton(notices()[0])).toBe(reload);
+  }
+  arrive(view(name));
+  await settle();
+  expect(roles()).toEqual([]);
+  expect(shown(name)).toHaveLength(1);
+  expect(loader).toHaveBeenCalledOnce();
+});
+
+it.each(WAITS)(
+  'offers the reload when the %s connection hangs',
+  async (name, loader, won, roles) => {
+    loader.mockClear();
+    let arrive;
+    loader.mockReturnValue(new Promise((resolve) => (arrive = resolve)));
+    const mounted = waiting(won);
+    await vi.advanceTimersByTimeAsync(119900);
+    expect(mounted.roles()).toEqual([roles[0]]);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(mounted.roles()).toEqual([roles[1]]);
+    expect(reloadButton(mounted.notices()[0])).toBeTruthy();
+    // The download was only slow after all: its view replaces the notice, once.
+    arrive(view(name));
+    await settle();
+    expect(mounted.roles()).toEqual([]);
+    expect(mounted.views(name)).toHaveLength(1);
+    expect(loader).toHaveBeenCalledOnce();
+  },
+);
+
+it.each(WAITS)('offers the reload at once when the %s download fails', async (...wait) => {
+  const [, loader, won, [, failed]] = wait;
+  let fail;
+  loader.mockReturnValue(new Promise((_, reject) => (fail = reject)));
+  const { roles, notices, draw } = waiting(won);
+  await vi.advanceTimersByTimeAsync(1000);
+  draw();
+  fail(new Error('Failed to fetch dynamically imported module'));
+  await settle();
+  expect(roles()).toEqual([failed]);
+  const [notice] = notices();
+  expect(reloadButton(notice)).toBeTruthy();
+  draw();
+  // A modal dialog focuses its first button when it opens, unless the notice takes the focus.
+  expect(notice.showModal).toHaveBeenCalledTimes(won ? 1 : 0);
+  expect(notice.focus).not.toHaveBeenCalled();
 });
 
 // Last here: a failed stylesheet holds back the village until the page is reloaded.
