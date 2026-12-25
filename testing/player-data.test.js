@@ -16,6 +16,7 @@ import { isPrivacyRoute, privacyUrl } from '../src/services/appRoute';
 const { request, download } = vi.hoisted(() => ({ request: vi.fn(), download: vi.fn() }));
 vi.mock('../src/services/cloudProfile', () => ({
   request,
+  accountRequest: (account, ...rest) => request(account, ...rest),
   cloud: { account: { id: 'a', email: 'mayor@example.test' } },
 }));
 vi.mock('../src/services/saveTransfer', () => ({ downloadSaveFile: download }));
@@ -155,13 +156,13 @@ describe('Privacy notice', () => {
 });
 
 describe('Player data services', () => {
-  it('reads the overview and asks for an email change with the signed-in session', async () => {
+  it('reads the overview and asks for an email change for the account shown', async () => {
     request.mockResolvedValue({});
-    await loadDataSummary();
-    await requestEmailChange('new@example.test');
+    await loadDataSummary('a');
+    await requestEmailChange('a', 'new@example.test');
     expect(request.mock.calls).toEqual([
-      ['account/data'],
-      ['account/email', { email: 'new@example.test' }],
+      ['a', 'account/data'],
+      ['a', 'account/email', { email: 'new@example.test' }],
     ]);
   });
 
@@ -180,8 +181,8 @@ describe('Player data services', () => {
 
   it('downloads the account export as a dated, readable file', async () => {
     request.mockResolvedValue({ account: { email: 'mayor@example.test' } });
-    await downloadAccountData(new Date('2026-10-07T12:00:00Z'));
-    expect(request).toHaveBeenCalledWith('account/export');
+    await downloadAccountData('a', new Date('2026-10-07T12:00:00Z'));
+    expect(request).toHaveBeenCalledWith('a', 'account/export');
     const [text, name] = download.mock.calls[0];
     expect(name).toBe('prospect-hollow-account-data-2026-10-07.json');
     const file = JSON.parse(text);
@@ -295,7 +296,7 @@ describe('Mayor’s Office screens', () => {
     );
 
   it('shows the player every value the server keeps', async () => {
-    const html = await render(OfficeData, { summary });
+    const html = await render(OfficeData, { account: 'a', summary });
     for (const value of [
       'mayor@example.test',
       'Clementine',
@@ -313,7 +314,7 @@ describe('Mayor’s Office screens', () => {
   });
 
   it('lists what deleting the account loses before asking for the phrase', async () => {
-    const html = await render(AccountDeletion, { summary });
+    const html = await render(AccountDeletion, { account: 'a', summary });
     expect(html).toContain('Your cloud towns (3) and their saved versions (37)');
     expect(html).toContain('Your Town Honours (14) and player distinctions (1)');
     expect(html).toContain('Type DELETE MY ACCOUNT to confirm');

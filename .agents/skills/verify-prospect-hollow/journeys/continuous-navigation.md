@@ -16,6 +16,10 @@ lives in `testing/browser/continuous-navigation.cjs`.
    credits the record before exactly one new run starts on level 3.
 4. Exit the mine and reload. The level 2 record still has 291 workshop gems and
    a score of 777.
+5. Import a completed campaign without a museum. At 320 pixels wide, use the
+   mine tab to open **Play again**. Check the English and French construction
+   note, no horizontal overflow and no continuous mode. Start a normal replay
+   of level 1 in French.
 
 The save and move counters are synthetic. The checks cover the replay controls,
 record handoff and local persistence. The browser closes automatically.

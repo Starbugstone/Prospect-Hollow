@@ -100,6 +100,38 @@ describe('known level target history', () => {
     expect(rememberLevelTargets(history, previous, null)).toEqual(history);
   });
 
+  it('keeps shipped campaign ends through extensions and repeat exports', () => {
+    const current = buildSaveRules();
+    expect(current.campaignEnds).toContain(LEVEL_COUNT);
+    const next = {
+      ...current,
+      levelCount: LEVEL_COUNT + 1,
+      levels: {
+        ...current.levels,
+        [LEVEL_COUNT + 1]: { ...current.levels[1], id: LEVEL_COUNT + 1 },
+      },
+    };
+    const history = rememberLevelTargets(undefined, current, next);
+    expect(history.campaignEnds).toEqual([...current.campaignEnds, LEVEL_COUNT + 1]);
+    expect(rememberLevelTargets(history, next, next).campaignEnds).toEqual(history.campaignEnds);
+    // A rebuild can have only the last deployed catalog, without the history file.
+    const deployed = { ...next, campaignEnds: history.campaignEnds };
+    const rebuilt = { ...next, campaignEnds: [next.levelCount] };
+    expect(rememberLevelTargets(undefined, deployed, rebuilt).campaignEnds).toEqual(
+      history.campaignEnds,
+    );
+  });
+
+  it.each(['save-rules', 'save-rule-history'])(
+    'retains the first shipped replay boundary in %s',
+    (file) => {
+      const committed = JSON.parse(
+        readFileSync(new URL(`../backend/content/${file}.json`, import.meta.url), 'utf8'),
+      );
+      expect(committed.campaignEnds).toContain(606);
+    },
+  );
+
   it('exports only known triples for authoritative levels and includes them in the rules digest', () => {
     const baseline = buildSaveRules({ version: 1, levels: {} });
     const old = thresholds(1, 2, 3);

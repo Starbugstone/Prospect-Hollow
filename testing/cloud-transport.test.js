@@ -120,6 +120,22 @@ it('rejects an old session response after account switching', async () => {
   expect(cloud.account.id).toBe('account-b');
   expect(cloud.csrf).toBe('');
 });
+it('leaves an account the session replaced without signing the other tabs out', async () => {
+  // Another tab is signing in: the session is already the new account's, its record is not
+  // written yet. A sign-out stored now would make that tab reject its own sign-in.
+  townStorage.account({ id: 'account-a' }, true);
+  configureSync({});
+  const stored = townStorage.auth();
+  fetch.mockResolvedValue({
+    ok: true,
+    json: async () => ({ csrf: 'csrf-b', account: { id: 'account-b' }, towns: [] }),
+  });
+  const { refreshAccount } = await import('../src/services/cloudProfile');
+  await expect(refreshAccount()).rejects.toThrow('account changed');
+  expect(cloud.account).toBeNull();
+  expect(cloud.csrf).toBe('');
+  expect(townStorage.auth()).toEqual(stored);
+});
 it('rejects a response for another town UUID, including conflict responses', async () => {
   townStorage.account({ id: 'account-a' });
   configureSync({});
@@ -828,7 +844,7 @@ it('deleting an account clears only its local caches and archive after server co
   configureSync({});
   fetch.mockResolvedValue({ ok: true, json: async () => ({ ok: true }) });
   const { deleteAccount } = await import('../src/services/cloudProfile');
-  await deleteAccount('DELETE MY ACCOUNT');
+  await deleteAccount('account-a', 'DELETE MY ACCOUNT');
   expect(JSON.parse(fetch.mock.calls[0][1].body).confirmation).toBe('DELETE MY ACCOUNT');
   expect(cloud.account).toBeNull();
   expect(townStorage.records(account.id)).toHaveLength(0);
@@ -842,7 +858,7 @@ it('a rejected account deletion does not remove cached progress', async () => {
   const before = townStorage.active();
   fetch.mockResolvedValue({ ok: false, status: 403, json: async () => ({ error: 'Rejected' }) });
   const { deleteAccount } = await import('../src/services/cloudProfile');
-  await expect(deleteAccount('incorrect confirmation')).rejects.toThrow('Rejected');
+  await expect(deleteAccount('account-a', 'incorrect confirmation')).rejects.toThrow('Rejected');
   expect(townStorage.active()).toEqual(before);
   expect(cleanupArchive).not.toHaveBeenCalled();
 });
@@ -915,4 +931,315 @@ it('sends public reads when local storage is denied and keeps the account fence 
   const { loadVisitorProfile } = await import('../src/services/visitorApi');
   await expect(loadVisitorProfile()).rejects.toThrow('Local storage denied');
   expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+// Another tab signed in: the browser's cookie is account B's, while this tab and the stored
+// account are still A's. The server refuses a request that names A, and otherwise acts as B.
+async function openAs(other) {
+  const id = crypto.randomUUID(),
+    account = { id: 'account-a' },
+    sent = [];
+  townStorage.account(account, true);
+  const profile = townStorage.active().profile;
+  townStorage.remember({ townId: id, name: 'A Town', revision: 1, profile }, account.id);
+  configureSync({});
+  cloud.csrf = 'csrf-a';
+  const server = { session: 'account-a', towns: [] };
+  fetch.mockImplementation(async (url, { method, headers, body }) => {
+    const reply = (data, status = 200) => ({ ok: status < 300, status, json: async () => data });
+    const path = url.split('/api/v1/')[1],
+      named = headers['X-Account-Id'];
+    if (named && named !== server.session)
+      return reply({ error: 'The account changed.', code: 'account_changed' }, 409);
+    sent.push(`${method} ${path} on ${server.session}`);
+    const csrf = `csrf-${server.session.at(-1)}`;
+    if (path === 'account')
+      return reply({ account: { id: server.session }, towns: server.towns, csrf });
+    if (path === 'account/profile') return reply({ profile: {}, towns: [], csrf });
+    if (path === `towns/${id}` && server.session !== 'account-a')
+      return reply({ error: 'Town not found.' }, 404);
+    return reply({ ...JSON.parse(body ?? '{}'), townId: id, revision: 2, entries: [] });
+  });
+  if (other) server.session = other;
+  return { id, account, profile, sent, server };
+}
+const progress = (coins) =>
+  townStorage.save({
+    ...townStorage.active().profile,
+    town: { ...townStorage.active().profile.town, coins },
+  });
+
+it('keeps a town and its waiting upload when the session is another account’s', async () => {
+  const { id, account, sent, server } = await openAs('account-b');
+  const { syncNow } = await import('../src/services/cloudProfile');
+  townStorage.select(id, account.id);
+  progress(8);
+  // Its upload was already on the way once.
+  const pending = {
+    sequence: townStorage.activeMeta().sequence,
+    body: { baseRevision: 1, profile: townStorage.active().profile, uploadId: 'waiting' },
+  };
+  for (const waiting of [null, pending]) {
+    configureSync({});
+    cloud.csrf = 'csrf-a';
+    townStorage.mutate(id, account.id, (r) => {
+      r.meta.pending = waiting;
+    });
+    await syncNow();
+    const { meta, profile } = townStorage.get(id, account.id);
+    expect(meta.missing).toBeFalsy();
+    expect(meta.conflict).toBeFalsy();
+    expect(meta.dirty).toBe(true);
+    expect(meta.pending).toEqual(waiting);
+    expect(profile.town.coins).toBe(8);
+    expect(cloud.account).toBeNull();
+  }
+  expect(sent).toEqual([]);
+  // The first account signs in again: exactly that upload goes out.
+  server.session = account.id;
+  townStorage.account(account, true);
+  configureSync({});
+  cloud.csrf = 'csrf-a';
+  expect(await syncNow({ pull: false })).toBe(true);
+  expect(sent).toEqual([`PUT towns/${id} on ${account.id}`]);
+  expect(JSON.parse(fetch.mock.lastCall[1].body)).toEqual(pending.body);
+  expect(townStorage.get(id, account.id).meta).toMatchObject({ pending: null, dirty: false });
+});
+
+it.each(['attachLocal', 'createAccountTown'])(
+  'puts no town of this account on another one: %s',
+  async (action) => {
+    const { profile, sent, server } = await openAs();
+    const service = await import('../src/services/cloudProfile');
+    server.session = 'account-b';
+    // Even with the other account's token in this tab.
+    cloud.csrf = 'csrf-b';
+    await expect(service[action]('My Town', profile)).rejects.toMatchObject({ status: 409 });
+    expect(sent).toEqual([]);
+    // Nothing is lost: the same request goes out again under the right account.
+    if (action === 'createAccountTown')
+      expect(townStorage.state().creation.body.name).toBe('My Town');
+    else expect(townStorage.active().meta.attachment.body.name).toBe('My Town');
+  },
+);
+
+it('neither shows nor changes the favourites and visits of another account', async () => {
+  const { sent } = await openAs('account-b');
+  const { favouriteVillages, setFavourite, drawVillages } =
+    await import('../src/services/townDirectory');
+  const { loadVisitorProfile } = await import('../src/services/visitorApi');
+  for (const act of [
+    favouriteVillages,
+    () => setFavourite('town', false),
+    () => drawVillages('page=1'),
+    loadVisitorProfile,
+  ]) {
+    configureSync({});
+    cloud.csrf = 'csrf-a';
+    await expect(act()).rejects.toMatchObject({ status: 409 });
+    expect(cloud.csrf).toBe('');
+  }
+  expect(sent).toEqual([]);
+  // A share link has no account open and visits as whoever is signed in.
+  expect(cloud.account).toBeNull();
+  await loadVisitorProfile();
+  expect(sent).toEqual(['GET account/profile on account-b']);
+});
+
+it('drops a reply that was on its way when another tab signed in', async () => {
+  const { server } = await openAs();
+  const { favouriteVillages } = await import('../src/services/townDirectory');
+  const answer = fetch.getMockImplementation();
+  fetch.mockImplementationOnce(async (...call) => {
+    const reply = await answer(...call);
+    server.session = 'account-b';
+    townStorage.account({ id: 'account-b' }, true);
+    return { ...reply, json: async () => ({ entries: [], csrf: 'csrf-b' }) };
+  });
+  await expect(favouriteVillages()).rejects.toThrow('The account changed');
+  // Nor does this tab show or send anything more for the account it had.
+  expect(cloud.csrf).toBe('');
+  expect(cloud.account).toBeNull();
+  fetch.mockClear();
+  await expect(favouriteVillages()).rejects.toThrow('Sign in');
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it('stays in its account when only the session of that account was renewed', async () => {
+  const { account } = await openAs();
+  const answer = fetch.getMockImplementation();
+  fetch.mockImplementationOnce(async (...call) => {
+    townStorage.account(account, true);
+    return answer(...call);
+  });
+  await expect(request('account')).rejects.toThrow('The account changed');
+  expect(cloud.account.id).toBe(account.id);
+});
+
+it('has not missed its own sign-out', async () => {
+  await openAs();
+  const { missedSession } = await import('../src/services/cloudProfile');
+  disconnect();
+  expect(missedSession()).toBe(false);
+});
+
+it.each(['ends', 'could not end'])(
+  'leaves no session behind that the device cannot remember, or says why (%s)',
+  async (outcome) => {
+    await openAs();
+    const { confirmLogin } = await import('../src/services/cloudProfile');
+    fetch.mockImplementationOnce(async () => {
+      localStorage.setItem = () => {
+        throw new DOMException('Storage is full', 'QuotaExceededError');
+      };
+      const reply = { account: { id: 'account-b' }, csrf: 'csrf-b' };
+      return { ok: true, status: 200, json: async () => reply };
+    });
+    if (outcome === 'could not end')
+      fetch.mockImplementationOnce(async () => {
+        throw new TypeError('Failed to fetch');
+      });
+    await expect(confirmLogin('token')).rejects.toThrow('could not keep you signed in');
+    const [url, options] = fetch.mock.lastCall;
+    expect(url).toMatch(/\/auth\/logout$/);
+    // Only this session's token: a later sign-in of another tab refuses it.
+    expect(options.headers['X-CSRF-Token']).toBe('csrf-b');
+    expect(options.headers).not.toHaveProperty('X-Account-Id');
+    expect(cloud.account).toBeNull();
+  },
+);
+
+it('stays with a player who signed in while a session the device cannot keep was ended', async () => {
+  await openAs();
+  const { confirmLogin } = await import('../src/services/cloudProfile');
+  const store = localStorage.setItem;
+  fetch.mockImplementationOnce(async () => {
+    localStorage.setItem = () => {
+      throw new DOMException('Storage is full', 'QuotaExceededError');
+    };
+    const reply = { account: { id: 'account-b' }, csrf: 'csrf-b' };
+    return { ok: true, status: 200, json: async () => reply };
+  });
+  fetch.mockImplementationOnce(async () => {
+    localStorage.setItem = store;
+    townStorage.account({ id: 'account-c' }, true);
+    configureSync({});
+    return { ok: true, status: 200, json: async () => ({ ok: true }) };
+  });
+  await expect(confirmLogin('token')).rejects.toThrow('could not keep you signed in');
+  expect(cloud.account?.id).toBe('account-c');
+});
+
+it('tells other tabs of a sign-in that a full device could not keep', async () => {
+  await openAs();
+  const { confirmLogin, missedSession } = await import('../src/services/cloudProfile');
+  const store = localStorage.setItem;
+  townStorage.expireSession();
+  configureSync({});
+  const before = townStorage.auth();
+  // A full device still takes what is no longer than the record it replaces.
+  const fill = () => {
+    localStorage.setItem = (key, value) => {
+      if (value.length > (localStorage.getItem(key)?.length ?? 0))
+        throw new DOMException('Storage is full', 'QuotaExceededError');
+      store.call(localStorage, key, value);
+    };
+  };
+  fill();
+  fetch.mockImplementationOnce(async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ account: { id: 'x'.repeat(200) }, csrf: 'csrf-b' }),
+  }));
+  await expect(confirmLogin('token')).rejects.toThrow('could not keep you signed in');
+  const { generation, ...kept } = townStorage.auth();
+  expect(generation).not.toBe(before.generation);
+  expect({ ...kept, generation: before.generation }).toEqual(before);
+  // This tab stays out of the stored account, as before.
+  expect(missedSession()).toBe(false);
+  // An expired session fits as well.
+  localStorage.setItem = store;
+  townStorage.account(before.account, true);
+  fill();
+  townStorage.expireSession();
+  expect(townStorage.auth().expired).toBe(true);
+});
+
+it.each(['a full device', 'a lost connection'])(
+  'keeps nothing of the last account when another one signs in on %s',
+  async (trouble) => {
+    const { server } = await openAs();
+    const { confirmLogin } = await import('../src/services/cloudProfile');
+    // The first account's session had expired, with its towns still listed.
+    townStorage.expireSession();
+    configureSync({});
+    cloud.towns = [{ townId: 'of-account-a' }];
+    server.session = 'account-b';
+    fetch.mockImplementationOnce(async () => {
+      const reply = { account: { id: 'account-b' }, csrf: 'csrf-b' };
+      if (trouble === 'a full device')
+        localStorage.setItem = () => {
+          throw new DOMException('Storage is full', 'QuotaExceededError');
+        };
+      else fetch.mockRejectedValue(new TypeError('Failed to fetch'));
+      return { ok: true, status: 200, json: async () => reply };
+    });
+    const signIn = confirmLogin('token');
+    if (trouble === 'a full device') {
+      await expect(signIn).rejects.toThrow('This device could not keep you signed in.');
+      // The sign-in form shows again; a page that stayed could not send anything.
+      expect(cloud.account).toBeNull();
+      expect(cloud.csrf).toBe('');
+    } else {
+      await expect(signIn).rejects.toThrow('could not be reached');
+      expect(cloud.account.id).toBe('account-b');
+    }
+    expect(cloud.towns).toEqual([]);
+  },
+);
+
+it('names the open account in a visit and in what the visitor finds', async () => {
+  const { sent } = await openAs('account-b');
+  const { tapHiddenFind } = await import('../src/services/cloudProfile');
+  const { joinVillage } = await import('../src/services/visitorApi');
+  for (const act of [
+    () => joinVillage('shared', { townId: 'home' }, 'account-a'),
+    () => tapHiddenFind('shared', 'helmet', 'home', 'account-a'),
+  ]) {
+    configureSync({});
+    await expect(act()).rejects.toMatchObject({ status: 409 });
+  }
+  expect(sent).toEqual([]);
+});
+
+it('saves a town marked missing again once the account lists it', async () => {
+  const { id, account, server } = await openAs();
+  const { refreshAccount } = await import('../src/services/cloudProfile');
+  const { townCoordinator } = await import('../src/services/townCoordinator');
+  townStorage.select(id, account.id);
+  await townCoordinator.acquire(townStorage.selectedKey());
+  progress(8);
+  const lose = () =>
+    townStorage.mutate(id, account.id, (r) => {
+      r.meta.missing = true;
+    });
+  lose();
+  await refreshAccount();
+  await new Promise((resolve) => setTimeout(resolve));
+  // Deleted for good: the account does not list it.
+  expect(townStorage.activeMeta().missing).toBe(true);
+  server.towns = [{ townId: id }];
+  await refreshAccount();
+  await vi.waitFor(() => expect(townStorage.activeMeta().missing).toBe(false));
+  expect(townStorage.activeMeta().dirty).toBe(true);
+  // Lost while the account is being read, as by a deletion here: that read is older.
+  const answer = fetch.getMockImplementation();
+  fetch.mockImplementationOnce((...call) => {
+    lose();
+    return answer(...call);
+  });
+  await refreshAccount();
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(townStorage.activeMeta().missing).toBe(true);
+  await townCoordinator.release();
 });

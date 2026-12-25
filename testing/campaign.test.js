@@ -6,6 +6,8 @@ import { useGameStore } from '../src/stores/gameStore';
 import { useCampaignStore, freshProfile, SAVE_KEY } from '../src/stores/campaignStore';
 import { useInventoryStore } from '../src/stores/inventoryStore';
 import { LEVEL_COUNT, scoreChestEarned } from '../src/data/campaign';
+import { campaignCompletion } from '../src/data/campaignCompletion';
+import { CLIENT_BUILD } from '../src/services/saveIntegrity';
 import { localProfile } from '../src/services/localProfile';
 import { townStorage } from '../src/services/townStorage';
 import { createSyncService, storedInFull } from '../src/services/syncService';
@@ -346,14 +348,94 @@ it('continues a completed campaign at the lowest mine without three stars and ke
   expect(campaign.nextMiningLevel).toBeNull();
 });
 
-it('requires the museum to continue replaying a completed campaign', () => {
+function completedCampaign() {
   const campaign = useCampaignStore();
   campaign.records = Object.fromEntries(
     Array.from({ length: LEVEL_COUNT }, (_, i) => [i + 1, { score: 100, stars: 1 }]),
   );
-  expect(campaign.nextMiningLevel).toBeNull();
+  campaign.records[1] = { score: 30000, stars: 3, bestTimeMs: 20000 };
+  campaign.town.completedRuns = LEVEL_COUNT;
+  campaign.town.buildings.well = 1;
+  return campaign;
+}
+
+it('opens normal replays before the museum is affordable, never continuous play', () => {
+  const campaign = completedCampaign();
+  expect(campaign.upgradeBuilding('museum', 0)).toBe(false);
+  expect(campaign.nextMiningLevel).toBe(2);
+  const game = useGameStore();
+  game.bootstrap();
+  expect(game.startLevel(1, 'continuous')).toBe(false);
+  expect(campaign.nextContinuousLevel()).toBeNull();
+  expect(campaign.beginRun('continuous', 1)).toBe(false);
+  expect(campaign.integrity.actions).toHaveLength(0);
+  expect(campaign.issuedRun).toBe(0);
+  expect(campaign.activeRun).toBeNull();
+  expect(game.startLevel(1)).toBe(true);
+  expect(campaign.integrity.actions.at(-1)).toMatchObject({
+    kind: 'run-start',
+    data: { clientBuild: CLIENT_BUILD },
+  });
+});
+
+it('finishes the paid museum after reload with exactly one ordinary replay payout', () => {
+  const campaign = completedCampaign();
+  campaign.town.coins = 100000;
+  expect(campaign.upgradeBuilding('museum', 0)).toBe(true);
+  campaign.reloadLocal();
+  expect(campaign.builderHammers).toBe(0);
+  expect(campaign.town.projects.museum).toMatchObject({ wins: 0, required: 1 });
+  expect(campaign.finishConstruction('museum', 1)).toBe(false);
+  expect(campaign.canPlay(1)).toBe(true);
+  const replay = () => {
+    const coins = campaign.town.coins;
+    const runId = campaign.beginRun('normal', 1);
+    const win = { id: 1, runId, score: 100, target: 6000, combo: 1, elapsedMs: 90000, jewels: 120 };
+    const rewards = campaign.recordVictory(win);
+    expect(campaign.lastChapterReward).toBeNull();
+    expect(campaign.records[1]).toEqual({ score: 30000, stars: 3, bestTimeMs: 20000 });
+    expect(rewards).toHaveLength(1);
+    const paid = campaign.town.coins;
+    expect(paid).toBeGreaterThan(coins);
+    campaign.reloadLocal();
+    expect(campaign.recordVictory(win)).toEqual([]);
+    expect(campaign.town.coins).toBe(paid);
+    return { coins: paid - coins, items: rewards[0].items };
+  };
+  const payout = replay();
+  expect(campaign.town.completedRuns).toBe(LEVEL_COUNT + 1);
+  expect(campaign.town.projects.museum.wins).toBe(1);
+  expect(campaign.canPlay(1, 'continuous')).toBe(false);
+  expect(campaign.finishConstruction('museum', 1)).toBe(true);
+  campaign.reloadLocal();
+  expect(campaign.canPlay(1, 'continuous')).toBe(true);
+  expect(replay()).toEqual(payout);
+});
+
+it('keeps replays closed with a new level left, even if it is temporarily locked', () => {
+  const campaign = completedCampaign();
+  delete campaign.records[LEVEL_COUNT];
+  expect(campaignCompletion(campaign.records, LEVEL_COUNT - 1).unplayed).toBe(0);
+  expect(campaign.newLevelsLeft).toBe(true);
+  expect(campaign.canPlay(1)).toBe(false);
   campaign.town.buildings.museum = 1;
-  expect(campaign.nextMiningLevel).toBe(1);
+  expect(campaign.canPlay(1)).toBe(true);
+  expect(campaign.canPlay(LEVEL_COUNT)).toBe(true);
+  campaign.town.buildings.museum = 0;
+  campaign.records[LEVEL_COUNT + 1] = { stars: 1, score: 1 };
+  campaign.town.coins = 100000;
+  expect(campaign.upgradeBuilding('museum', 0)).toBe(true);
+  const gate = vi.spyOn(campaign, 'isUnlocked').mockImplementation((id) => id < LEVEL_COUNT);
+  expect(campaign.newLevelsLeft).toBe(true);
+  expect(campaign.canPlay(1)).toBe(false);
+  expect(campaign.canPlay(LEVEL_COUNT)).toBe(false);
+  gate.mockRestore();
+  expect(campaign.nextMiningLevel).toBe(LEVEL_COUNT);
+  expect(campaign.canPlay(LEVEL_COUNT)).toBe(true);
+  const runId = campaign.beginRun('normal', LEVEL_COUNT);
+  campaign.recordVictory({ id: LEVEL_COUNT, runId, score: 10, target: 100, combo: 1 });
+  expect(campaign.town.projects.museum.wins).toBe(1);
+  expect(campaign.canPlay(1)).toBe(true);
 });
 
 it.each([

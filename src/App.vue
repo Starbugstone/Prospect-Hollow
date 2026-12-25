@@ -50,7 +50,7 @@
           {{ t('Mine') }}
         </button>
         <button
-          v-if="campaign.canReplay"
+          v-if="campaign.hasMuseum"
           :aria-current="
             !game.sessionActive && view === 'town' && returnToMuseum ? 'page' : undefined
           "
@@ -350,7 +350,7 @@ import LandingView from './components/LandingView.vue';
 import './styles/town.css';
 import { CONTINUOUS_COIN_CAP } from './data/rewards';
 import { MOONSTONE_ECONOMY } from './data/moonstones';
-import { LEVEL_COUNT, POWERS } from './data/campaign';
+import { POWERS } from './data/campaign';
 import SettingsDrawer from './components/SettingsDrawer.vue';
 import HonourCollectionHost from './components/honours/HonourCollectionHost.vue';
 import HonourToast from './components/honours/HonourToast.vue';
@@ -407,7 +407,7 @@ const showMuseum = () => {
 };
 const goToMine = () => {
   if (game.sessionActive) return;
-  if (campaign.completedCount >= LEVEL_COUNT) {
+  if (!campaign.newLevelsLeft) {
     showMuseum();
   } else startLevel(campaign.nextLevel);
 };

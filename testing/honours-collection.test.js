@@ -22,8 +22,9 @@ import { GEM_TYPES } from '../src/game/engine/GemFactory';
 import { PERSONAL_AREAS } from '../src/data/townLandmarks';
 import { villageHonours } from '../src/services/publicVillage';
 import { cardHonours } from '../src/services/townDirectory';
-import { setLocale } from '../src/i18n';
+import { problemFrench, setLocale } from '../src/i18n';
 import fr from '../src/i18n/fr.json';
+import extraFrench from '../src/i18n/problems.fr.json';
 import { useCampaignStore } from '../src/stores/campaignStore';
 import { useSettingsStore } from '../src/stores/settingsStore';
 import HonourBadge from '../src/components/honours/HonourBadge.vue';
@@ -252,15 +253,17 @@ describe('The honours collection', () => {
       `${lanterns.levels.length} levels · chapters ${lanterns.chapters[0]}–${lanterns.chapters[1]}`,
     );
     expect(lamplighter).not.toContain('not reached yet');
-    expect(lamplighter).toContain('Show these levels in the museum');
+    expect(lamplighter).toContain('Show these levels');
+    expect(card(html, 'score')).toContain('Show score levels');
+    expect(html).not.toContain('in the museum');
     const gates = card(html, 'mine-gates');
     expect(firstLevel('gates')).toBeGreaterThan(state.nextLevel);
     expect(gates).toContain('not reached yet');
-    expect(gates).not.toContain('Show these levels in the museum');
-    // Without a museum there is nowhere to replay.
+    expect(gates).not.toContain('Show these levels');
+    // No early replay before the museum opens.
     expect(
       card(await collection(state, { tab: 'mine', canReplay: false }), 'mine-lanterns'),
-    ).not.toContain('Show these levels in the museum');
+    ).not.toContain('Show these levels');
   });
 
   it('lists Mine, Town and Friends tabs with counts and hides New when notices are off', async () => {
@@ -364,12 +367,18 @@ describe('The honours collection', () => {
       'src/components/town/TownMuseum.vue',
       'src/components/community/VillageVisit.vue',
     ];
+    const translations = { ...fr, ...extraFrench };
     const missing = sources.flatMap((file) =>
-      translatable(readFileSync(file, 'utf8')).filter((message) => !Object.hasOwn(fr, message)),
+      translatable(readFileSync(file, 'utf8')).filter(
+        (message) => !Object.hasOwn(translations, message),
+      ),
     );
     expect([...new Set(missing)]).toEqual([]);
     setLocale('fr');
+    await problemFrench();
     const html = await collection(townState());
+    expect(card(html, 'mine-lanterns')).toContain('Voir ces niveaux');
+    expect(card(html, 'score')).toContain('Voir les niveaux de score');
     expect(html).toContain('Argent · 2 sur 3');
     expect(html).toContain(fr['Friends']);
     expect(card(html, 'score')).toContain(
@@ -455,7 +464,7 @@ describe('The honour detail', () => {
     expect(html).toContain('Bronze · 1 of 4');
     expect(html).toContain('Where to make progress');
     // Continuous visits credit consumed pieces too, as the ranks above say.
-    expect(html).toContain('Completed puzzles, museum replays and continuous play all count.');
+    expect(html).toContain('Completed puzzles, replays and continuous play all count.');
     expect(html).toMatch(/<button[^>]*>\s*Add to showcase/);
     expect(html).not.toMatch(/<button[^>]*disabled[^>]*>\s*Add to showcase/);
   });

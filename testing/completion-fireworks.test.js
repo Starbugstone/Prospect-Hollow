@@ -1,5 +1,16 @@
 import { expect, it, vi } from 'vitest';
-import { Color, Fog, HemisphereLight, PerspectiveCamera, Scene, Vector3 } from 'three';
+import {
+  BufferGeometry,
+  Color,
+  Fog,
+  HemisphereLight,
+  Object3D,
+  PerspectiveCamera,
+  Scene,
+  ShaderMaterial,
+  Vector3,
+} from 'three';
+import { TownCompletionFireworks } from '../src/game/town/TownCompletionFireworks';
 import { TownDiorama } from '../src/game/town/TownDiorama';
 import { TOWN_PRESENTATIONS } from '../src/data/townPresentations';
 
@@ -12,6 +23,7 @@ it('keeps the final cinematic image intact while waiting for Continue', () => {
     renderQuality: { sample: () => 0.6 },
     renderer: { setPixelRatio },
     frameCache: { valid: true },
+    advanceRaid: TownDiorama.prototype.advanceRaid,
     tryActivatePlot: () => true,
   };
   // Resizing a WebGL drawing buffer clears it. The presentation owns rendering
@@ -73,4 +85,25 @@ it('animates rockets and the finale, supports a still, and restores camera, ligh
   expect(scene.background).toBe(background);
   expect(scene.fog.color.equals(fog)).toBe(true);
   expect(light.intensity).toBe(2);
+});
+
+it('releases every rocket it had made when one of them fails', () => {
+  const add = Object3D.prototype.add,
+    rockets = [];
+  const adding = vi.spyOn(Object3D.prototype, 'add').mockImplementation(function (child) {
+    if (child.isPoints && rockets.push(child) === 5) throw new Error('No rocket');
+    return add.call(this, child);
+  });
+  const geometries = vi.spyOn(BufferGeometry.prototype, 'dispose');
+  const materials = vi.spyOn(ShaderMaterial.prototype, 'dispose');
+  const scene = new Scene();
+  try {
+    expect(() => new TownCompletionFireworks({ scene })).toThrow('No rocket');
+    expect(rockets).toHaveLength(5);
+    expect(geometries.mock.contexts).toEqual(rockets.map(({ geometry }) => geometry));
+    expect(materials.mock.contexts).toEqual(rockets.map(({ material }) => material));
+    expect(scene.children).toEqual([]);
+  } finally {
+    for (const spy of [adding, geometries, materials]) spy.mockRestore();
+  }
 });
