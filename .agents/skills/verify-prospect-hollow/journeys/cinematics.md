@@ -44,7 +44,8 @@ commands and known limitations, use the shared
 [verification reference](../../prospect-hollow-cinematics/references/verification.md).
 Its capture option records a `.webm` and per-frame timing/pose metadata.
 
-Harness failure proof: run
+Harness failure proof, in a second run directory so that it does not replace the passing
+log and results: run
 `PH_CINEMATIC_INJECT_OCCLUSION=1 bash scripts/verify-gameplay.sh run "$RUN" cinematics`.
 It must exit unsuccessfully with
 `Terrain blocks valley at 0s`; the injected view looks through the known ground.
