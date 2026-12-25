@@ -195,10 +195,12 @@ import {
   syncNow,
   createAccountTown,
   copySelectedTown,
+  selectedTownCheck,
   attachLocal,
   cacheTown,
 } from '../../services/cloudProfile';
 import { townStorage, townKey } from '../../services/townStorage';
+import { attachmentAttempt } from '../../services/attachmentAttempts';
 import { cardSummary, profileSummary } from '../../services/townSummary';
 import { receivedDistinctions } from '../../data/playerDistinctions';
 import { timeAgo } from '../../services/saveStatus';
@@ -233,7 +235,7 @@ const localTown = computed(() =>
 // The account has this town, but the device could not finish attaching it: it can try again.
 const unfinishedLocal = computed(
   () =>
-    localTown.value?.meta.attachment?.owner === cloud.account?.id &&
+    !!attachmentAttempt(localTown.value?.meta, cloud.account?.id) &&
     !townStorage.get(localTown.value.meta.id, cloud.account.id),
 );
 const registeredLocal = computed(() =>
@@ -322,16 +324,20 @@ async function submit() {
   creating.value = null;
   name.value = '';
 }
-async function switchTown(town) {
+async function switchTown(town, check = () => {}) {
   if (game.sessionActive) return;
   await cacheTown(town);
   if (props.writable) await syncNow({ pull: false });
+  // The dialog can be closed and a puzzle started meanwhile.
+  if (game.sessionActive)
+    throw new Error('Leave the mine before switching towns or resolving saves.');
+  check();
   townStorage.select(town.townId, cloud.account.id);
   changed();
 }
-async function openTown(town) {
+async function openTown(town, check) {
   if (game.sessionActive) return;
-  await switchTown(town);
+  await switchTown(town, check);
   close();
 }
 async function createTown() {
@@ -339,8 +345,9 @@ async function createTown() {
   await openTown(town);
 }
 async function copyMissingTown() {
-  const town = await copySelectedTown(copyName.value);
-  await openTown(town);
+  const check = selectedTownCheck();
+  const town = await copySelectedTown(copyName.value, check);
+  await openTown(town, check);
   copyName.value = '';
 }
 </script>

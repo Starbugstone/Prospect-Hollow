@@ -499,12 +499,17 @@ export function createTownStorage({
       persist(next, townKey(id, owner));
       return true;
     },
-    creation(body) {
-      write(`${CREATION_PREFIX}${this.auth().account?.id}`, body);
+    // Kept for the account that asked: another one may have signed in since, in any tab.
+    creation(body, owner = this.auth().account?.id) {
+      write(`${CREATION_PREFIX}${owner}`, body);
     },
-    attachment(body, sequence, owner) {
+    // `others`: the unfinished attempts of other accounts on this device, latest first.
+    attachment(body, sequence, owner, others = []) {
       const current = this.active();
-      current.meta.attachment = body ? { body, sequence, owner } : null;
+      const [latest, ...rest] = body ? [{ body, sequence, owner }, ...others] : others;
+      current.meta.attachment = latest
+        ? { ...latest, others: rest.length ? rest : undefined }
+        : null;
       persist(current);
     },
     renameLocal(name) {

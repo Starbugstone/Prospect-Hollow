@@ -63,6 +63,8 @@ const loading = ref(true),
   saving = ref(false),
   message = ref('');
 let disposed = false;
+// Choices whose last save got no answer: the server may hold either value, so they are sent again.
+const unsure = new Set();
 // A private visit shows as a plain visitor, exactly as other mayors will see it.
 const preview = computed(() =>
   anonymous.value ? {} : { name: name.value.trim(), townName: previewTown.value },
@@ -73,6 +75,7 @@ const previewTown = computed(
       ?.name,
 );
 function show(stored) {
+  unsure.clear();
   profile.value = stored && {
     displayName: stored.displayName ?? '',
     visitingTownId: stored.visitingTownId ?? null,
@@ -106,13 +109,17 @@ async function save() {
     visitingTownId: townId.value,
     anonymousVisits: anonymous.value,
   };
-  const changed = Object.entries(choices).filter(([key, value]) => value !== profile.value[key]);
+  const changed = Object.entries(choices).filter(
+    ([key, value]) => unsure.has(key) || value !== profile.value[key],
+  );
   try {
     const result = await saveVisitorProfile(Object.fromEntries(changed));
     if (disposed) return;
     show(result.profile);
     message.value = 'Public profile saved.';
   } catch (error) {
+    // A refusal stored nothing.
+    if (!error.status || error.status >= 500) for (const [key] of changed) unsure.add(key);
     if (!disposed) message.value = error.message;
   } finally {
     if (!disposed) saving.value = false;
