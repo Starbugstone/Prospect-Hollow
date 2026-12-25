@@ -118,6 +118,7 @@ function mine() {
     game,
     notices: () => all(({ props }) => String(props.class).includes('game-view-status')),
     view: (name) => all(({ props }) => props['data-view'] === name)[0],
+    views: (name) => all(({ props }) => props['data-view'] === name),
   };
 }
 const view = (name) => ({
@@ -196,28 +197,49 @@ function waiting(levelCleared) {
 }
 const reloadButton = (notice) => findNode(notice, ({ type }) => type === 'button');
 
+// The modal notice of the results leaves nothing else to tap, so it offers the reload early.
 it.each(WAITS)('waits for a slow %s download', async (name, loader, won, [loading]) => {
+  loader.mockClear();
   let arrive;
   loader.mockReturnValue(new Promise((resolve) => (arrive = resolve)));
-  const { roles, notices, view: shown } = waiting(won);
-  for (const seconds of [1, 20, 60]) {
+  const { roles, notices, views: shown } = waiting(won);
+  for (const [seconds, reload] of [
+    [1, false],
+    [20, false],
+    [9, won],
+    [89, won],
+  ]) {
     await vi.advanceTimersByTimeAsync(seconds * 1000);
     expect(roles()).toEqual([loading]);
-    expect(reloadButton(notices()[0])).toBeFalsy();
+    expect(!!reloadButton(notices()[0])).toBe(reload);
   }
   arrive(view(name));
   await settle();
   expect(roles()).toEqual([]);
-  expect(shown(name)).toBeTruthy();
+  expect(shown(name)).toHaveLength(1);
+  expect(loader).toHaveBeenCalledOnce();
 });
 
-it.each(WAITS)('offers the reload when the %s connection hangs', async (_, loader, won, roles) => {
-  loader.mockReturnValue(new Promise(() => {}));
-  const mounted = waiting(won);
-  await vi.advanceTimersByTimeAsync(3 * 60 * 1000);
-  expect(mounted.roles()).toEqual([roles[1]]);
-  expect(reloadButton(mounted.notices()[0])).toBeTruthy();
-});
+it.each(WAITS)(
+  'offers the reload when the %s connection hangs',
+  async (name, loader, won, roles) => {
+    loader.mockClear();
+    let arrive;
+    loader.mockReturnValue(new Promise((resolve) => (arrive = resolve)));
+    const mounted = waiting(won);
+    await vi.advanceTimersByTimeAsync(119900);
+    expect(mounted.roles()).toEqual([roles[0]]);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(mounted.roles()).toEqual([roles[1]]);
+    expect(reloadButton(mounted.notices()[0])).toBeTruthy();
+    // The download was only slow after all: its view replaces the notice, once.
+    arrive(view(name));
+    await settle();
+    expect(mounted.roles()).toEqual([]);
+    expect(mounted.views(name)).toHaveLength(1);
+    expect(loader).toHaveBeenCalledOnce();
+  },
+);
 
 it.each(WAITS)('offers the reload at once when the %s download fails', async (...wait) => {
   const [, loader, won, [, failed]] = wait;
