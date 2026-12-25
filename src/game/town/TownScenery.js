@@ -165,9 +165,14 @@ export class TownScenery {
         let group;
         if (steps) {
           const work = staged(steps);
-          let step;
-          while (!(step = staged(() => work.next())).done) yield;
-          group = step.value;
+          try {
+            let step;
+            while (!(step = staged(() => work.next())).done) yield;
+            group = step.value;
+          } finally {
+            // Cancelled halfway: a merge under way releases its copies.
+            staged(() => work.return());
+          }
         } else group = staged(build);
         group?.removeFromParent();
         prepared.set(id, { signature, group });

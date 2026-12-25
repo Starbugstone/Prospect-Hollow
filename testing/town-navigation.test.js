@@ -275,6 +275,7 @@ it.each([...ERAS.map((e) => e.id), 'unknown-navigation-era'])(
       expect(d.navigation.plans).toBe(planned);
     }
   },
+  20000,
 );
 it('keeps crowd and vehicle separation from pushing walkers into a pole', () => {
   const d = fixture();

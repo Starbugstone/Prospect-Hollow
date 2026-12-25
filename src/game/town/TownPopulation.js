@@ -99,7 +99,7 @@ export function* populateLife(d, town) {
   trackTransport(d, 'airport', town, addAviationActivity(d, town));
   yield;
   // Every villager plans a street walk, so each joins in a step of its own: together they
-  // held a phone's main thread for over half a second after a layout change (issue #54).
+  // made one long task after a layout change (issue #54).
   for (const { from, home, ...resident } of RESIDENTS) {
     if (household < from) continue;
     d.person(resident).home = residentHome(town, home);

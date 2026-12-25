@@ -698,6 +698,8 @@ export function addTownAnimals(d, town, preparedSpace) {
       let committed = false;
       try {
         yield* populateAnimals(stage, town, next.value);
+        // The swap below shows the new animals and their instances in one go: pause before it.
+        yield;
         if (generation !== d.generation) return;
         const retained =
           d.retainedAnimals ?? new Map((d.animals ?? []).map((a) => [animalKey(a), a]));
@@ -714,12 +716,7 @@ export function addTownAnimals(d, town, preparedSpace) {
       } finally {
         if (!committed) d.clearGroup(stage.world);
       }
-      // The new animals are drawn as instances from here on, even if this pause is cancelled.
-      try {
-        yield;
-      } finally {
-        if (generation === d.generation) d.rebuildActors();
-      }
+      d.rebuildActors();
       renderSoon(d);
     }
     d.cancelAnimalWork = scheduleWork(timedSteps('animals', prepare()), {

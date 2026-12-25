@@ -505,6 +505,27 @@ it('adopts layout scenery prepared ahead, the same as building it in the rebuild
   expect(build.mock.calls.some(([group]) => group.name === roads.name)).toBe(false);
 });
 
+it('closes a road merge that a cancelled preparation leaves halfway', () => {
+  const { view, town, labels } = fixture();
+  view.update(town, labels);
+  const next = built(town, { home: 3, farm: 3, well: 3, saloon: 3, shop: 2 });
+  const { batchWork } = view;
+  let open = 0;
+  view.batchWork = function* (group) {
+    open++;
+    try {
+      yield* batchWork.call(this, group);
+    } finally {
+      open--;
+    }
+  };
+  const work = view.staticScenery.prepare(view, next, new Map());
+  while (!open) expect(work.next().done).toBe(false);
+  work.return();
+  expect(open).toBe(0);
+  expect(view.town).toBe(town);
+});
+
 // In a browser the preparation runs in idle slices (here the scheduler's fallback).
 const browserFrames = () =>
   vi.stubGlobal('requestAnimationFrame', (callback) => setTimeout(() => callback(0), 0));

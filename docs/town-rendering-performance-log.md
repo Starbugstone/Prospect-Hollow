@@ -613,9 +613,13 @@ in milliseconds. "Blocking" is the processor time of main-thread tasks beyond th
 | Building replaced in place, longest task  | 181 / 305 / 184 / 259 / 245 | 663 / 299 / 278 / 159 / 218 |
 | Construction starts, blocking             | 532 / 526 / 693             | 611 / 312 / 488             |
 
-- Opening a building that changes the layout costs 25 to 34% less in every pair.
+- Opening a building that changes the layout has 25 to 34% less blocking time in every pair.
+- Shader logs were read in both builds, as the dev server does, so their removal is not in these figures.
 - Replacing a building and starting construction show no clear difference. One replacement run had a
   single 663 ms task outside every measured stage; four more pairs did not repeat it.
 - Frame times and total long-task time swing too much between runs on this machine (load average
   9 to 27) to show a gain. No phone was measured: see "On-device checks for preprod".
-- One pair is left out, because another project's browser ran at the same time.
+- One layout pair is left out, because another project's browser ran at the same time. It showed the
+  same gain: blocking 3534 to 2459, longest task 808 to 438.
+- Total processor time does not show a clear change. It was kept for three of the four layout pairs:
+  59.1 / 55.8 / 40.2 s before, 45.0 / 50.8 / 47.7 s after. The gain is shorter tasks, not less work.

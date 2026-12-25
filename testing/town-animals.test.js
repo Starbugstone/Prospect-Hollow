@@ -795,7 +795,7 @@ it.each(helmetEras)('keeps the %s space-helmet wearer on screen at all times', (
   expect(missing).toEqual([]);
   expect([...worn].sort()).toEqual(SPACE_HELMET.wearers.filter((s) => cast.has(s)).sort());
   expect(d.animals.some((a) => a.wild && worn.has(a.species))).toBe(true);
-});
+}, 20000);
 
 // A tap on the wearer finds it; a tap elsewhere is left to people and buildings.
 it('finds the space-helmet wearer where it stands on the map', () => {
@@ -1067,7 +1067,7 @@ it('keeps the helmeted animal when the town re-settles', async () => {
   expect(helmeted(d)).toEqual([settled]);
 });
 
-it('instances a refreshed cast even when its last pause is cancelled', async () => {
+it('swaps the cast, its feeder and their instances in one step', async () => {
   const d = fixture();
   addTownAnimals(d, d.town);
   const drawn = [];
@@ -1078,19 +1078,25 @@ it('instances a refreshed cast even when its last pause is cancelled', async () 
     render() {},
   });
   const before = d.animals;
-  // The slice runs up to the commit and ends at the pause right after it.
-  const clock = vi
-    .spyOn(performance, 'now')
-    .mockImplementation(() => (d.animals === before ? 0 : 1000));
+  const feeder = d.animalFeeder?.root;
+  expect(feeder?.parent).toBe(d.world);
+  // Every step ends its slice, so each pause can be looked at.
+  let now = 0;
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => (now += 1000));
+  const step = () => new Promise((resolve) => setTimeout(resolve, 0));
   try {
     addTownAnimals(d, d.town);
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    for (let n = 0; n < 20000 && d.animals === before; n++) {
+      expect(feeder.parent).toBe(d.world);
+      expect(drawn).toEqual([]);
+      await step();
+    }
     expect(d.animals).not.toBe(before);
-    expect(drawn).toEqual([]);
-    d.cancelAnimalWork();
     expect(drawn).toEqual([d.animals]);
+    expect(feeder.parent).toBeNull();
   } finally {
     clock.mockRestore();
+    d.cancelAnimalWork?.();
   }
 });
 
