@@ -36,6 +36,15 @@ export const MAP_OVERLAY_FILES = [
 // Lists, dropdowns and letters, which belong in the Build, Story or More tabs.
 export const MAP_OVERLAY_ELEMENTS = ['details', 'summary', 'ul', 'ol', 'select', 'dialog'];
 
+const SHARED_GESTURES = {
+  patterns: [
+    {
+      group: ['three/addons/controls/*', 'three/examples/jsm/controls/*'],
+      message:
+        'Settlement maps share one gesture set: use createTownControls from src/game/town/TownControls.js.',
+    },
+  ],
+};
 // Correctness rules only; Prettier owns formatting.
 export default [
   {
@@ -70,23 +79,23 @@ export default [
       // The admin panel names its single-word views after their routes.
       'vue/multi-word-component-names': 'off',
       // Every settlement map shares one camera gesture set (AGENTS.md, settlement maps).
+      'no-restricted-imports': ['error', SHARED_GESTURES],
+    },
+  },
+  {
+    // A missing chunk must show a reload, never an empty screen or a dead button.
+    files: ['src/**/*.{js,vue}'],
+    rules: {
       'no-restricted-imports': [
         'error',
         {
-          // A missing chunk must show a reload, never an empty screen or a dead button.
+          ...SHARED_GESTURES,
           paths: [
             {
               name: 'vue',
               importNames: ['defineAsyncComponent'],
               message:
                 'Use asyncGameView or asyncGameDialog from src/services/asyncGameView.js, which offer a reload when the download fails.',
-            },
-          ],
-          patterns: [
-            {
-              group: ['three/addons/controls/*', 'three/examples/jsm/controls/*'],
-              message:
-                'Settlement maps share one gesture set: use createTownControls from src/game/town/TownControls.js.',
             },
           ],
         },
