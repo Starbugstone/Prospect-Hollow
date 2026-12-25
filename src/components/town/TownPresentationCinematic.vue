@@ -84,7 +84,7 @@ watch(
 }
 .presentation-caption {
   position: absolute;
-  bottom: 8vh;
+  bottom: max(8vh, env(safe-area-inset-bottom));
   left: max(8%, env(safe-area-inset-left));
   right: max(8%, env(safe-area-inset-right));
   text-shadow: 0 2px 5px #18242a;
