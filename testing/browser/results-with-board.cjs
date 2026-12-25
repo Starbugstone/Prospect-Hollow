@@ -11,7 +11,8 @@
 // after a failed stylesheet; without a connection it offers the reload too. Last, a puzzle
 // that arrives from another window already won must show one notice until its results load, and
 // offer the reload when they cannot.
-// On a phone held sideways, the chests and the results must stay clear of the notch.
+// On a phone held sideways, the chests and the results must stay clear of the notch, and each
+// chest shows its heading and its prize without scrolling.
 // A connection lost before the pictures arrive is not covered.
 // Run it on a production build: serve `dist` with `vite preview` in place of the dev server in
 // docs/deep-mine-levels.md#board-motion-check. ONLY=lost-phone-fr runs one case. Captures and
@@ -44,6 +45,7 @@ const CASES = [
   { name: 'lost-desktop-reduced', viewport: desktop, connection: 'lost', ...still },
   { name: 'notch-reduced', viewport: sideways, insets: NOTCH, ...still },
   { name: 'notch-fr-reduced', viewport: sideways, insets: NOTCH, ...french, ...still },
+  { name: 'notch-wide-fr', viewport: { width: 844, height: 390 }, insets: NOTCH, ...french },
   { name: 'dropout-script', viewport: phone, block: SCRIPT, back: true, opens: true },
   { name: 'blocked-script', viewport: phone, block: SCRIPT },
   { name: 'dropout-style-fr', viewport: phone, block: STYLE, back: true, ...french },
@@ -144,10 +146,12 @@ async function journeyStyled(page, name, place) {
   assert.deepEqual(found, { row: 'flex', stamp: '5px' }, `${name}: chapter gift in ${place}`);
 }
 
-// Everything the player reads or taps in `root`, scrolled to, lies between the insets.
-async function clearOfNotch(page, name, insets, root) {
+// Everything the player reads or taps in `root` lies between the insets, scrolled to or, in
+// the chest opening's `stage`, already in view.
+async function clearOfNotch(page, name, insets, root, stage = null) {
   const { count, hidden } = await page.evaluate(
-    ({ insets, root }) => {
+    ({ insets, root, stage }) => {
+      const view = stage && document.querySelector(stage).getBoundingClientRect();
       const parts = [...document.querySelectorAll(`${root} *`)].filter(
         (node) =>
           node.checkVisibility() &&
@@ -155,18 +159,19 @@ async function clearOfNotch(page, name, insets, root) {
             [...node.childNodes].some((child) => child.nodeType === 3 && child.data.trim())),
       );
       const hidden = parts.flatMap((node) => {
-        node.scrollIntoView({ block: 'end' });
-        const { left, right } = node.getBoundingClientRect();
-        return left >= insets.left && right <= innerWidth - insets.right
+        if (!view) node.scrollIntoView({ block: 'end' });
+        const { left, right, top, bottom } = node.getBoundingClientRect();
+        const inView = !view || (top >= view.top - 1 && bottom <= view.bottom + 1);
+        return inView && left >= insets.left && right <= innerWidth - insets.right
           ? []
-          : [`${node.tagName}.${node.className}: ${left}–${right}`];
+          : [`${node.tagName}.${node.className}: ${left}–${right}, ${top}–${bottom}`];
       });
       return { count: parts.length, hidden };
     },
-    { insets, root },
+    { insets, root, stage },
   );
   assert(count > 0, `${name}: nothing in ${root}`);
-  assert.deepEqual(hidden, [], `${name}: under the notch in ${root}`);
+  assert.deepEqual(hidden, [], `${name}: hidden in ${root}`);
 }
 
 async function won(page, { name, connection, reducedMotion, insets }) {
@@ -253,9 +258,13 @@ async function won(page, { name, connection, reducedMotion, insets }) {
       timeout: 5000,
     });
   await focused('.chest-trigger');
-  if (insets)
-    for (const part of ['.chest-topbar', '.chest-announcement', '.chest-value'])
-      await clearOfNotch(page, name, insets, part);
+  const chestInView = async (...parts) => {
+    if (!insets) return;
+    await clearOfNotch(page, name, insets, '.chest-topbar');
+    await clearOfNotch(page, name, insets, '.chest-controls');
+    for (const part of parts) await clearOfNotch(page, name, insets, part, '.chest-stage');
+  };
+  await chestInView('.chest-announcement', '.chest-trigger');
   const chests = await page.evaluate(() => window.stores().get('game').levelRewards.length);
   assert(chests > 0, `${name}: no chest was won`);
   for (let index = 0; index < chests; index++) {
@@ -274,6 +283,7 @@ async function won(page, { name, connection, reducedMotion, insets }) {
       await page.waitForTimeout(700);
       styles.opened = await computedStyles(page);
       await page.screenshot({ path: `${OUTPUT}/${name}-2-opened.png` });
+      await chestInView('.chest-announcement', '.slot-result');
     }
     await focused('.slot-machine');
     await page.locator('.slot-machine').click();
@@ -281,6 +291,7 @@ async function won(page, { name, connection, reducedMotion, insets }) {
   await focused('#victory-title');
   await page.waitForTimeout(700);
   styles.results = await computedStyles(page);
+  await page.screenshot({ path: `${OUTPUT}/${name}-3-results.png` });
   // A phone held sideways has no room for the chapter gift.
   if (!insets) await journeyStyled(page, name, 'dialog[open]');
   else {
@@ -291,9 +302,7 @@ async function won(page, { name, connection, reducedMotion, insets }) {
     });
     assert(foot >= insets.bottom, `${name}: ${foot} px under the results`);
     await page.screenshot({ path: `${OUTPUT}/${name}-3-results-end.png` });
-    await page.locator('dialog[open]').evaluate((node) => (node.scrollTop = 0));
   }
-  await page.screenshot({ path: `${OUTPUT}/${name}-3-results.png` });
   const cues = await page.evaluate(() => [...window.cues]);
   const lateAfterWin = [...late];
 
@@ -324,6 +333,24 @@ async function won(page, { name, connection, reducedMotion, insets }) {
   return { name, chests, firstFrameMs: frames[0].ms, cues: cues.length };
 }
 
+// What the puzzle paid: the supplies and coins the player owns, and the claim of each chest.
+const rewards = (page) =>
+  page.evaluate((id) => {
+    const campaign = window.stores().get('campaign');
+    return {
+      won: !!campaign.records[id],
+      run: campaign.settledRun,
+      unopened: campaign.pendingChests.length,
+      coins: campaign.town.coins,
+      hammers: campaign.builderHammers,
+      powers: campaign.powers.map(({ id, quantity }) => `${id} ${quantity}`),
+      claims: campaign.integrity.actions
+        .filter(({ kind }) => kind === 'chest-claim')
+        .map(({ data }) => data.chestId)
+        .sort(),
+    };
+  }, LEVEL);
+
 // The notice becomes an alert over the mine with the focus on its button. The reload leads to
 // the village, where the win and its chests are kept, and the mine opens again.
 async function resultsBlocked(page, name) {
@@ -345,14 +372,17 @@ async function resultsBlocked(page, name) {
       assert(await reload.evaluate((node) => node === document.activeElement), `${name}: ${key}`);
   }
   await page.screenshot({ path: `${OUTPUT}/${name}.png` });
+  // Opening the town claimed both chests of the win, each once.
+  const paid = await rewards(page);
+  assert(paid.won && !paid.unopened, `${name}: ${JSON.stringify(paid)}`);
+  assert.deepEqual(paid.claims, [`${paid.run}-score`, `${paid.run}-speed`]);
   await page.unroute(SCRIPT);
   await reload.click();
   await page.locator('.town-tab-mine').waitFor({ timeout: 90000 });
-  const kept = await page.evaluate((id) => {
-    const campaign = window.stores().get('campaign');
-    return { won: !!campaign.records[id], unopened: campaign.pendingChests.length };
-  }, LEVEL);
-  assert.deepEqual(kept, { won: true, unopened: 0 }, `${name}: after the reload`);
+  assert.deepEqual(await rewards(page), paid, `${name}: after the reload`);
+  await page.reload({ timeout: 90000 });
+  await page.locator('.town-tab-mine').waitFor({ timeout: 90000 });
+  assert.deepEqual(await rewards(page), paid, `${name}: after another reload`);
   await enterMine(page);
   await boardReady(page, LEVEL + 1);
   return { name };
@@ -367,6 +397,11 @@ async function arrivesWon(page, { name, block }) {
     const game = window.stores().get('game');
     game.board = game.board.map((gem) => (gem?.type === 'relic' ? null : gem));
     Object.assign(game, { remainingLayers: 0, oreOrders: [] });
+    // Both chests: enough points, in time.
+    game.score = game.objectives.find(({ type }) => type === 'score').target;
+    game.playClock.elapsed = game.speedTargetMs * 0.8;
+    game.playClock.started = true;
+    game.syncRunClock(false);
     game.completeLevel();
     return game.captureHandoff();
   });
@@ -429,12 +464,12 @@ async function arrivesWon(page, { name, block }) {
   }
   await page.screenshot({ path: `${OUTPUT}/${name}.png` });
   release();
-  await page.locator('dialog[open] .chest-trigger, dialog[open] #victory-title').first().waitFor();
+  // Opening the town claimed the chests, so the results say what they gave.
+  await page.locator('dialog[open] #victory-title').waitFor();
+  assert.equal(await page.locator('.chest-trigger').count(), 0);
   assert.equal(await page.locator(NOTICE).count(), 0);
+  await page.screenshot({ path: `${OUTPUT}/${name}-results.png` });
   // The next puzzle gets a board that can be played.
-  const skip = page.locator('.arcade-skip');
-  if (await skip.isVisible()) await skip.click();
-  await page.locator('#victory-title').waitFor();
   await page.locator('.result-destinations button').first().click();
   await page.waitForFunction(
     (id) => {
