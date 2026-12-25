@@ -113,19 +113,24 @@ async function blocked(page, { name, block, locale, back, opens }) {
     }
   }
   await status.waitFor({ timeout: 30000 });
-  const game = await page.evaluate(() => {
-    const { renderer, moves, levelCleared } = window.stores().get('game');
-    return { board: !!renderer, moves, levelCleared };
+  const puzzle = await page.evaluate(() => {
+    const { renderer, moves, levelCleared, runId } = window.stores().get('game');
+    return { runId, begun: { board: !!renderer, moves, levelCleared } };
   });
-  assert.deepEqual(game, { board: false, moves: 0, levelCleared: false }, `${name}: play began`);
+  assert.deepEqual(
+    puzzle.begun,
+    { board: false, moves: 0, levelCleared: false },
+    `${name}: play began`,
+  );
   await page.screenshot({ path: `${OUTPUT}/${name}.png` });
   if (!back) await page.unroute(block);
   await status
     .getByRole('button', { name: locale ? 'Recharger le jeu' : 'Reload the game' })
     .click();
   await page.locator(NOTICE).first().waitFor({ state: 'hidden' });
-  await enterMine(page);
+  // The reload keeps the unfinished puzzle (puzzleKeeper.js), so the mine opens by itself.
   await boardReady(page);
+  assert.equal(await page.evaluate(() => window.stores().get('game').runId), puzzle.runId, name);
   return { name, refused, second: 'offered the reload' };
 }
 
