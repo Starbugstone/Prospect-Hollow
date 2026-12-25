@@ -266,7 +266,7 @@ import {
   nextGoal,
   buildingIndicators,
 } from '../../game/town/TownRules';
-import { t, locale } from '../../i18n';
+import { t, shownLanguage } from '../../i18n';
 const props = defineProps({
   readOnly: Boolean,
   // Buildings a read-only visitor may still tap, for example to collect the saloon.
@@ -884,7 +884,7 @@ const visibilityChanged = () => {
   scene?.setMotion(motionEnabled());
 };
 watch(
-  () => [props.liveVisitors, props.liveVisitorTownId, props.reducedMotion, locale.value],
+  () => [props.liveVisitors, props.liveVisitorTownId, props.reducedMotion, shownLanguage()],
   () => {
     // The app's reduced-motion setting, the one value both maps read (d.reducedMotion).
     scene?.setReducedMotion(props.reducedMotion);
@@ -1012,7 +1012,7 @@ watch(
     props.town.completedRuns,
     props.nextLevel,
     props.construction?.serial,
-    locale.value,
+    shownLanguage(),
   ],
   update,
 );

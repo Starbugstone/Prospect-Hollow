@@ -40,6 +40,7 @@ import {
   plaqueDefinition,
 } from '../src/game/town/TownPersonalisation';
 import { TownScenery } from '../src/game/town/TownScenery';
+import { setLocale } from '../src/i18n';
 import { TownStatics } from '../src/game/town/TownStatics';
 import { sceneryObstacles } from '../src/game/town/TownNavigation';
 import { PLOTS } from '../src/game/town/TownLayout';
@@ -600,6 +601,25 @@ describe('Personalisation rendering', () => {
     expect(d.motions.filter((m) => m === motion)).toHaveLength(1);
     scenery.dispose(d);
     expect(d.motions).not.toContain(motion);
+  });
+  it('paints the mine plaque again in the player’s language', () => {
+    const town = createTown();
+    town.personalisation.plaques.mine = 'player-alpha';
+    town.displayDistinctions = { 'player-alpha': {} };
+    const d = fixture(town),
+      scenery = new TownScenery();
+    d.motions = [];
+    scenery.update(d, town);
+    const plaque = scenery.entries.get('mine-plaque').group;
+    expect(plaque).toBeTruthy();
+    try {
+      setLocale('fr');
+      expect(scenery.update(d, town)).toContain('mine-plaque');
+      expect(scenery.entries.get('mine-plaque').group).not.toBe(plaque);
+    } finally {
+      setLocale('en');
+      scenery.dispose(d);
+    }
   });
   it('draws moving monument and mine parts as a few shared instances, never stale ones', () => {
     const town = createTown();
