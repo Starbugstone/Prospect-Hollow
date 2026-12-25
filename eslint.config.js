@@ -38,22 +38,33 @@ export const MAP_OVERLAY_FILES = [
 export const MAP_OVERLAY_ELEMENTS = ['details', 'summary', 'ul', 'ol', 'select', 'dialog'];
 const MAP_OVERLAY_MESSAGE =
   'Map overlays hold only labels and action buttons. Put lists, dropdowns and letters in the Build, Story or More tabs.';
-// The same elements behind a component: <component :is="…"> and GameViewStatus's `cover`,
-// which makes it a dialog over the whole screen.
-const BIND = 'VAttribute[directive=true][key.name.name="bind"]';
-const COVER = [
-  'VAttribute[directive=false][key.name="cover"]',
-  `${BIND}[key.argument.name="cover"]`,
-];
-const NAMES = MAP_OVERLAY_ELEMENTS.join('|');
-const DYNAMIC = [
-  `VElement[rawName="component"] > VStartTag > ${BIND}[key.argument.name="is"] Literal[value=/^(${NAMES})$/]`,
-  `VElement[rawName="component"] > VStartTag > VAttribute[directive=false][key.name="is"][value.value=/^(${NAMES})$/]`,
-];
-const hiddenOverlays = (selectors) => [
-  'error',
-  ...selectors.map((selector) => ({ selector, message: MAP_OVERLAY_MESSAGE })),
-];
+// The same elements behind a component. A <component> may only become a fixed tag that is
+// allowed here or a component named below; GameViewStatus may not take `cover`, which makes it a
+// dialog. Neither may take a spread or a computed prop, which could hide both. Out of reach:
+// h() and asyncGameView(…, { cover: true }) in a script, which only App.vue uses, outside the maps.
+const KNOWN_COMPONENTS = 'settlementMap|TownIcon';
+const FIXED = `Literal[value=/^(?!(${MAP_OVERLAY_ELEMENTS.join('|')})$)/]`;
+const ALLOWED = `${FIXED}, Identifier[name=/^(${KNOWN_COMPONENTS})$/]`;
+const props = (tag) => `VElement[name=/^${tag}$/] > VStartTag > VAttribute`;
+const BOUND = '[directive=true][key.name.name="bind"]';
+const NOTICE = 'game-?view-?status';
+// `choice` narrows which conditional tags are checked.
+const hiddenOverlays = (choice = '') => {
+  const is = `${props('component')}${BOUND}[key.argument.name="is"] > VExpressionContainer >`;
+  const branch = (side) => `${is} ConditionalExpression${choice} > .${side}:not(${ALLOWED})`;
+  return [
+    'error',
+    ...[
+      `${props(NOTICE)}[directive=false][key.name="cover"]`,
+      `${props(NOTICE)}${BOUND}[key.argument.name="cover"]:not([value.expression.value=false])`,
+      `${props(`(component|${NOTICE})`)}${BOUND}:not([key.argument.type="VIdentifier"])`,
+      `${props('component')}[directive=false][key.name="is"][value.value=/^(${MAP_OVERLAY_ELEMENTS.join('|')})$/]`,
+      `${is} :not(${ALLOWED}, ConditionalExpression)`,
+      branch('consequent'),
+      branch('alternate'),
+    ].map((selector) => ({ selector, message: MAP_OVERLAY_MESSAGE })),
+  ];
+};
 
 // Correctness rules only; Prettier owns formatting.
 export default [
@@ -149,12 +160,16 @@ export default [
           message: MAP_OVERLAY_MESSAGE,
         })),
       ],
-      'vue/no-restricted-syntax': hiddenOverlays([...COVER, ...DYNAMIC]),
+      'vue/no-restricted-syntax': hiddenOverlays(),
     },
   },
   {
-    // The notice itself chooses between a section and, with `cover`, a dialog.
+    // The notice's own root: a dialog with `cover`, a section without.
     files: ['src/components/GameViewStatus.vue'],
-    rules: { 'vue/no-restricted-syntax': hiddenOverlays(COVER) },
+    rules: {
+      'vue/no-restricted-syntax': hiddenOverlays(
+        ':not([test.name="cover"][consequent.value="dialog"][alternate.value="section"])',
+      ),
+    },
   },
 ];

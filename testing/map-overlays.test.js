@@ -81,10 +81,8 @@ describe('Map overlays hold only labels, action buttons and the header', () => {
   const { frame, drawn, files, unresolved } = overlays();
   const eslint = new ESLint();
   // What the overlay rules say about a piece of template drawn over a map.
-  async function complaints(template) {
-    const [{ messages }] = await eslint.lintText(`<template>${template}</template>\n`, {
-      filePath: 'src/components/town/TownMoonView.vue',
-    });
+  async function complaints(source, filePath = 'src/components/town/TownMoonView.vue') {
+    const [{ messages }] = await eslint.lintText(source, { filePath });
     return messages.filter(
       ({ ruleId, fatal }) => fatal || /^vue\/no-restricted-(html-elements|syntax)$/.test(ruleId),
     );
@@ -122,21 +120,44 @@ describe('Map overlays hold only labels, action buttons and the header', () => {
 
   // TownView holds the tabs too, so ESLint checks its map frame here.
   it('hides no list, dropdown or letter behind a component in the map frame', async () => {
-    expect(await complaints(frame.loc.source)).toEqual([]);
+    expect(await complaints(`<template>${frame.loc.source}</template>\n`)).toEqual([]);
   });
 
   it.each([
     ['<GameViewStatus cover />', 1],
+    ['<game-view-status cover />', 1],
     ['<GameViewStatus :cover="!graphicsReady" />', 1],
+    ['<GameViewStatus v-bind="{ cover: true }" />', 1],
+    ['<GameViewStatus :[name]="true" />', 1],
     ["<component :is=\"open ? 'dialog' : 'section'\" />", 1],
+    ["<component :is=\"open ? 'div' : 'ul'\" />", 1],
+    ['<Component :is="\'dialog\'" />', 1],
+    ['<component :is="`dialog`" />', 1],
+    ['<component :is="panel" />', 1],
+    ['<component v-bind="{ is: \'dialog\' }" />', 1],
     ['<component is="ul" />', 1],
     ['<dialog />', 1],
     ['<GameViewStatus v-if="!graphicsReady" label="Preparing your village…" />', 0],
-    ["<component :is=\"open ? 'section' : 'div'\" />", 0],
+    ['<GameViewStatus :cover="false" />', 0],
+    ['<TownCrest cover />', 0],
+    ["<component :is=\"mode === 'summary' ? 'section' : 'div'\" />", 0],
+    ['<component :is="image ? \'img\' : TownIcon" />', 0],
   ])('checks %s', async (overlay, found) => {
     // The same frame with this in it.
     const end = frame.loc.source.lastIndexOf('</');
     const source = `${frame.loc.source.slice(0, end)}${overlay}${frame.loc.source.slice(end)}`;
-    expect(await complaints(source)).toHaveLength(found);
+    expect(await complaints(`<template>${source}</template>\n`)).toHaveLength(found);
+  });
+
+  // Only its root may turn into a dialog.
+  it.each([
+    ['', 0],
+    ['<component :is="\'ul\'" />', 1],
+    ["<component :is=\"failed ? 'dialog' : 'section'\" />", 1],
+    ['<ul></ul>', 1],
+  ])('checks the notice with %s in it', async (inside, found) => {
+    const file = 'src/components/GameViewStatus.vue';
+    const notice = readFileSync(file, 'utf8').replace('<h2>', `${inside}<h2>`);
+    expect(await complaints(notice, file)).toHaveLength(found);
   });
 });
