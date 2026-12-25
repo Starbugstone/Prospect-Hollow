@@ -2171,6 +2171,28 @@ html:has(.town-museum[open]) {
   font-weight: 700;
   cursor: pointer;
 }
+/* Why the flat map stands here, with the reload. On a phone it takes the title's row, so the
+   header keeps its two rows. */
+.town-moon-reload {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  max-width: 460px;
+  padding-left: 12px;
+  border-radius: 10px;
+  background: #fff1cf;
+  color: #6b4a10;
+  font: 600 12px/1.25 system-ui;
+  pointer-events: auto;
+}
+.town-moon-reload .town-moon-back {
+  flex-shrink: 0;
+}
+@media (max-width: 599px) {
+  .town-moon-header:has(.town-moon-reload) .town-moon-title {
+    display: none;
+  }
+}
 .town-moon-title .town-moon {
   width: 26px;
   height: 26px;

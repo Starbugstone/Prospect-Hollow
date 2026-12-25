@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { nextTick } from 'vue';
+import { inject, nextTick } from 'vue';
 import { createTown } from '../src/data/town';
+import { KEEP_PROGRESS } from '../src/composables/usePageReload';
 import { freshProfile } from '../src/stores/campaignStore';
 
 const { scheduled } = vi.hoisted(() => ({ scheduled: vi.fn() }));
@@ -14,7 +15,7 @@ vi.mock('../src/services/recoveryStore', () => ({
 const settle = async () => {
   for (let i = 0; i < 8; i++) await nextTick();
 };
-let full, unmount, campaign, game, townStorage;
+let full, unmount, campaign, game, townStorage, keepProgress;
 
 const remote = (revision, coins) => ({
   townId: '11111111-1111-4111-8111-111111111111',
@@ -76,9 +77,21 @@ beforeEach(async ({ task }) => {
   const pinia = createPinia();
   setActivePinia(pinia);
   let shell;
-  const Root = clientComponent(CloudRoot, 'src/components/CloudRoot.vue', '<p></p>', (state) => {
-    shell = state;
-  });
+  const Root = clientComponent(
+    CloudRoot,
+    'src/components/CloudRoot.vue',
+    '<AccountPanel />',
+    (state) => {
+      shell = state;
+      // Any view below the shell can ask it to keep the player's progress.
+      state.AccountPanel = {
+        setup() {
+          keepProgress = inject(KEEP_PROGRESS);
+          return () => null;
+        },
+      };
+    },
+  );
   ({ unmount } = mountComponent(Root, {}, { pinia }));
   campaign = (await import('../src/stores/campaignStore')).useCampaignStore();
   game = (await import('../src/stores/gameStore')).useGameStore();
@@ -116,6 +129,16 @@ it('looks for a waiting cloud copy when saving recovers and when a puzzle ends',
   await settle();
   expect(campaign.saveWarning).toBe('');
   expect(looks.at(-1)).toBe(true);
+});
+
+it('stores the open town before a page reload, or says that it cannot', async () => {
+  expect(keepProgress()).toBe(true);
+  failSaving();
+  full = true;
+  expect(keepProgress()).toBe(false);
+  full = false;
+  expect(keepProgress()).toBe(true);
+  expect(campaign.saveWarning).toBe('');
 });
 
 it('saves again before a sync, so a newer cloud save can load after a failed save', async () => {

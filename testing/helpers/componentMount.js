@@ -113,12 +113,13 @@ export function clientComponent(component, path, template = sfc(path).template.c
   };
 }
 
-/** Mounts `component` with `props`; returns the root node and an `unmount`. */
-export function mountComponent(component, props = {}, { pinia } = {}) {
+/** Mounts `component` with `props`; returns the root node and an `unmount`. `provide` holds injections. */
+export function mountComponent(component, props = {}, { pinia, provide = {} } = {}) {
   const root = node('root');
   const app = renderer.createApp({ render: () => h(component, props) });
   app.provide(ssrContextKey, { modules: new Set() });
   if (pinia) app.use(pinia);
+  for (const [key, value] of Object.entries(provide)) app.provide(key, value);
   app.mount(root);
   return { root, unmount: () => app.unmount() };
 }

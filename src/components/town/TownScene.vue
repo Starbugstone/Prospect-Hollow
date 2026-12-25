@@ -18,12 +18,12 @@
     <div v-if="unavailable" class="town-graphics-unavailable" role="alert" :inert="covered">
       <strong v-if="needsReload">{{ t('This view could not load') }}</strong>
       <p v-if="needsReload">
-        {{ t('Your saved progress has been kept. Reload the page to try again.') }}
+        {{ t(notice || 'Your saved progress has been kept. Reload the page to try again.') }}
       </p>
       <p v-else>{{ t('The village needs 3D graphics, which could not start on this device.') }}</p>
       <span>
-        <button v-if="needsReload" type="button" @click="reloadPage">
-          {{ t('Reload the game') }}
+        <button v-if="needsReload" type="button" :disabled="checking" @click="reload">
+          {{ t(reloadLabel) }}
         </button>
         <button v-else type="button" @click="retryGraphics">{{ t('Try again') }}</button>
         <button v-if="!readOnly" type="button" @click="$emit('mine')">
@@ -265,6 +265,7 @@ import { dressSpaceHelmet } from '../../game/town/TownSpaceHelmet';
 import { createTapGesture, keyboardActivation } from '../../game/town/TownTapGesture';
 import { cameraKeyAction } from '../../game/town/TownCameraKeys';
 import { useGraphicsRecovery } from '../../composables/useGraphicsRecovery';
+import { usePageReload } from '../../composables/usePageReload';
 import { useMapPresentation } from '../../composables/useMapPresentation';
 import {
   constructionVisual,
@@ -812,7 +813,7 @@ function showUnavailable(error) {
   if (props.raid) emit('raid-phase', 'The raid has passed');
   console.warn('3D town unavailable.', error);
 }
-const reloadPage = () => location.reload();
+const { reload, checking, notice, label: reloadLabel } = usePageReload();
 function retryGraphics() {
   unavailable.value = false;
   resetSceneState();

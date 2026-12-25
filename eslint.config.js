@@ -45,6 +45,12 @@ const SHARED_GESTURES = {
     },
   ],
 };
+const USE_ASYNC_GAME_VIEW =
+  'Use asyncGameView or asyncGameDialog from src/services/asyncGameView.js, which offer a reload when the download fails.';
+const RECOVERING_VIEWS = {
+  paths: [{ name: 'vue', importNames: ['defineAsyncComponent'], message: USE_ASYNC_GAME_VIEW }],
+};
+const COMPONENT_IMPORT = 'ImportExpression[source.value=/\\.vue$/]';
 // Correctness rules only; Prettier owns formatting.
 export default [
   {
@@ -86,29 +92,45 @@ export default [
     // A missing chunk must show a reload, never an empty screen or a dead button.
     files: ['src/**/*.{js,vue}'],
     rules: {
-      'no-restricted-imports': [
+      'no-restricted-imports': ['error', { ...SHARED_GESTURES, ...RECOVERING_VIEWS }],
+    },
+  },
+  {
+    // The two files that wrap defineAsyncComponent, and the one that wraps OrbitControls.
+    files: ['src/services/asyncGameView.js', 'src/services/publicPages.js'],
+    rules: { 'no-restricted-imports': ['error', SHARED_GESTURES] },
+  },
+  {
+    files: ['src/game/town/TownControls.js'],
+    rules: { 'no-restricted-imports': ['error', RECOVERING_VIEWS] },
+  },
+  {
+    // main.js only warms the cache; the admin panel has its own notice.
+    files: ['src/**/*.{js,vue}'],
+    ignores: ['src/main.js', 'src/admin/**'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...[
+          `:not(ArrowFunctionExpression) > ${COMPONENT_IMPORT}`,
+          `:not(CallExpression) > ArrowFunctionExpression > ${COMPONENT_IMPORT}`,
+          `CallExpression[callee.name!=/^(asyncGameView|asyncGameDialog|lazyPage|sharedLoader)$/] > ArrowFunctionExpression > ${COMPONENT_IMPORT}`,
+        ].map((selector) => ({ selector, message: USE_ASYNC_GAME_VIEW })),
+      ],
+      'no-restricted-properties': [
         'error',
         {
-          ...SHARED_GESTURES,
-          paths: [
-            {
-              name: 'vue',
-              importNames: ['defineAsyncComponent'],
-              message:
-                'Use asyncGameView or asyncGameDialog from src/services/asyncGameView.js, which offer a reload when the download fails.',
-            },
-          ],
+          object: 'location',
+          property: 'reload',
+          message:
+            'Use usePageReload from src/composables/usePageReload.js, which keeps the game while the page cannot be reached or progress is not saved.',
         },
       ],
     },
   },
   {
-    files: [
-      'src/game/town/TownControls.js',
-      'src/services/asyncGameView.js',
-      'src/services/publicPages.js',
-    ],
-    rules: { 'no-restricted-imports': 'off' },
+    files: ['src/composables/usePageReload.js'],
+    rules: { 'no-restricted-properties': 'off' },
   },
   {
     // Puzzles replay from a seed and the player's moves: rules roll gameRandom. Animation may use Math.random.

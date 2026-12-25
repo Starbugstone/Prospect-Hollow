@@ -51,7 +51,11 @@ it.each(['/privacy', '/visit#town=abc'])(
     expect(nodeText(status)).toContain('This view could not load');
     const reload = findNode(status, (entry) => entry.type === 'button');
     expect(nodeText(reload)).toBe('Reload the game');
-    reload.props.onClick();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: true })),
+    );
+    await reload.props.onClick();
     expect(location.reload).toHaveBeenCalledOnce();
   },
 );

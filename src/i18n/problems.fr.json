@@ -93,5 +93,8 @@
   "This save cannot be exported by this version of the game.": "Cette sauvegarde ne peut pas être exportée par cette version du jeu.",
   "You found another town's astronaut recently. Come back later.": "Vous avez trouvé l’astronaute d’une autre ville récemment. Revenez plus tard.",
   "You found another town's wandering pair recently. Come back later.": "Vous avez trouvé le duo vagabond d’une autre ville récemment. Revenez plus tard.",
-  "A visitor found this town's wandering pair recently. Come back later.": "Un visiteur a trouvé le duo vagabond de cette ville récemment. Revenez plus tard."
+  "A visitor found this town's wandering pair recently. Come back later.": "Un visiteur a trouvé le duo vagabond de cette ville récemment. Revenez plus tard.",
+  "The game cannot be reached right now. Check your connection, then try again.": "Le jeu est injoignable pour le moment. Vérifiez votre connexion, puis réessayez.",
+  "Your latest progress is not saved, and a reload would lose it. Free some storage space on this device, or reload anyway.": "Vos derniers progrès ne sont pas sauvegardés et un rechargement les perdrait. Libérez de l’espace de stockage sur cet appareil, ou rechargez quand même.",
+  "Reload anyway": "Recharger quand même"
 }

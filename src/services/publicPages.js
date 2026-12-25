@@ -1,12 +1,13 @@
 import { defineAsyncComponent, h } from 'vue';
 import GameViewStatus from '../components/GameViewStatus.vue';
 import { isPrivacyRoute, isVisitRoute } from './appRoute';
+import { loadCode } from './loadCode';
 
 // A page chunk can fail to load, for example a chunk that a release replaced. The reload
 // notice ships with startup, so it still shows when the page's own chunk is missing.
 const lazyPage = (loader) =>
   defineAsyncComponent({
-    loader,
+    loader: () => loadCode(loader),
     timeout: 15000,
     errorComponent: { render: () => h(GameViewStatus, { failed: true }) },
   });

@@ -217,21 +217,18 @@
       <button ref="backButton" type="button" class="town-moon-back" @click="emit('close')">
         <span aria-hidden="true">←</span> {{ t('Back to the valley') }}
       </button>
-      <!-- The flat map stands in for 3D code that could not be downloaded. -->
-      <button
-        v-if="needsReload"
-        type="button"
-        class="town-moon-back"
-        :title="t('This view could not load')"
-        @click="reloadPage"
-      >
-        {{ t('Reload the game') }}
-      </button>
       <div class="town-moon-title">
         <TownMoon :lights="moon.lights" />
         <strong>{{ t('New Hollow') }}</strong>
         <span>{{ t('{count} homesteads', { count: moon.homesteads }) }}</span>
         <TownMoonstoneBalance :town="town" />
+      </div>
+      <!-- The flat map stands in for 3D code that could not be downloaded. -->
+      <div v-if="needsReload" class="town-moon-reload" role="alert">
+        <span>{{ t(notice || 'This view could not load') }}</span>
+        <button type="button" class="town-moon-back" :disabled="checking" @click="reload">
+          {{ t(reloadLabel) }}
+        </button>
       </div>
     </header>
   </section>
@@ -303,6 +300,7 @@ import TownMoonConstruction from './TownMoonConstruction.vue';
 import { cameraKeyAction } from '../../game/town/TownCameraKeys';
 import { keyboardActivation } from '../../game/town/TownTapGesture';
 import { useGraphicsRecovery } from '../../composables/useGraphicsRecovery';
+import { usePageReload } from '../../composables/usePageReload';
 import { useMapPresentation } from '../../composables/useMapPresentation';
 import { QUIET_STONE, quietStoneLabel, signalAnswered, starMap } from '../../data/quietSignal';
 import { t } from '../../i18n';
@@ -633,7 +631,7 @@ const recovery = useGraphicsRecovery({
   },
 });
 const { canvasVersion, needsReload } = recovery;
-const reloadPage = () => location.reload();
+const { reload, checking, notice, label: reloadLabel } = usePageReload();
 async function start() {
   try {
     const { MoonScene } = await recovery.load(() => import('../../game/town/moon/MoonScene'));

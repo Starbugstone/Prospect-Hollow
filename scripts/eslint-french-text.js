@@ -63,6 +63,9 @@ export default {
     };
     const script = {
       CallExpression(node) {
+        // The titles of lazily loaded views and dialogs are translated when they show.
+        if (/^asyncGame(View|Dialog)$/.test(node.callee.name) && node.arguments[1])
+          check(node.arguments[1], node.arguments[1]);
         if (node.callee.type !== 'Identifier' || node.callee.name !== 't') return;
         const [message] = node.arguments;
         if (composes(message)) context.report({ node: message, messageId: 'composed' });

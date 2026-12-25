@@ -6,18 +6,19 @@
       {{
         t(
           failed
-            ? 'Your saved progress has been kept. Reload the page to try again.'
+            ? notice || 'Your saved progress has been kept. Reload the page to try again.'
             : 'Your town is saved on this device.',
         )
       }}
     </p>
-    <button v-if="failed" @click="reload">{{ t('Reload the game') }}</button>
+    <button v-if="failed" :disabled="checking" @click="reload">{{ t(reloadLabel) }}</button>
   </section>
 </template>
 <script setup>
+import { usePageReload } from '../composables/usePageReload';
 import { t } from '../i18n';
 defineProps({ label: { type: String, default: 'Loading your town…' }, failed: Boolean });
-const reload = () => location.reload();
+const { reload, checking, notice, label: reloadLabel } = usePageReload();
 </script>
 <style>
 .game-view-status {

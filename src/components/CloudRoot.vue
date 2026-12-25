@@ -151,6 +151,7 @@
     @changed="reload"
     @signed-in="signedIn"
     @email-link-used="emailLink = ''"
+    @link-read="linkRead"
     @recovery="
       accountOpen = false;
       recoveryOpen = true;
@@ -197,6 +198,7 @@ import { syncTownParam } from '../services/appRoute';
 import { receivedDistinctions } from '../data/playerDistinctions';
 import GameIcon from './GameIcon.vue';
 import { asyncGameDialog } from '../services/asyncGameView';
+import { KEEP_PROGRESS } from '../composables/usePageReload';
 const AccountPanel = asyncGameDialog(() => import('./account/AccountPanel.vue'), 'Mayor’s Office');
 const CommunityPanel = asyncGameDialog(
   () => import('./community/CommunityPanel.vue'),
@@ -272,6 +274,11 @@ const recoveryToast = computed(
     !game.sessionActive &&
     (activeMeta.value.conflict || activeMeta.value.desyncNotice) &&
     !recoveryOpen.value,
+);
+// Before a reload: true once the open town is stored, or when there is nothing to store.
+provide(
+  KEEP_PROGRESS,
+  () => !ready.value || campaign.readOnly || !campaign.saveWarning || campaign.save(),
 );
 // Account controls live in the village save pill and the settings drawer.
 provide('cloudAccount', {
@@ -580,6 +587,10 @@ function readLink() {
   if (login) loginLink.value = login;
   if (email) emailLink.value = email;
   accountOpen.value = true;
+}
+// The address keeps an emailed link until the panel has it, so a reload that fetches a
+// missing panel still opens the link.
+function linkRead() {
   history.replaceState(null, '', location.pathname + location.search);
 }
 watch(
