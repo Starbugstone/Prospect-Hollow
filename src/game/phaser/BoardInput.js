@@ -16,9 +16,9 @@ export class BoardInput {
     scene?.input?.on?.('gameout', this.handleOut, this);
   }
   get enabled() {
-    return (
-      this.gameStore.sessionActive && !this.gameStore.levelCleared && !this.gameStore.inputPaused
-    );
+    // Not on a board that is still to be drawn: a swipe begun there would finish on it.
+    const { sessionActive, levelCleared, inputBlocked } = this.gameStore;
+    return sessionActive && !levelCleared && !inputBlocked;
   }
   destroy() {
     for (const [name, handler] of [
