@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 // The puzzle board draws with Phaser and loads with it (game/phaser/loadBoard.js). Whatever
 // the page imports statically downloads before the first screen, so the board's animation
@@ -35,6 +35,28 @@ it('keeps the board renderer out of what the page loads at startup', () => {
   const startup = staticGraph('src/main.js');
   expect(startup).toContain('src/stores/gameStore.js');
   expect(startup.filter((file) => BOARD_ONLY.test(file))).toEqual([]);
+});
+
+it('keeps the chest opening and results out of what the page loads at startup', () => {
+  const startup = staticGraph('src/main.js');
+  for (const name of ['VictoryModal', 'RewardChest'])
+    expect(startup).not.toContain(`src/components/${name}.vue`);
+});
+
+// The board waits for the screen that ends the puzzle, so a lost connection shows "Reload
+// the game" before play and never hides a chest the player has won.
+it('opens the board only once the chest opening and results have loaded', async () => {
+  const victory = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValue({ default: {} });
+  vi.doMock('../src/components/VictoryModal.vue', victory);
+  vi.doMock('../src/components/BoardCanvas.vue', () => ({ default: { board: true } }));
+  const { loadBoard } = await import('../src/game/phaser/loadBoard');
+  await expect(loadBoard()).rejects.toThrow();
+  expect((await loadBoard()).default.board).toBe(true);
+  await loadBoard();
+  expect(victory).toHaveBeenCalledTimes(2);
 });
 
 it('reaches the board renderer through the board chunk', () => {
