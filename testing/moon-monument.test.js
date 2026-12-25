@@ -379,8 +379,26 @@ it.each([
       scene.elapsed += 1.3;
       updateEventCamera(scene);
     }
-    expect(scene.camera.position.distanceTo(pose)).toBeLessThan(1e-9);
-    expect(scene.controls.enabled).toBe(true);
+    const returned = () => {
+      expect(scene.camera.position.distanceTo(pose)).toBeLessThan(1e-9);
+      expect(scene.controls.enabled).toBe(true);
+    };
+    returned();
+    // Also when the unveiling cannot be taken off the map in full.
+    scene.setPresentation(definition);
+    scene.presentationFrame(8);
+    const { effect } = scene.presentation;
+    vi.spyOn(effect, 'dispose').mockImplementationOnce(() => {
+      throw new Error('No scaffold');
+    });
+    expect(() => scene.setPresentation(null)).toThrow('No scaffold');
+    expect(scene.presentation).toBeNull();
+    if (moving) {
+      scene.elapsed += 1.3;
+      updateEventCamera(scene);
+    }
+    returned();
+    effect.dispose();
   },
 );
 
