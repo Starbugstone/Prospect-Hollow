@@ -53,13 +53,13 @@ const CASES = [
 
 // The village behind the mine keeps a hidden notice of its own while its map is not drawn yet.
 const NOTICE = '.game-view-status:visible';
-const boardReady = (page) =>
+const boardReady = (page, level = LEVEL) =>
   page.waitForFunction(
     (id) => {
       const game = window.stores?.()?.get('game');
       return game?.currentLevelId === id && game.renderer?.animator && !game.animationInProgress;
     },
-    LEVEL,
+    level,
     { timeout: 60000 },
   );
 
@@ -281,8 +281,9 @@ async function won(page, { name, connection, reducedMotion, insets }) {
   await focused('#victory-title');
   await page.waitForTimeout(700);
   styles.results = await computedStyles(page);
-  await journeyStyled(page, name, 'dialog[open]');
-  if (insets) {
+  // A phone held sideways has no room for the chapter gift.
+  if (!insets) await journeyStyled(page, name, 'dialog[open]');
+  else {
     await clearOfNotch(page, name, insets, '.arcade-results');
     const foot = await page.locator('.arcade-results').evaluate((node) => {
       node.parentElement.scrollTop = node.parentElement.scrollHeight;
@@ -308,7 +309,7 @@ async function won(page, { name, connection, reducedMotion, insets }) {
   assert(announced.includes('gem-ruby-bronze'), `${name}: announced ${announced}`);
   await page.screenshot({ path: `${OUTPUT}/${name}-4-village.png` });
   await page.locator('.town-tab-build').click();
-  await journeyStyled(page, name, '.town-build-next');
+  if (!insets) await journeyStyled(page, name, '.town-build-next');
   styles.village = await computedStyles(page, '.town-build-next .journey-trail');
   fs.writeFileSync(`${OUTPUT}/${name}-styles.json`, JSON.stringify(styles));
   const expected = reducedMotion
@@ -323,28 +324,37 @@ async function won(page, { name, connection, reducedMotion, insets }) {
   return { name, chests, firstFrameMs: frames[0].ms, cues: cues.length };
 }
 
-// The notice becomes an alert over the mine with the focus on its button, which brings the
-// results back.
+// The notice becomes an alert over the mine with the focus on its button. The reload leads to
+// the village, where the win and its chests are kept, and the mine opens again.
 async function resultsBlocked(page, name) {
   const alert = page.locator('dialog.game-view-status[role=alertdialog]:modal');
   await alert.waitFor({ timeout: 90000 });
   const reload = alert.getByRole('button', { name: 'Recharger le jeu' });
-  for (const key of [null, 'Tab', 'Escape', 'Escape']) {
+  for (const key of [null, 'Escape', 'Escape', 'Tab', 'Shift+Tab']) {
     if (key) await page.keyboard.press(key);
     await page.waitForTimeout(100);
-    assert.equal(await page.locator(NOTICE).count(), 1);
-    assert(await alert.isVisible(), `${name}: after ${key}`);
-    if (key !== 'Tab')
+    const place = await page.evaluate(() => ({
+      notices: [...document.querySelectorAll('.game-view-status')].filter((node) =>
+        node.checkVisibility(),
+      ).length,
+      modal: !!document.querySelector('.game-view-status:modal'),
+      mine: !!document.activeElement.closest('.app-shell > :not(.game-view-status)'),
+    }));
+    assert.deepEqual(place, { notices: 1, modal: true, mine: false }, `${name}: after ${key}`);
+    if (!key?.includes('Tab'))
       assert(await reload.evaluate((node) => node === document.activeElement), `${name}: ${key}`);
-    else await page.keyboard.press('Shift+Tab');
   }
   await page.screenshot({ path: `${OUTPUT}/${name}.png` });
   await page.unroute(SCRIPT);
   await reload.click();
-  await page
-    .locator('dialog[open] .chest-trigger, dialog[open] #victory-title')
-    .first()
-    .waitFor({ timeout: 90000 });
+  await page.locator('.town-tab-mine').waitFor({ timeout: 90000 });
+  const kept = await page.evaluate((id) => {
+    const campaign = window.stores().get('campaign');
+    return { won: !!campaign.records[id], unopened: campaign.pendingChests.length };
+  }, LEVEL);
+  assert.deepEqual(kept, { won: true, unopened: 0 }, `${name}: after the reload`);
+  await enterMine(page);
+  await boardReady(page, LEVEL + 1);
   return { name };
 }
 
@@ -477,7 +487,7 @@ async function check(browser, entry) {
     const page = await context.newPage();
     // The API is absent on a bare server, so only page errors count.
     const errors = pageErrors(page, { consoleErrors: false });
-    const result = await (entry.block ? blocked : entry.arrives ? arrivesWon : won)(page, entry);
+    const result = await (entry.arrives ? arrivesWon : entry.block ? blocked : won)(page, entry);
     if (!entry.block) assert.deepEqual(errors, [], `${entry.name}: page errors`);
     return result;
   } finally {
