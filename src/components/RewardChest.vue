@@ -683,7 +683,7 @@ onBeforeUnmount(clearTimers);
 }
 @media (max-width: 640px) {
   .arcade-chest {
-    padding-inline: max(16px, env(safe-area-inset-left));
+    padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
   }
   .arcade-kicker {
     font-size: 8px;

@@ -443,7 +443,10 @@ const goalText = (source) => {
   width: min(540px, 100%);
   min-height: 100%;
   margin: auto;
-  padding: max(30px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
+  padding-block: max(30px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-bottom));
+  /* The margin beside the centred column already keeps part of a notch free. */
+  padding-inline: max(24px, env(safe-area-inset-left) - max(0px, (100% - 540px) / 2))
+    max(24px, env(safe-area-inset-right) - max(0px, (100% - 540px) / 2));
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -668,7 +671,7 @@ const goalText = (source) => {
 }
 @media (max-height: 700px) {
   .arcade-results {
-    padding-block: 20px;
+    padding-block: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-bottom));
   }
   .victory-stars {
     margin: 6px 0 2px;

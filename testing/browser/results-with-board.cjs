@@ -11,6 +11,7 @@
 // after a failed stylesheet; without a connection it offers the reload too. Last, a puzzle
 // that arrives from another window already won must show one notice until its results load, and
 // offer the reload when they cannot.
+// On a phone held sideways, the chests and the results must stay clear of the notch.
 // A connection lost before the pictures arrive is not covered.
 // Run it on a production build: serve `dist` with `vite preview` in place of the dev server in
 // docs/deep-mine-levels.md#board-motion-check. ONLY=lost-phone-fr runs one case. Captures and
@@ -30,6 +31,8 @@ const OUTPUT = process.env.CAPTURES || 'output/playwright/results-with-board';
 const LEVEL = 37;
 const desktop = { width: 1280, height: 800 };
 const phone = { width: 412, height: 732 };
+const sideways = { width: 568, height: 320 };
+const NOTCH = { top: 0, right: 47, bottom: 21, left: 47 };
 const french = { locale: 'fr-FR' };
 const still = { reducedMotion: 'reduce' };
 const SCRIPT = /\/assets\/VictoryModal-[^/]+\.js$/;
@@ -39,6 +42,8 @@ const CASES = [
   { name: 'slow-phone-fr-reduced', viewport: phone, connection: 'slow', ...french, ...still },
   { name: 'lost-phone-fr', viewport: phone, connection: 'lost', ...french },
   { name: 'lost-desktop-reduced', viewport: desktop, connection: 'lost', ...still },
+  { name: 'notch-reduced', viewport: sideways, insets: NOTCH, ...still },
+  { name: 'notch-fr-reduced', viewport: sideways, insets: NOTCH, ...french, ...still },
   { name: 'dropout-script', viewport: phone, block: SCRIPT, back: true, opens: true },
   { name: 'blocked-script', viewport: phone, block: SCRIPT },
   { name: 'dropout-style-fr', viewport: phone, block: STYLE, back: true, ...french },
@@ -139,10 +144,36 @@ async function journeyStyled(page, name, place) {
   assert.deepEqual(found, { row: 'flex', stamp: '5px' }, `${name}: chapter gift in ${place}`);
 }
 
-async function won(page, { name, connection, reducedMotion }) {
+// Everything the player reads or taps in `root`, scrolled to, lies between the insets.
+async function clearOfNotch(page, name, insets, root) {
+  const { count, hidden } = await page.evaluate(
+    ({ insets, root }) => {
+      const parts = [...document.querySelectorAll(`${root} *`)].filter(
+        (node) =>
+          node.checkVisibility() &&
+          (node.matches('button, summary, img') ||
+            [...node.childNodes].some((child) => child.nodeType === 3 && child.data.trim())),
+      );
+      const hidden = parts.flatMap((node) => {
+        node.scrollIntoView({ block: 'end' });
+        const { left, right } = node.getBoundingClientRect();
+        return left >= insets.left && right <= innerWidth - insets.right
+          ? []
+          : [`${node.tagName}.${node.className}: ${left}–${right}`];
+      });
+      return { count: parts.length, hidden };
+    },
+    { insets, root },
+  );
+  assert(count > 0, `${name}: nothing in ${root}`);
+  assert.deepEqual(hidden, [], `${name}: under the notch in ${root}`);
+}
+
+async function won(page, { name, connection, reducedMotion, insets }) {
   const context = page.context();
   const network = await context.newCDPSession(page);
   await network.send('Network.enable');
+  if (insets) await network.send('Emulation.setSafeAreaInsetsOverride', { insets });
   const waiting = new Set();
   page.on('request', (request) => waiting.add(request));
   for (const end of ['requestfinished', 'requestfailed'])
@@ -222,6 +253,9 @@ async function won(page, { name, connection, reducedMotion }) {
       timeout: 5000,
     });
   await focused('.chest-trigger');
+  if (insets)
+    for (const part of ['.chest-topbar', '.chest-announcement', '.chest-value'])
+      await clearOfNotch(page, name, insets, part);
   const chests = await page.evaluate(() => window.stores().get('game').levelRewards.length);
   assert(chests > 0, `${name}: no chest was won`);
   for (let index = 0; index < chests; index++) {
@@ -248,6 +282,16 @@ async function won(page, { name, connection, reducedMotion }) {
   await page.waitForTimeout(700);
   styles.results = await computedStyles(page);
   await journeyStyled(page, name, 'dialog[open]');
+  if (insets) {
+    await clearOfNotch(page, name, insets, '.arcade-results');
+    const foot = await page.locator('.arcade-results').evaluate((node) => {
+      node.parentElement.scrollTop = node.parentElement.scrollHeight;
+      return innerHeight - node.lastElementChild.getBoundingClientRect().bottom;
+    });
+    assert(foot >= insets.bottom, `${name}: ${foot} px under the results`);
+    await page.screenshot({ path: `${OUTPUT}/${name}-3-results-end.png` });
+    await page.locator('dialog[open]').evaluate((node) => (node.scrollTop = 0));
+  }
   await page.screenshot({ path: `${OUTPUT}/${name}-3-results.png` });
   const cues = await page.evaluate(() => [...window.cues]);
   const lateAfterWin = [...late];
