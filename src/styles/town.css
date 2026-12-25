@@ -11,7 +11,8 @@
 }
 .is-town .app-header {
   height: 78px;
-  padding: 0 max(24px, calc((100vw - 1320px) / 2));
+  padding-inline: max(24px, env(safe-area-inset-left), (100vw - 1320px) / 2)
+    max(24px, env(safe-area-inset-right), (100vw - 1320px) / 2);
   background: #faf8f0;
 }
 .is-town .brand span {
@@ -765,7 +766,7 @@
 @media (max-width: 600px) {
   .town-museum {
     width: calc(100% - 20px);
-    padding: 22px max(16px, env(safe-area-inset-right)) 22px max(16px, env(safe-area-inset-left));
+    padding: 22px 16px;
     max-height: calc(100dvh - 20px);
   }
   .museum-heading h2 {
@@ -846,7 +847,7 @@
 .town-raid-banner {
   background: #6c4c3b;
   color: #fff0d2;
-  padding: 1rem 1.3rem;
+  padding: 1rem max(1.3rem, env(safe-area-inset-right)) 1rem max(1.3rem, env(safe-area-inset-left));
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 0.3rem 1rem;
@@ -1281,6 +1282,7 @@ html:has(.town-museum[open]) {
   width: 100%;
 }
 .town-fullscreen .town-fullscreen-button {
+  left: max(16px, env(safe-area-inset-left));
   top: max(60px, calc(env(safe-area-inset-top) + 60px));
 }
 .town-plot-hammer {

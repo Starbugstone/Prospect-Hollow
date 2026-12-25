@@ -639,7 +639,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 0.75rem;
   width: max-content;
-  max-width: calc(100vw - 24px);
+  max-width: calc(100vw - max(24px, 2 * env(safe-area-inset-left), 2 * env(safe-area-inset-right)));
   box-sizing: border-box;
   padding: 0.55rem 0.6rem 0.55rem 1rem;
   color: #fff7df;

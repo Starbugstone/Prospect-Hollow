@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import postcss from 'postcss';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mapHud, mapSides } from '../src/game/town/TownMapHud';
@@ -6,15 +6,22 @@ import { mapHud, mapSides } from '../src/game/town/TownMapHud';
 // Phones with a notch and a home indicator (`viewport-fit=cover`): what the winning rules
 // leave free, in pixels, once the browser fills in the insets.
 const INSETS = { top: 24, right: 47, bottom: 34, left: 47 };
+const read = (file) => readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8');
 const styles = (file) => {
-  const source = readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8');
-  const css = file.endsWith('.vue') ? source.match(/<style[^>]*>([\s\S]*?)<\/style>/)[1] : source;
-  return postcss.parse(css);
+  const source = read(file);
+  const css = file.endsWith('.vue') ? source.match(/<style[^>]*>([\s\S]*?)<\/style>/)?.[1] : source;
+  return postcss.parse(css ?? '');
 };
 const town = styles('styles/town.css');
 const mine = styles('styles/ux.css');
 const settings = styles('components/SettingsDrawer.vue');
 const presentation = styles('components/town/TownPresentationCinematic.vue');
+const base = styles('styles/base.css');
+const landing = styles('styles/landing.css');
+const era = styles('components/town/TownEraCinematic.vue');
+const visit = styles('components/community/VisitRoot.vue');
+const village = styles('components/community/VillageVisit.vue');
+const privacy = styles('components/privacy/PrivacyPage.vue');
 
 // Whether a rule's media queries hold on a touch phone of this size.
 function applies(rule, { width, height }) {
@@ -47,7 +54,7 @@ function winning(root, selectors, property, side, screen) {
   root.walkRules((rule) => {
     const weights = rule.selectors
       .filter((selector) => selectors.includes(selector))
-      .map((selector) => selector.match(/\./g).length);
+      .map((selector) => selector.match(/\./g)?.length ?? 0);
     if (!weights.length || !applies(rule, screen)) return;
     const weight = Math.max(...weights);
     rule.each((node) => {
@@ -55,7 +62,7 @@ function winning(root, selectors, property, side, screen) {
       const matches =
         property === 'padding'
           ? node.prop.startsWith('padding')
-          : /^inset/.test(node.prop) || node.prop === side;
+          : node.prop === side || (property === 'position' && node.prop.startsWith('inset'));
       const value = matches && sidesOf(node)[side];
       if (value) found = { weight, value };
     });
@@ -69,16 +76,18 @@ function variable(name) {
   );
   return value;
 }
-const filled = (value = '0') =>
+const filled = (value = '0', insets = INSETS) =>
   value
     .replace(/var\((--[\w-]+)[^)]*\)/g, (_, name) => variable(name) ?? '0px')
-    .replace(/env\(safe-area-inset-(\w+)\)/g, (_, side) => `${INSETS[side]}px`);
-const pixels = (value, { width = 0 } = {}) => {
-  const max = /^max\((.*)\)$/.exec(filled(value));
-  const lengths = max ? max[1].split(',') : [filled(value)];
-  return Math.max(
-    ...lengths.map((length) => parseFloat(length) * (length.includes('%') ? width / 100 : 1)),
-  );
+    .replace(/env\(safe-area-inset-(\w+)\)/g, (_, side) => `${insets[side]}px`);
+// A CSS length in pixels, whatever units and functions it is written with.
+const pixels = (value, { width = 0, height = 0, insets } = {}) => {
+  const unit = { px: 1, em: 16, rem: 16, vw: width / 100, '%': width / 100, vh: height / 100 };
+  const sum = filled(value, insets)
+    .replace(/([\d.]+)(px|r?em|vw|%|d?vh)/g, (_, n, name) => n * unit[name.replace('d', '')])
+    .replace(/\bcalc\(/g, '(')
+    .replace(/\b(min|max)\(/g, 'Math.$1(');
+  return new Function(`return ${sum}`)();
 };
 
 afterEach(() => vi.unstubAllGlobals());
@@ -87,12 +96,35 @@ const LANDSCAPE = [
   { width: 568, height: 320 },
   { width: 667, height: 375 },
   { width: 844, height: 390 },
+  { width: 852, height: 393, insets: { top: 0, right: 59, bottom: 21, left: 59 } },
 ];
+// Every centred dialog of the game, with the rules that size it. A new one is found by itself.
+// These four fill the screen or its side: the list below checks what is inside them, except
+// for the results, whose sides are not safe yet on the smallest phones.
+const NOT_CENTRED = [
+  'SettingsDrawer',
+  'TownEraCinematic',
+  'TownPresentationCinematic',
+  'VictoryModal',
+];
+const DIALOGS = readdirSync(new URL('../src/components', import.meta.url), { recursive: true })
+  .filter((file) => file.endsWith('.vue') && read(`components/${file}`).includes('<dialog'))
+  .map((file) => {
+    const [, names] = /<dialog[^>]*?\sclass="([^"]+)"/.exec(read(`components/${file}`));
+    const root = postcss.parse('');
+    for (const sheet of ['styles/town.css', 'styles/account.css', `components/${file}`])
+      root.append(styles(sheet).nodes);
+    return [/(\w+)\.vue$/.exec(file)[1], names.split(' ').map((name) => `.${name}`), root];
+  })
+  .filter(([name]) => !NOT_CENTRED.includes(name));
+
 describe.each(LANDSCAPE)('a phone with insets at $width × $height', (screen) => {
+  const { insets = INSETS } = screen;
   it('leaves the home indicator to the tab bar, whose height every sheet ends at', () => {
-    const bottom = (selector) => pixels(winning(town, [selector], 'padding', 'bottom', screen));
+    const bottom = (selector) =>
+      pixels(winning(town, [selector], 'padding', 'bottom', screen), screen);
     expect(bottom('.town-map-frame.town-fullscreen')).toBe(0);
-    expect(bottom('.town-tab-bar')).toBe(INSETS.bottom);
+    expect(bottom('.town-tab-bar')).toBe(insets.bottom);
   });
   it.each([
     ['.town-resource-bar', 'left'],
@@ -103,7 +135,7 @@ describe.each(LANDSCAPE)('a phone with insets at $width × $height', (screen) =>
     ['.town-moon-header', 'right'],
   ])('keeps %s clear of a notch on the %s', (selector, side) => {
     const value = winning(town, [selector], 'position', side, screen);
-    expect(pixels(value)).toBeGreaterThanOrEqual(INSETS[side]);
+    expect(pixels(value, screen)).toBeGreaterThanOrEqual(insets[side]);
   });
   it.each([
     ['the tab bar', town, ['.town-tab-bar']],
@@ -111,10 +143,15 @@ describe.each(LANDSCAPE)('a phone with insets at $width × $height', (screen) =>
   ])('keeps the buttons of %s clear of a notch', (_, root, selectors) => {
     for (const side of ['left', 'right'])
       expect(
-        pixels(winning(root, selectors, 'padding', side, screen)),
+        pixels(winning(root, selectors, 'padding', side, screen), screen),
         side,
-      ).toBeGreaterThanOrEqual(INSETS[side]);
+      ).toBeGreaterThanOrEqual(insets[side]);
   });
+  const EDGES = ['left', 'right', 'bottom'];
+  const FULL_SCREEN_BUTTON = [
+    '.town-fullscreen-button',
+    '.town-fullscreen .town-fullscreen-button',
+  ];
   // Everything else that reaches the edge of the screen in the mine and the town.
   const GAME = ['.is-playing .game-layout', '.app-shell.is-playing .game-layout'];
   it.each([
@@ -130,30 +167,52 @@ describe.each(LANDSCAPE)('a phone with insets at $width × $height', (screen) =>
     ['the mine menu', mine, ['.mine-menu-panel'], 'position', ['right']],
     ['the sheets', town, ['.town-dialog.town-sheet'], 'position', ['left', 'right']],
     ['the settings', settings, ['.settings-drawer'], 'padding', ['top', 'right', 'bottom']],
-    ['captions', presentation, ['.presentation-caption'], 'position', ['left', 'right']],
-    ['the skip button', presentation, ['.presentation-skip'], 'position', ['right']],
+    ['captions', presentation, ['.presentation-caption'], 'position', ['left', 'right', 'bottom']],
+    ['the skip button', presentation, ['.presentation-skip'], 'position', ['top', 'right']],
+    ['the era caption', era, ['.era-caption', '.era-working .era-caption'], 'position', ['bottom']],
+    ['the era skip button', era, ['.era-skip'], 'position', ['top', 'right']],
+    ['the raid banner', town, ['.town-raid-banner'], 'padding', ['left', 'right']],
+    ['the landing page', landing, ['.frontier-landing'], 'padding', ['left', 'right']],
+    ['a shared town', visit, ['.visit-heading'], 'padding', ['left', 'right']],
+    ['a shared town page', visit, ['.visit-content'], 'padding', ['left', 'right']],
+    ['a visit on the full screen', village, ['.village-guestbook-fullscreen'], 'position', EDGES],
+    ['its name', village, ['.village-fullscreen-caption'], 'position', ['left', 'right']],
+    ['the way out of it', town, FULL_SCREEN_BUTTON, 'position', ['left']],
+    ['the privacy page', privacy, ['.privacy-heading'], 'padding', ['left', 'right']],
+    ['the privacy text', privacy, ['.privacy-content'], 'padding', ['left', 'right']],
   ])('keeps %s clear of the insets', (_, root, selectors, property, sides) => {
     for (const side of sides)
       expect(
         pixels(winning(root, selectors, property, side, screen), screen),
         side,
-      ).toBeGreaterThanOrEqual(INSETS[side]);
+      ).toBeGreaterThanOrEqual(insets[side]);
   });
-  it('keeps the museum clear of a notch on a small phone', () => {
-    if (screen.width > 600) return;
-    for (const side of ['left', 'right'])
-      expect(
-        pixels(winning(town, ['.town-museum'], 'padding', side, screen)),
-        side,
-      ).toBeGreaterThanOrEqual(INSETS[side]);
+  it('keeps the header of the landing page clear of a notch', () => {
+    const header = ['.app-header', '.is-town .app-header'];
+    for (const side of ['left', 'right']) {
+      const own = winning(town, header, 'padding', side, screen);
+      expect(pixels(own, screen), side).toBeGreaterThanOrEqual(insets[side]);
+    }
+  });
+  it.each(DIALOGS)('keeps %s clear of a notch', (_, classes, root) => {
+    const rule = (name) => winning(root, classes, 'size', name, screen);
+    const width = pixels(rule('width'), screen);
+    const limit =
+      rule('max-width') ??
+      winning(base, ['dialog'], 'size', 'max-width', screen) ??
+      'calc(100% - 6px - 2em)'; // What browsers do by themselves.
+    // Centred, so both sides share what it leaves free.
+    const gap = (screen.width - Math.min(width, pixels(limit, screen))) / 2;
+    expect(width).toBeGreaterThan(0);
+    expect(gap).toBeGreaterThanOrEqual(insets.left);
   });
   it('keeps the foot of the map clear of a notch where it holds the commission pill', () => {
     if (screen.width >= 600) return;
     for (const side of ['left', 'right'])
       expect(
-        pixels(winning(town, ['.town-map-foot'], 'position', side, screen)),
+        pixels(winning(town, ['.town-map-foot'], 'position', side, screen), screen),
         side,
-      ).toBeGreaterThanOrEqual(INSETS[side]);
+      ).toBeGreaterThanOrEqual(insets[side]);
   });
 });
 

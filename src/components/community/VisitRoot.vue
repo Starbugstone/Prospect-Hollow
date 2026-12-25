@@ -72,7 +72,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   align-items: center;
   gap: 1rem;
-  padding: 1rem 1.5rem;
+  padding: 1rem max(1.5rem, env(safe-area-inset-right)) 1rem max(1.5rem, env(safe-area-inset-left));
   background: #183832;
   color: #fff7df;
 }
@@ -93,7 +93,8 @@ onBeforeUnmount(() => {
 .visit-content {
   max-width: 1100px;
   margin: 0 auto;
-  padding: 1.5rem;
+  padding: 1.5rem max(1.5rem, env(safe-area-inset-right)) 1.5rem
+    max(1.5rem, env(safe-area-inset-left));
 }
 .visit-content h2 {
   margin: 0.5rem 0 0.35rem;
@@ -105,7 +106,7 @@ onBeforeUnmount(() => {
 @media (max-width: 600px) {
   .visit-heading,
   .visit-content {
-    padding: 1rem;
+    padding: 1rem max(1rem, env(safe-area-inset-right)) 1rem max(1rem, env(safe-area-inset-left));
   }
   .visit-heading h1 {
     font-size: 1.3rem;
