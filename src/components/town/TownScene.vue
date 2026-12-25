@@ -97,9 +97,9 @@
         :size="anchor.collection.size ?? 1"
         :data-town-plot="anchor.id"
         :style="{ translate: labelTranslate(anchor.collection) }"
-        @focus="anchor.id === 'mine' && prefetchBoard()"
-        @pointerenter="anchor.id === 'mine' && prefetchBoard()"
-        @pointerdown="anchor.id === 'mine' && prefetchBoard()"
+        @focus="warmMine(anchor.id)"
+        @pointerenter="warmMine(anchor.id)"
+        @pointerdown="warmMine(anchor.id)"
         @click="chooseLabel(anchor.id, $event)"
       />
     </div>
@@ -135,9 +135,9 @@
         :aria-label="plotLabel(anchor.id)"
         :title="placeName(anchor.id)"
         :aria-pressed="anchor.id === 'mine' ? undefined : anchor.id === selected"
-        @focus="anchor.id === 'mine' && prefetchBoard()"
-        @pointerenter="anchor.id === 'mine' && prefetchBoard()"
-        @pointerdown="anchor.id === 'mine' && prefetchBoard()"
+        @focus="warmMine(anchor.id)"
+        @pointerenter="warmMine(anchor.id)"
+        @pointerdown="warmMine(anchor.id)"
         @click="chooseLabel(anchor.id, $event)"
       />
     </div>
@@ -746,6 +746,8 @@ async function update() {
   // town only changes while they are in the mine.
   scene.animateCostumes = props.readOnly && !props.reducedMotion;
   dressSpaceHelmet(scene, props.town, { animate: scene.animateCostumes });
+  // Before a scene takes the camera: the view it holds on to is the player's own.
+  recovery.restorePose(scene);
   mapPresentation.show();
   if (valleyPresentation.value) emit('presentation-ready');
   scene.setCinematic(props.cinematic, props.town.transition);
@@ -771,14 +773,18 @@ function resetSceneState() {
   lastConstruction = undefined;
   anchors.value = [];
   anchorLayout = '';
+  for (const drawn of [eventInset, villagerLabel, plaqueLabel]) drawn.value = null;
+  // An update still waiting for a frame or a download was for that scene.
+  updateGeneration++;
 }
 // A lost context rebuilds the valley on a fresh canvas, as every map does.
 const recovery = useGraphicsRecovery({
   scene: () => scene,
   release: () => {
-    scene?.dispose();
-    scene = null;
     resetSceneState();
+    const lost = scene;
+    scene = null;
+    return lost;
   },
   restart: () => initialize(),
   fail: (error) => showUnavailable(error),
@@ -798,10 +804,7 @@ function showUnavailable(error) {
     emit('presentation-ready');
   }
   // Let an in-progress render finish unwinding before releasing its resources.
-  nextTick(() => {
-    scene?.dispose();
-    scene = null;
-  });
+  nextTick(recovery.drop);
   if (props.raid) emit('raid-phase', 'The raid has passed');
   console.warn('3D town unavailable.', error);
 }
@@ -809,6 +812,10 @@ function retryGraphics() {
   unavailable.value = false;
   resetSceneState();
   return recovery.retry();
+}
+// Visitors of a shared town never enter its mine.
+function warmMine(id = 'mine') {
+  if (id === 'mine' && !props.readOnly) prefetchBoard();
 }
 async function initialize() {
   if (
@@ -855,7 +862,7 @@ async function initialize() {
         scheduleWork(
           (function* () {
             yield;
-            prefetchBoard();
+            warmMine();
             const next = ERAS[ERAS.findIndex((era) => era.id === props.town.era) + 1];
             if (next?.enabled) loadFamilies(requiredFamilies({ ...props.town, era: next.id }));
             if (navigator.userActivation?.hasBeenActive) prepareAudio(settings);
@@ -869,15 +876,18 @@ async function initialize() {
     scene.setCovered(shown.value !== HOME_SETTLEMENT);
     scene.setLiveVisitors(props.liveVisitors, props.liveVisitorTownId);
     scene.showSkyMoon(moon.value.lights);
+    const opening = scene;
     await update();
+    if (scene !== opening) return;
     scene.vipArrivals?.reset(true);
-    recovery.restorePose(scene);
     startRaid();
     graphicsReady.value = true;
   } catch (error) {
     showUnavailable(error);
   } finally {
     initializing = false;
+    // The context was lost before the scene was ready: the rebuild waited for this.
+    if (!scene) initialize();
   }
 }
 const visibilityChanged = () => {
@@ -941,7 +951,7 @@ watch(
   },
 );
 watch(
-  () => props.presentation?.id,
+  () => props.presentation,
   () => {
     mapPresentation.restart();
     // Another settlement's presentation plays on its own map.
@@ -1036,8 +1046,7 @@ onBeforeUnmount(() => {
   updateGeneration++;
   document.removeEventListener('visibilitychange', visibilityChanged);
   document.removeEventListener('pointerdown', warmAudio);
-  scene?.dispose();
-  scene = null;
+  recovery.drop();
 });
 </script>
 <style scoped>

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { expect, it } from 'vitest';
+import { resolveConfig } from 'vite';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The puzzle board draws with Phaser and loads with it (game/phaser/loadBoard.js). Whatever
 // the page imports statically downloads before the first screen, so the board's animation
@@ -35,6 +36,100 @@ it('keeps the board renderer out of what the page loads at startup', () => {
   const startup = staticGraph('src/main.js');
   expect(startup).toContain('src/stores/gameStore.js');
   expect(startup.filter((file) => BOARD_ONLY.test(file))).toEqual([]);
+});
+
+it('keeps the chest opening and results out of what the page loads at startup', () => {
+  const startup = staticGraph('src/main.js');
+  for (const name of ['VictoryModal', 'RewardChest'])
+    expect(startup).not.toContain(`src/components/${name}.vue`);
+});
+
+describe('opening the board', () => {
+  const victory = vi.fn(async () => ({ default: {} }));
+  const board = vi.fn(() => ({ default: { board: true } }));
+  let pictures, loader;
+  beforeEach(async () => {
+    vi.resetModules();
+    victory.mockClear();
+    pictures = [];
+    vi.stubGlobal(
+      'Image',
+      class {
+        constructor() {
+          pictures.push(this);
+        }
+      },
+    );
+    vi.doMock('../src/components/VictoryModal.vue', victory);
+    vi.doMock('../src/components/BoardCanvas.vue', board);
+    loader = await import('../src/game/phaser/loadBoard');
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('brings the chest opening and the results, once', async () => {
+    await loader.prefetchBoard();
+    expect((await loader.loadBoard()).default.board).toBe(true);
+    expect(victory).toHaveBeenCalledOnce();
+  });
+
+  it('stays closed without the results, and asks again for a script that failed on its own', async () => {
+    victory.mockRejectedValueOnce(new TypeError('Failed to fetch dynamically imported module'));
+    await expect(loader.loadBoard()).rejects.toThrow();
+    expect(pictures).toEqual([]);
+    expect((await loader.loadBoard()).default.board).toBe(true);
+  });
+
+  it('asks for every prize picture after the code, and again for one that failed', async () => {
+    let arrive;
+    victory.mockReturnValueOnce(new Promise((resolve) => (arrive = resolve)));
+    const loading = loader.loadBoard();
+    await vi.waitFor(() => expect(victory).toHaveBeenCalled());
+    expect(pictures).toEqual([]);
+    arrive({ default: {} });
+    await loading;
+    const { CHEST_DROPS, COIN_TIERS, rewardArt } = await import('../src/data/rewards');
+    const art = new Set([...CHEST_DROPS, ...COIN_TIERS].map(rewardArt));
+    expect(pictures.map(({ src }) => src).sort()).toEqual([...art].sort());
+    expect(pictures.every(({ fetchPriority }) => fetchPriority === 'low')).toBe(true);
+    for (const src of art) expect(existsSync(path.join(root, 'public', src))).toBe(true);
+    const [failed] = pictures;
+    failed.onerror();
+    await loader.loadBoard();
+    expect(pictures.slice(art.size).map(({ src }) => src)).toEqual([failed.src]);
+  });
+
+  // The helper Vite puts around every lazy import of a build, taken from the installed Vite.
+  async function vitePreload() {
+    const { plugins } = await resolveConfig({ configFile: false, logLevel: 'silent' }, 'build');
+    const { load } = plugins.find(({ name }) => name === 'vite:build-import-analysis');
+    const environment = { config: { base: '/', build: { modulePreload: { polyfill: true } } } };
+    const { code } = load.handler.call({ environment }, '\0vite/preload-helper.js');
+    const source = code.replaceAll('__VITE_IS_MODERN__', 'true');
+    return (await import(/* @vite-ignore */ `data:text/javascript,${encodeURIComponent(source)}`))
+      .__vitePreload;
+  }
+  it('stays closed after a stylesheet failed, which Vite reports as loaded the next time', async () => {
+    const links = [];
+    vi.stubGlobal('window', new EventTarget());
+    vi.stubGlobal('document', {
+      getElementsByTagName: () => links,
+      querySelector: () => null,
+      createElement: () => new EventTarget(),
+      head: {
+        appendChild(link) {
+          links.push(link);
+          queueMicrotask(() => link.dispatchEvent(new Event('error')));
+        },
+      },
+    });
+    const preload = await vitePreload();
+    const results = () => preload(async () => 'results', ['assets/results.css']);
+    const load = loader.sharedLoader(results);
+    await expect(load()).rejects.toThrow('Unable to preload CSS');
+    await expect(results()).resolves.toBe('results');
+    await expect(load()).rejects.toThrow('Unable to preload CSS');
+    expect(links).toHaveLength(1);
+  });
 });
 
 it('reaches the board renderer through the board chunk', () => {

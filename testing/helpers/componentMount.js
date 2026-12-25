@@ -39,7 +39,10 @@ const node = (type, text = '') => ({
     return this.parent ? this.parent.getRootNode() : this;
   },
 });
+// Where a Teleport looks for its target, by id.
+let page;
 const renderer = createRenderer({
+  querySelector: (selector) => findNode(page, (entry) => `#${entry.props.id}` === selector),
   createElement: (type) => node(type),
   createText: (text) => node('#text', text),
   createComment: (text) => node('#comment', text),
@@ -115,7 +118,7 @@ export function clientComponent(component, path, template = sfc(path).template.c
 
 /** Mounts `component` with `props`; returns the root node and an `unmount`. */
 export function mountComponent(component, props = {}, { pinia } = {}) {
-  const root = node('root');
+  const root = (page = node('root'));
   const app = renderer.createApp({ render: () => h(component, props) });
   app.provide(ssrContextKey, { modules: new Set() });
   if (pinia) app.use(pinia);

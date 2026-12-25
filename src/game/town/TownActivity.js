@@ -8,6 +8,7 @@ import { GARDEN_PARCELS } from '../../data/townGardenDistrict';
 import { pavedTown, motorTraffic } from './TownEvolution';
 import { addRoadSurfaces } from './TownRoads';
 import { motorVehicle, animateVehicle } from './TownVehicles';
+import { buildEffect, discardEffect } from './TownEffect';
 import { incidentScript, phaseAt } from '../../data/townEvents';
 
 // Scratch vectors for the raid's per-frame rope pose.
@@ -231,6 +232,13 @@ export class TownRaid {
     this.root = d.group(d.scene);
     this.root.name = 'Frontier raid';
     this.started = d.elapsed;
+    this.civilians = (d.world?.children ?? [])
+      .filter((o) => o.userData.animated)
+      .map((o) => [o, o.visible]);
+    buildEffect(this, () => this.build(plots));
+  }
+  build(plots) {
+    const { d, event } = this;
     this.mine = plots.mine;
     this.sheriff = plots.sheriff;
     this.columns = Math.min(
@@ -239,9 +247,6 @@ export class TownRaid {
       Math.max(Math.ceil(event.gangSize / 2), event.sheriffLevel),
     );
     this.cues = new Set();
-    this.civilians = (d.world?.children ?? [])
-      .filter((o) => o.userData.animated)
-      .map((o) => [o, o.visible]);
     this.bandits = Array.from({ length: event.gangSize }, (_, n) => {
       const actor = mountedRider(d, this.root, {
         bandit: true,
@@ -463,7 +468,7 @@ export class TownRaid {
     });
     this.warmup.step();
     if (time >= RAID_DURATION * RAID_SPEED) {
-      this.dispose();
+      discardEffect(this);
       this.onComplete();
       return true;
     }

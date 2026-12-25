@@ -91,7 +91,7 @@ export function renderEventInset(d) {
     definition.inset === 'patrol' && !d.raid.patrol?.length ? 'Incident site' : definition.label;
   drawCameraInset(d, shot, rect, label);
 }
-// `scene` names a presentation, whose flight goes on when a rebuild puts it back.
+// `scene` is a presentation's definition: its flight goes on when a rebuild puts it back.
 export function beginEventCamera(d, scene = null) {
   const held = d.eventCamera;
   if (scene && held?.scene === scene && !held.returning) return;
