@@ -126,6 +126,23 @@ describe('another tab signs in during a visit', () => {
     'a return to this tab': () => document.dispatchEvent(new Event('visibilitychange')),
   };
   const orders = Object.keys(news);
+  it('takes the first player’s thanks out of the visit', async () => {
+    townStorage.account({ id: 'alice' }, true);
+    visitor = { profile: { displayName: 'Alice', visitingTownId: null }, towns: [home] };
+    const players = [];
+    await mount(VisitPresence, PRESENCE, {
+      villageId: 'shared-town',
+      onPlayer: () => players.push(1),
+    });
+    expect(players).toHaveLength(0);
+    townStorage.account({ id: 'bob' }, true);
+    news['a return to this tab']();
+    await settle();
+    expect(players).toHaveLength(1);
+    // The page passes it on to the visit, which forgets them.
+    expect(sfc(VISIT).template.content).toContain('@player="forgetPlayer"');
+  });
+
   it.each([orders, orders.toReversed()])(
     'forgets the first player, whose towns must not show under the next: %s, then %s',
     async (...order) => {

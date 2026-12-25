@@ -62,7 +62,7 @@
 </template>
 <script setup>
 import { ref } from 'vue';
-import { deleteAccount } from '../../services/cloudProfile';
+import { cloud, deleteAccount } from '../../services/cloudProfile';
 import { downloadAccountData } from '../../services/playerData';
 import { useAccountContext } from './accountContext';
 import { t, number } from '../../i18n';
@@ -77,8 +77,15 @@ const PHRASE = 'DELETE MY ACCOUNT';
 const { busy, message, act, changed } = useAccountContext();
 const confirmation = ref('');
 async function remove() {
-  await deleteAccount(props.account, confirmation.value);
+  // Another player may sign in while this device's copies are cleaned up.
+  const replaced = () => cloud.account && cloud.account.id !== props.account;
+  try {
+    await deleteAccount(props.account, confirmation.value);
+  } catch (error) {
+    if (replaced()) return;
+    throw error;
+  }
   changed();
-  message.value = 'Your account was deleted. We sent a last email to confirm.';
+  if (!replaced()) message.value = 'Your account was deleted. We sent a last email to confirm.';
 }
 </script>

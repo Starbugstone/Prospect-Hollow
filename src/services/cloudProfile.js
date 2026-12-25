@@ -187,6 +187,7 @@ export function configureSync(options) {
   if (stored?.id !== cloud.account?.id || sessionGeneration !== townStorage.auth().generation) {
     resetSession();
     cloud.towns = [];
+    cloud.error = '';
   }
   sessionGeneration = townStorage.auth().generation;
   service = createSyncService({
@@ -308,13 +309,13 @@ export async function confirmLogin(link) {
   const result = await request('auth/confirm', { token, native }, 'POST', true);
   epoch++;
   bearer = result.token ?? '';
-  if (cloud.account?.id !== result.account.id) cloud.towns = [];
-  cloud.account = result.account;
-  cloud.sessionExpired = false;
   try {
     townStorage.account(result.account, true);
   } catch (cause) {
     // Every request compares this tab's account with the stored one, so none would be sent.
+    // Share links act for the browser's session, so it ends here too. Its CSRF token keeps
+    // this from ending a later sign-in.
+    await request('auth/logout', {}, 'POST', true).catch(() => {});
     leaveAccount();
     throw new Error(
       'This device could not keep you signed in. Free some storage space, then ask for a new sign-in link.',
@@ -322,6 +323,9 @@ export async function confirmLogin(link) {
     );
   }
   sessionGeneration = townStorage.auth().generation;
+  if (cloud.account?.id !== result.account.id) cloud.towns = [];
+  cloud.account = result.account;
+  cloud.sessionExpired = false;
   await refreshAccount();
   await syncNow();
 }

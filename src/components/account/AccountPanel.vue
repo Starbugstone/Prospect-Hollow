@@ -106,6 +106,15 @@ watch(
   },
   { flush: 'sync' },
 );
+// The page that held the focus may be gone with the account.
+watch(
+  () => cloud.account?.id,
+  () => {
+    const { activeElement, body } = document;
+    if (!activeElement || activeElement === body) closeButton.value?.focus({ preventScroll: true });
+  },
+  { flush: 'post' },
+);
 const requestedView = ref('towns'),
   focus = ref('');
 const active = computed(() => {

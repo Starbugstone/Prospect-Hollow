@@ -19,9 +19,10 @@ vi.mock('../src/components/account/TownSlots.vue', () => ({ default: { render: (
 vi.mock('../src/components/account/TownManage.vue', () => ({ default: { render: () => null } }));
 vi.mock('../src/components/account/DeviceCopies.vue', () => ({ default: { render: () => null } }));
 vi.mock('../src/services/recoveryStore', () => ({
-  recoveryStore: { clearOwner: async () => {}, list: async () => [] },
+  recoveryStore: { clearOwner: () => cleanup(), list: async () => [] },
 }));
 
+const cleanup = vi.hoisted(() => vi.fn(async () => {}));
 let session, sent, names, root, unmount;
 const button = (label) =>
   findNode(root, (node) => node.type === 'button' && nodeText(node).includes(label));
@@ -146,6 +147,25 @@ describe.each(Object.entries(actions))('%s in the Mayor’s Office', (_, [reques
     configureSync({});
     await vi.waitFor(() => expect(nodeText(root)).toContain('Mayor account-b'));
   });
+});
+
+it.each([
+  ['ends', () => {}],
+  ['fails', () => Promise.reject(new Error('Blocked'))],
+])('says nothing about a deleted account to the next one when its cleanup %s', async (_, end) => {
+  const [, open, act] = actions['delete the account'];
+  let finish;
+  cleanup.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)).then(end));
+  await open();
+  await act();
+  await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+  signInElsewhere('account-b');
+  configureSync({});
+  await settle();
+  finish();
+  await vi.waitFor(() => expect(nodeText(root)).toContain('Mayor account-b'));
+  await settle();
+  expect(nodeText(root)).not.toContain('account was deleted');
 });
 
 it('closes when another account signs in while the server answers', async () => {
