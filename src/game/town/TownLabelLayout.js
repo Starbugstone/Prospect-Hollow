@@ -88,6 +88,8 @@ function separateActionTargets(labels, width, height, top, bottom) {
       label.collection = { ...label.collection, x: (x / width) * 100, y: (y / height) * 100 };
 }
 
+// How far a name stays from the sides of the map, in CSS pixels. A phone's notch asks for more.
+export const NAME_MARGIN = 8;
 // Pixels a label may sit past the map's edge from floating-point rounding alone.
 const EDGE_ROUNDING = 1e-6;
 
@@ -102,12 +104,19 @@ const AVOID_GAP = 6;
 // (the same `id`) is left where it is. `chrome` lists the map's own controls drawn over it
 // (TownMapHud.js), in the same form: a name that would cover one is left out. A label marked
 // `keepInView` (one the player asked to see, such as a tapped landmark's) slides inside the
-// map's bounds rather than hiding.
+// map's bounds rather than hiding. `left` and `right` are the sides no name may enter.
 export function layoutTownLabels(
   labels,
   width,
   height,
-  { top = 0, bottom = height, avoid = [], chrome = [] } = {},
+  {
+    top = 0,
+    bottom = height,
+    left = NAME_MARGIN,
+    right = NAME_MARGIN,
+    avoid = [],
+    chrome = [],
+  } = {},
 ) {
   const result = labels.map((label) => ({ ...label }));
   if (width > 0 && height > 0) separateActionTargets(result, width, height, top, bottom);
@@ -155,7 +164,7 @@ export function layoutTownLabels(
     if (label.keepInView && width > 0 && height > 0) {
       const inside = (value, low, high) =>
         low > high ? value : Math.min(Math.max(value, low), high);
-      const x = inside(rect.x, 8 + rect.width / 2, width - 8 - rect.width / 2);
+      const x = inside(rect.x, left + rect.width / 2, width - right - rect.width / 2);
       const y = inside(rect.y, top + rect.height / 2, bottom - rect.height / 2);
       label.x += ((x - rect.x) / width) * 100;
       label.y += ((y - rect.y) / height) * 100;
@@ -165,8 +174,8 @@ export function layoutTownLabels(
     label.visible =
       width > 0 &&
       height > 0 &&
-      rect.x - rect.width / 2 >= 8 - EDGE_ROUNDING &&
-      rect.x + rect.width / 2 <= width - 8 + EDGE_ROUNDING &&
+      rect.x - rect.width / 2 >= left - EDGE_ROUNDING &&
+      rect.x + rect.width / 2 <= width - right + EDGE_ROUNDING &&
       rect.y - rect.height / 2 >= top - EDGE_ROUNDING &&
       rect.y + rect.height / 2 <= bottom + EDGE_ROUNDING &&
       !occupied.some((other) => labelsOverlap(rect, other));

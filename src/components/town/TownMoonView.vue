@@ -312,6 +312,8 @@ const props = defineProps({
   // The valley's upgrade glow rule (TownScene): lots whose indicator is 'upgrade'.
   upgradeIds: { type: Array, default: () => [] },
   readOnly: Boolean,
+  // The goal pills over the map and how far from the sides they stand (TownScene).
+  hud: { type: Object, default: () => ({}) },
 });
 const emit = defineEmits([
   'select',
@@ -524,7 +526,7 @@ const placedLots = computed(() => {
     }),
     width,
     height,
-    { avoid },
+    { avoid, hud: props.hud },
   );
   return placed;
 });

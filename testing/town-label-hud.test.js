@@ -9,7 +9,7 @@ import { mapHud, mapHudTop } from '../src/game/town/TownMapHud';
 // clear them is left out, as on the Moon.
 
 // A valley view whose camera puts each place's name at a chosen screen point (CSS px).
-function valley(width, height, places, hud) {
+function valley(width, height, places, hud, more) {
   const camera = new PerspectiveCamera(50, width / height, 0.1, 1000);
   camera.position.set(0, 0, 10);
   camera.lookAt(0, 0, 0);
@@ -31,8 +31,10 @@ function valley(width, height, places, hud) {
     })),
     hud,
     onLabels: (placed) => (labels = placed),
+    ...more,
   };
   projectLabelPositions(d);
+  valley.x = Object.fromEntries(labels.map(({ id, x }) => [id, Math.round((x * width) / 100)]));
   return Object.fromEntries(labels.map(({ id, visible }) => [id, visible]));
 }
 
@@ -120,6 +122,30 @@ describe('valley names and the map chrome', () => {
   it('reserves the project pill at its own width', () => {
     expect(mapHud(375, 740, { project: true }).chrome[0].width).toBe(230);
     expect(mapHud(1280, 800, { project: true, commission: true }).chrome[0].width).toBe(290);
+  });
+
+  it('keeps names out of a notch on either side, and moves none without one', () => {
+    // A name is 120 px wide here.
+    const sides = { left: [75, 180], right: [777, 180], inside: [426, 180] };
+    const notch = { left: 59, right: 59 },
+      plain = { left: 12, right: 12 };
+    expect(valley(852, 313, sides, notch)).toEqual({ left: false, right: false, inside: true });
+    for (const hud of [plain, undefined]) {
+      expect(valley(852, 313, sides, hud)).toEqual({ left: true, right: true, inside: true });
+      expect(valley.x).toEqual({ left: 75, right: 777, inside: 426 });
+    }
+    // The building Ada or the goal asks for keeps its name: it slides beside the notch.
+    for (const [id, beside] of [
+      ['left', 120],
+      ['right', 732],
+    ])
+      for (const guide of ['coachPlot', 'guidedPlot']) {
+        const place = { [id]: sides[id] };
+        expect(valley(852, 313, place, notch, { [guide]: id })).toEqual({ [id]: true });
+        expect(valley.x[id]).toBe(beside);
+        expect(valley(852, 313, place, plain, { [guide]: id })).toEqual({ [id]: true });
+        expect(valley.x[id]).toBe(sides[id][0]);
+      }
   });
 
   it('shares the header rows with the Moon', () => {

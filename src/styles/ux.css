@@ -13,7 +13,8 @@
   gap: 12px;
   width: min(100%, 1000px);
   margin: auto;
-  padding: max(8px, env(safe-area-inset-top)) 16px 8px;
+  padding: max(8px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 8px
+    max(16px, env(safe-area-inset-left));
   min-height: 64px;
   position: relative;
   z-index: 45;
@@ -53,7 +54,7 @@
 }
 .mine-menu-panel {
   position: absolute;
-  right: 12px;
+  right: max(12px, env(safe-area-inset-right));
   top: 100%;
   width: min(380px, calc(100vw - 24px));
   max-height: calc(100dvh - 90px);
@@ -108,7 +109,8 @@
 .app-shell.is-playing .game-layout {
   display: block;
   max-width: 1100px;
-  padding: 0 12px max(12px, env(safe-area-inset-bottom));
+  padding: 0 max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom))
+    max(12px, env(safe-area-inset-left));
   margin: 0 auto;
 }
 .app-shell.is-playing .play-area {
@@ -339,7 +341,7 @@
     display: inline;
   }
   .mine-header {
-    padding-inline: 8px;
+    padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
     gap: 8px;
     min-height: 60px;
   }
@@ -357,7 +359,7 @@
     justify-content: center;
   }
   .app-shell.is-playing .game-layout {
-    padding-inline: 8px;
+    padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
   }
   .app-shell.is-playing .play-area {
     --feedback-space: 86px;
@@ -378,7 +380,7 @@
 @media (max-height: 500px) and (min-width: 480px) {
   .mine-header {
     min-height: 48px;
-    padding-block: 2px;
+    padding-block: max(2px, env(safe-area-inset-top)) 2px;
   }
   .mine-header h1 {
     font-size: 14px;
@@ -458,6 +460,15 @@
     grid-area: mode;
     width: 100%;
     min-height: 0;
+    /* The column beside the board is too narrow for the summary and its buttons in one row. */
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .app-shell.is-playing .continuous-banner strong {
+    white-space: normal;
+  }
+  .app-shell.is-playing .continuous-exit {
+    padding-inline: 6px;
   }
 }
 @media (max-width: 600px) {

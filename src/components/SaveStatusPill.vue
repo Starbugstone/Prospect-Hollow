@@ -328,7 +328,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', outside, true)
   font-size: 12px;
 }
 .save-pill-pop button {
-  min-height: 40px;
+  min-height: 44px;
   padding: 8px 14px;
   border: 1px solid #c9c3ad;
   border-radius: 9px;
@@ -348,9 +348,10 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', outside, true)
 }
 .save-pill-pop .save-pill-close {
   position: absolute;
-  top: 10px;
-  right: 8px;
-  min-height: 28px;
+  top: 2px;
+  right: 0;
+  min-width: 44px;
+  min-height: 44px;
   padding: 4px;
   border: 0;
   background: transparent;

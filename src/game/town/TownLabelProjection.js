@@ -3,7 +3,7 @@ import { constructionReady } from './TownRules';
 import { overlapsEventInset } from './TownInset';
 import { forEachWalker } from './TownWalkers';
 import { TOWN_LABEL_DETAIL_DISTANCE, townLabelRank, townLabelDetail } from './TownLabels';
-import { layoutTownLabels } from './TownLabelLayout';
+import { NAME_MARGIN, layoutTownLabels } from './TownLabelLayout';
 import { mapHud } from './TownMapHud';
 import { markerPlace, projectMarker } from './TownMarkers';
 
@@ -42,6 +42,8 @@ export function projectLabelPositions(d) {
   // The header's pills, and on a phone the needs row under them. The canvas already ends
   // above the tab bar.
   const top = width < 600 ? 104 : 60;
+  // Names keep clear of the header, the needs row, the goal pills and a notch (TownMapHud.js).
+  const hud = mapHud(width, height, d.hud);
   const projected = d.anchors.map(({ id, site, position, width: labelWidth, collection, span }) => {
     // The shared marker contract (TownMarkers.js): the icon stays at its projected place,
     // sized by how wide the place is drawn, or is left out under the header.
@@ -53,9 +55,10 @@ export function projectLabelPositions(d) {
     const p = screen.copy(position).project(d.camera);
     // A narrow phone screen would hide the suggested plot's wide label near an edge;
     // while its building is on screen the label slides inward instead.
-    const edge = 1 - (labelWidth / 2 + 9) / (width / 2);
+    const edge = (side = NAME_MARGIN) => 1 - (labelWidth / 2 + side + 1) / (width / 2);
     const guided = id === d.coachPlot || id === d.guidedPlot;
-    if (guided && Math.abs(p.x) < 0.98) p.x = Math.max(-edge, Math.min(edge, p.x));
+    if (guided && Math.abs(p.x) < 0.98)
+      p.x = Math.max(-edge(hud.left), Math.min(edge(hud.right), p.x));
     return {
       id,
       site,
@@ -89,8 +92,6 @@ export function projectLabelPositions(d) {
         }),
     };
   });
-  // Names keep clear of the header, the needs row and the goal pills (TownMapHud.js).
-  const hud = mapHud(width, height, d.hud);
   d.onLabels(layoutTownLabels(projected, width, height, hud));
   projectVillager(d);
   projectPlaque(d);

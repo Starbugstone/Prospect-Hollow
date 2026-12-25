@@ -199,6 +199,7 @@
       :indicators="indicators"
       :available-ids="availableIds"
       :upgrade-ids="cinematic ? [] : upgradeIds"
+      :hud="hud"
       :read-only="readOnly"
       @select="choose($event)"
       @inspect="emit('inspect', $event)"
@@ -258,6 +259,7 @@ import { dressSpaceHelmet } from '../../game/town/TownSpaceHelmet';
 import { createTapGesture, keyboardActivation } from '../../game/town/TownTapGesture';
 import { cameraKeyAction } from '../../game/town/TownCameraKeys';
 import { useGraphicsRecovery } from '../../composables/useGraphicsRecovery';
+import { useMapSides } from '../../composables/useMapSides';
 import { useMapPresentation } from '../../composables/useMapPresentation';
 import {
   constructionVisual,
@@ -906,6 +908,7 @@ watch(
   },
 );
 const sceneElement = ref(null);
+const sides = useMapSides(sceneElement);
 onMounted(() => {
   box.observe(sceneElement.value);
   document.addEventListener('visibilitychange', visibilityChanged);
@@ -977,11 +980,12 @@ watch(
     scene?.setUpgradeable(value ? [] : upgradeIds.value);
   },
 );
-// The chrome over the valley's map: the needs row and the goal pills.
+// The chrome over the map: the needs row, the goal pills and how far from the sides they stand.
 const hud = computed(() => ({
   needs: props.needChips.length > 0 || !!moon.value.homesteads,
   project: !!props.goalPills.project,
   commission: !!props.goalPills.commission,
+  ...sides.value,
 }));
 watch(hud, (value) => scene?.setHud(value));
 function updateLabelActions() {
