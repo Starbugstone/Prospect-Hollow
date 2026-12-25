@@ -14,15 +14,19 @@ import {
 } from '../src/game/town/TownLandscape';
 import { moonHeight } from '../src/game/town/moon/MoonScene';
 import {
-  CLEAR_BY,
   beginEventCamera,
   flyEventCamera,
   restoreEventCamera,
   updateEventCamera,
 } from '../src/game/town/TownEventCamera';
 
-function clearance(eye, focus, height) {
-  const base = Math.min(focus.y, height(focus.x, focus.z) + 0.25);
+// Pinned here: a scene has half a second to clear a view that starts inside a hill.
+const CLEAR_BY = 0.5;
+const LANDED = 1.4;
+// On its way the camera sees the point it looks at. That point sweeps over other ground, so
+// the ground below it, the monument's court, counts from the landing on.
+function clearance(eye, focus, height, time = LANDED) {
+  const base = time < LANDED ? focus.y : Math.min(focus.y, height(focus.x, focus.z) + 0.25);
   const steps = Math.ceil(Math.hypot(eye.x - focus.x, eye.z - focus.z) / 0.2);
   let minimum = Infinity;
   for (let n = 1; n <= steps; n++) {
@@ -170,7 +174,7 @@ describe('Cinematic subjects stay visible over settlement terrain', () => {
                 expect(d.controls.target.distanceTo(d.eventCamera.fromTarget)).toBeLessThan(1e-9);
                 for (let time = CLEAR_BY; time <= definition.duration; time += 0.25) {
                   presentation.frame(time);
-                  const gap = clearance(d.camera.position, d.controls.target, height);
+                  const gap = clearance(d.camera.position, d.controls.target, height, time);
                   if (gap < worst.clearance) worst = { clearance: gap, time };
                 }
                 expect(

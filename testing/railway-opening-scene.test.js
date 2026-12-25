@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { Color, Group, MeshBasicMaterial, PerspectiveCamera, Scene, Shape, Vector3 } from 'three';
-import { h, reactive, ref } from 'vue';
+import { h, reactive, ref, toRaw } from 'vue';
 import TownScene from '../src/components/town/TownScene.vue';
 import { TownCompletionFireworks } from '../src/game/town/TownCompletionFireworks';
 import { TownDiorama } from '../src/game/town/TownDiorama';
@@ -17,7 +17,19 @@ import { createTownGeometries } from '../src/game/town/TownGeometries';
 import { updateEventCamera } from '../src/game/town/TownEventCamera';
 import { BUILDINGS, createTown } from '../src/data/town';
 import { TOWN_PRESENTATIONS } from '../src/data/townPresentations';
+import { buildEffect } from '../src/game/town/TownEffect';
 import { clientComponent, mountComponent, settle } from './helpers/componentMount';
+
+// A map that opens for itself, as after a lost graphics context, gets the scene made here.
+const opened = vi.hoisted(() => ({ make: null }));
+vi.mock('../src/game/town/TownDiorama', async (importOriginal) => {
+  const module = await importOriginal();
+  function Opened(canvas, options) {
+    return opened.make(options);
+  }
+  Opened.prototype = module.TownDiorama.prototype;
+  return { ...module, TownDiorama: Opened };
+});
 
 // The station and its opening reach the scene in one change, as they do in play. A new
 // station changes the roads, so its rebuild is normally prepared over the next frames.
@@ -462,3 +474,117 @@ it('keeps the camera still for a tapped finish only, also when a presentation hu
   await vi.waitFor(() => expect(changeTown).toHaveBeenCalled(), { timeout: 4000 });
   expect(changeTown.mock.lastCall[4]).toMatchObject({ instant: true, keepCamera: true });
 });
+
+it('ends a raid that fails on its way, and the map draws on', () => {
+  for (const moment of ['frame', 'news']) {
+    const d = valley(createTown(), true),
+      view = d.camera.position.clone(),
+      civilian = new Group(),
+      phases = [];
+    civilian.userData.animated = true;
+    d.world.add(civilian);
+    d.scene.add(d.world);
+    const before = [...d.scene.children];
+    Object.assign(d, { pacer: { due: () => true, frameTime: null }, projectVillager: quietly });
+    d.projectLabels = quietly;
+    d.playRaid(RAID, (phase) => phases.push(phase), quietly);
+    d.tick(1000);
+    expect(civilian.visible).toBe(false);
+    const error = new Error('No route');
+    const failed = () => {
+      throw error;
+    };
+    const logged = vi.spyOn(console, 'error').mockImplementation(quietly);
+    const warned = quiet();
+    // The villagers cannot be drawn again either: the camera still comes back.
+    vi.spyOn(d, 'rebuildActors').mockImplementation(failing);
+    if (moment === 'frame') {
+      d.raid.update = failed;
+      d.tick(1100);
+    } else {
+      d.raid.updateEvent = failed;
+      d.updateRaid(RAID);
+    }
+    expect(logged).toHaveBeenCalledWith(expect.any(String), error);
+    expect(warned).toHaveBeenCalledOnce();
+    expect(phases.at(-1)).toBe('The raid has passed');
+    expect(d.raid).toBeNull();
+    expect(civilian.visible).toBe(true);
+    expect(d.scene.children).toEqual(before);
+    d.tick(1200);
+    returned(d, view);
+    logged.mockRestore();
+    warned.mockRestore();
+  }
+});
+
+it('reports why an effect failed, not why its cleanup did', () => {
+  const warned = quiet();
+  const build = () => {
+    throw new Error('No mesh');
+  };
+  expect(() => buildEffect({ dispose: failing }, build)).toThrow('No mesh');
+  expect(warned).toHaveBeenCalledOnce();
+});
+
+it('goes from one unveiling straight to the next, though both have the same id', async () => {
+  const { d, props } = await openCelebration();
+  const next = { ...CELEBRATION };
+  props.presentation = next;
+  await vi.waitFor(() => expect(d.presentation.definition).toEqual(next));
+  await vi.waitFor(() => expect(toRaw(d.presentation.definition)).toBe(next));
+});
+
+it.each(['presentation', 'raid'])(
+  'returns to the player’s view when the graphics are lost during a %s',
+  async (kind) => {
+    const made = [];
+    opened.make = (options) => {
+      const d = valley(createTown(), true);
+      for (const method of ['setCovered', 'setLiveVisitors', 'showSkyMoon', 'projectLabels'])
+        d[method] = quietly;
+      made.push(Object.assign(d, { options, overview: true }));
+      return d;
+    };
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const props = reactive({
+      active: true,
+      town: createTown(),
+      nextLevel: 1,
+      presentation: null,
+      raid: null,
+    });
+    const Valley = clientComponent(TownScene, SCENE, '<p></p>');
+    const map = ref(null);
+    const Shell = { setup: () => () => h(Valley, { ...props, ref: map }) };
+    ({ unmount } = mountComponent(Shell, {}, { pinia }));
+    await vi.waitFor(() => expect(made).toHaveLength(1), { timeout: 8000 });
+    const [first] = made;
+    props[kind] = kind === 'raid' ? RAID : CELEBRATION;
+    first.camera.position.set(5, 12, 30);
+    first.controls.target.set(5, 0.7, -3);
+    first.overview = false;
+    const view = first.camera.position.clone();
+    await vi.waitFor(() => expect(first[kind]).toBeTruthy(), { timeout: 8000 });
+    first.elapsed = 3;
+    updateEventCamera(first);
+    if (kind === 'presentation') map.value.presentationFrame(5);
+    expect(first.camera.position.distanceTo(view)).toBeGreaterThan(1);
+    const shot = first.camera.position.clone();
+    first.options.onUnavailable(new Error('Context lost'), true);
+    await vi.waitFor(() => expect(made[1]?.[kind]).toBeTruthy(), { timeout: 8000 });
+    const d = made[1];
+    if (kind === 'presentation') {
+      // The scene goes on from its own shot.
+      map.value.presentationFrame(5);
+      expect(d.camera.position.distanceTo(shot)).toBeLessThan(0.001);
+    }
+    props[kind] = null;
+    await vi.waitFor(() => expect(d[kind]).toBeFalsy(), { timeout: 8000 });
+    returned(d, view);
+    expect(d.controls.target.distanceTo(new Vector3(5, 0.7, -3))).toBeLessThan(1e-9);
+    expect(d.overview).toBe(false);
+  },
+  30000,
+);

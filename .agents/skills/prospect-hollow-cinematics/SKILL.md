@@ -42,9 +42,13 @@ adapter; reuse the shared camera and playback lifecycle.
   Apply it after camera/focus interpolation, rather than only to authored
   endpoints. Blended targets can pass through hills too. Verify the rendered
   mesh as well as the analytic heightfield: coarse triangles can bridge a dip.
-- Every scene flies to its shot through `flyEventCamera`, which interpolates, applies
-  that clearance and eases the first correction in, because the player's own view may
-  look into a hill. Do not interpolate the camera beside it.
+- Every scene flies to its shot through `flyEventCamera`. It plans once how far the
+  straight path must rise over the hills (`TownCameraLift.js`), because a clearance
+  worked out anew each frame leaps when the target crosses a ridge. Do not interpolate
+  or clear the camera beside it. A view that starts inside a hill has 0.5 s to clear it.
+  On the way only the point the camera looks at must be visible; from the landing at
+  1.4 s the ground below it, the court, must be too. `testing/scene-flight.test.js`
+  flies to every site frame by frame; add a new kind of scene to it.
 - Recheck the whole shot after crater radii, terrain, parcel positions, site
   facings or monument geometry change. Portrait framing pulls the camera farther
   out and can put it beyond a rim. Checking height under the eye alone misses

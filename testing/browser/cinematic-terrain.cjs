@@ -22,6 +22,7 @@ import {Vector3,Raycaster} from '/node_modules/.vite/deps/three.js';
 import {TownDiorama} from '/src/game/town/TownDiorama.js';
 import {MoonScene,moonHeight} from '/src/game/town/moon/MoonScene.js';
 import {cameraTerrainHeight,keepCameraAboveTerrain} from '/src/game/town/TownLandscape.js';
+import {FLIGHT_TIME} from '/src/game/town/TownCameraLift.js';
 import {monumentPresentation} from '/src/data/townPresentations.js';
 import {PERSONAL_AREAS} from '/src/data/townLandmarks.js';
 import {createTown,BUILDINGS} from '/src/data/town.js';
@@ -76,18 +77,22 @@ window.audit=(injectOcclusion=false)=>{
   ray.set(new Vector3(0,30,0),new Vector3(0,-1,0));ray.far=50;
   if(!ray.intersectObjects(terrain,false).length)throw new Error('Terrain ray self-check missed the ground');
   const render=d.render;d.render=()=>{};
-  let frames=0;
+  let frames=0,startClear=true;
   try{
     for(let time=0;time<=16;time+=.25){
       d.presentationFrame(time);
       base.copy(d.controls.target);
       const height=(d.terrainHeight??cameraTerrainHeight)(base.x,base.z);
-      base.y=Math.min(base.y,height+.25);
+      // In flight the camera sees the point it looks at; from the landing on, the court there.
+      if(time>=FLIGHT_TIME)base.y=Math.min(base.y,height+.25);
       if(injectOcclusion&&time===0){d.camera.position.set(0,30,0);base.set(0,-1,0);}
       delta.subVectors(base,d.camera.position);
       ray.set(d.camera.position,delta.clone().normalize());ray.far=delta.length()-.05;
       const hits=ray.intersectObjects(terrain,false);
-      if(hits.length)throw new Error('Terrain blocks '+settlement+' at '+time+'s: '+hits[0].point.toArray());
+      // The player's own view may look into a hill; the flight clears it within half a second.
+      if(time===0&&!injectOcclusion)startClear=!hits.length;
+      else if(time<.5&&!startClear)continue;
+      else if(hits.length)throw new Error('Terrain blocks '+settlement+' at '+time+'s: '+hits[0].point.toArray());
       frames++;
     }
   }finally{d.render=render;}

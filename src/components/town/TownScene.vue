@@ -746,6 +746,8 @@ async function update() {
   // town only changes while they are in the mine.
   scene.animateCostumes = props.readOnly && !props.reducedMotion;
   dressSpaceHelmet(scene, props.town, { animate: scene.animateCostumes });
+  // Before a scene takes the camera: the view it holds on to is the player's own.
+  recovery.restorePose(scene);
   mapPresentation.show();
   if (valleyPresentation.value) emit('presentation-ready');
   scene.setCinematic(props.cinematic, props.town.transition);
@@ -871,7 +873,6 @@ async function initialize() {
     scene.showSkyMoon(moon.value.lights);
     await update();
     scene.vipArrivals?.reset(true);
-    recovery.restorePose(scene);
     startRaid();
     graphicsReady.value = true;
   } catch (error) {
@@ -941,7 +942,7 @@ watch(
   },
 );
 watch(
-  () => props.presentation?.id,
+  () => props.presentation,
   () => {
     mapPresentation.restart();
     // Another settlement's presentation plays on its own map.

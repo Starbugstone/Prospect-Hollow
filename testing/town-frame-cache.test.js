@@ -40,6 +40,7 @@ it('keeps villagers and raid time moving while the camera owns the next draw', (
       actorRenderer: { update: vi.fn() },
       frameCache: { render: vi.fn() },
       drawFrame: TownDiorama.prototype.drawFrame,
+      advanceRaid: TownDiorama.prototype.advanceRaid,
       tryActivatePlot: vi.fn(),
       projectVillager: vi.fn(),
     };

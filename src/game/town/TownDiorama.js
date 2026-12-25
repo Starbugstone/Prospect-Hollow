@@ -19,6 +19,7 @@ import { updateTownLocomotion } from './TownLocomotion';
 import { MINE_SHAFT, addMineShaft } from './TownMineShaft';
 import { mineHillsideHeight } from './TownMineHillside';
 import { TownPresentation } from './TownPresentation';
+import { cleanUp } from './TownEffect';
 import { ERA_CONSTRUCTION } from '../../data/mineEvolution';
 
 import {
@@ -607,11 +608,12 @@ export class TownDiorama extends TownPrimitives {
       if (this.waterMaterial) this.waterMaterial.uniforms.time.value = this.elapsed;
       this.tryActivatePlot();
       if (this.construction?.update(this.activeElapsed)) this.finishConstruction();
-      if (this.raid?.update(this.elapsed)) {
+      this.advanceRaid(() => {
+        if (!this.raid.update(this.elapsed)) return;
         this.raid = null;
-        this.rebuildActors();
         restoreEventCamera(this);
-      }
+        this.rebuildActors();
+      });
       const eventCameraMoved = updateEventCamera(this);
       // Advance life during camera motion too; its scheduled render draws the new pose.
       if (this.cameraFrame || this.presentation || (this.cinematic && !this.cinematic.finished))
@@ -642,17 +644,43 @@ export class TownDiorama extends TownPrimitives {
         onComplete,
         onCue,
       );
-    } finally {
       this.rebuildActors();
-      restoreEventCamera(this);
       this.render();
+    } catch (error) {
+      this.abandonRaid();
+      throw error;
     }
   }
   updateRaid(event) {
     if (this.raid?.event.id !== event.id) return;
-    this.raid.updateEvent(event);
-    this.rebuildActors();
-    this.render();
+    this.advanceRaid(() => {
+      this.raid.updateEvent(event);
+      this.rebuildActors();
+      this.render();
+    });
+  }
+  // A raid that fails on its way ends there: the map keeps drawing, the player gets the
+  // camera back and can continue the story.
+  advanceRaid(step) {
+    const { raid } = this;
+    if (!raid) return;
+    try {
+      step();
+    } catch (error) {
+      console.error('Raid unavailable.', error);
+      this.abandonRaid();
+      cleanUp(() => raid.onPhase('The raid has passed'));
+    }
+  }
+  abandonRaid() {
+    const { raid } = this;
+    this.raid = null;
+    cleanUp(
+      () => raid?.dispose(),
+      () => restoreEventCamera(this),
+      () => this.rebuildActors(),
+      () => this.render(),
+    );
   }
   stopRaid() {
     const { raid } = this;
@@ -661,8 +689,8 @@ export class TownDiorama extends TownPrimitives {
     try {
       raid.dispose();
     } finally {
-      this.rebuildActors();
       restoreEventCamera(this);
+      this.rebuildActors();
       this.render();
     }
   }
