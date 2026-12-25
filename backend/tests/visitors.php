@@ -107,6 +107,17 @@ try {
         ],
         'profile is normalized and persisted',
     );
+    foreach (
+        [(object) [], ['displayName' => 'Camille Rose'], ['visitingTownId' => $originId]]
+        as $only
+    ) {
+        check(
+            status(200, visitorApi('PATCH', 'account/profile', $only, $guest), 'one choice')[
+                'profile'
+            ] === $saved['profile'],
+            'a choice that is not sent keeps its value',
+        );
+    }
     $token = bin2hex(random_bytes(32));
     $browser = bin2hex(random_bytes(32));
     $body = ['token' => $token, 'browserToken' => $browser, 'sequence' => 1];
@@ -1142,6 +1153,60 @@ try {
             200,
             visitorApi('DELETE', $presence, ['token' => $tab, 'sequence' => 2]),
             'unpublishable town departs',
+        );
+    }
+    // Choosing private visits hides a visit that is still open at once, and only that one.
+    $switcher = account();
+    $switcherBody = townBody('Walnut Bend');
+    $switcherBody['profile']->town->era = 'industrial';
+    status(200, visitorApi('POST', 'towns', $switcherBody, $switcher), 'switcher home');
+    $named = fn(bool $private) => status(
+        200,
+        visitorApi(
+            'PATCH',
+            'account/profile',
+            ['displayName' => 'Ruth', 'visitingTownId' => null, 'anonymousVisits' => $private],
+            $switcher,
+        ),
+        'switcher profile',
+    );
+    $tabs = [bin2hex(random_bytes(32)), bin2hex(random_bytes(32))];
+    $join = fn(string $tab) => status(
+        200,
+        visitorApi('POST', $presence, ['token' => $tab, 'sequence' => 1], $switcher),
+        'switcher joins',
+    )['visitId'];
+    $shownAs = function (string $list, string $visit) use ($book): array {
+        // Visits of the same second have no fixed order, so the row can be on any page.
+        for ($page = 1; $page < 20; $page++) {
+            $rows = array_column($book($page)[$list], null, 'id');
+            if (isset($rows[$visit])) {
+                return [$rows[$visit]['name'], $rows[$visit]['townName'], $rows[$visit]['era']];
+            }
+        }
+        throw new RuntimeException("Visit $visit is not listed.");
+    };
+    $public = ['Ruth', 'Walnut Bend', 'industrial'];
+    $named(false);
+    $past = $join($tabs[0]);
+    status(200, visitorApi('DELETE', $presence, ['token' => $tabs[0], 'sequence' => 2]), 'leaves');
+    $tabs[0] = bin2hex(random_bytes(32));
+    $open = $join($tabs[0]);
+    check($shownAs('present', $open) === $public, 'a public visit shows who is visiting');
+    $named(true);
+    check($shownAs('present', $open) === ['', null, null], 'the open visit is hidden at once');
+    check(
+        $shownAs('history', $open) === ['', null, 'frontier'],
+        'its history row shows the era of the host, not of the hidden home town',
+    );
+    check($shownAs('history', $past) === $public, 'a visit that ended keeps its public name');
+    check($join($tabs[1]) === $open, 'a second tab joins the open visit');
+    check($shownAs('present', $open)[0] === '', 'the open visit stays hidden');
+    foreach ($tabs as $tab) {
+        status(
+            200,
+            visitorApi('DELETE', $presence, ['token' => $tab, 'sequence' => 2]),
+            'switcher departs',
         );
     }
     // A private visit shows no home town, so with no town chosen it travels from the

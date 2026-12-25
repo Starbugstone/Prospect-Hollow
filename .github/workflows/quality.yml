@@ -24,11 +24,61 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: node scripts/export-save-rules.mjs --check
-      - run: node scripts/export-public-content.mjs --check
-      - run: node scripts/create-integrity-fixtures.mjs --check
-      - run: npm run verify
+      # With the frontend-tests job, these are the steps of `npm run verify`.
+      - run: npm run verify:static
+      - run: npm run build
       - run: npm audit --audit-level=moderate
+  frontend-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: >-
+          npm test -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+          --reporter=default --reporter=github-actions
+          --reporter=junit --outputFile.junit=test-report-${{ matrix.shard }}.xml
+      # Exact test names and times, to compare two runs test by test.
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: test-report-${{ matrix.shard }}
+          path: test-report-${{ matrix.shard }}.xml
+          retention-days: 14
+          # A failed shard that runs again replaces its first report.
+          overwrite: true
+  # A shard that never ran fails nothing by itself, so compare the reports with the whole suite.
+  frontend-tests-complete:
+    needs: frontend-tests
+    # A skipped job counts as passed where a check is required, so a failed shard fails this too.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: test "${{ needs.frontend-tests.result }}" = success
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: test-report-*
+          path: test-reports
+          merge-multiple: true
+      # What `npm test` generates first; without it many files cannot be listed.
+      - run: node scripts/split-mesh-catalogs.mjs
+      - run: npx vitest list --json=test-list.json
+      - run: node scripts/check-test-shards.mjs test-list.json test-reports/*.xml
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -60,7 +110,10 @@ jobs:
           --health-interval 5s --health-timeout 3s --health-retries 30
     steps:
       - uses: actions/checkout@v7
+      # Only the hosting build needs Node. The frontend job checks the committed catalogs
+      # these tests read, so a stale one still fails the run.
       - uses: actions/setup-node@v7
+        if: matrix.database == 'postgres'
         with:
           node-version: 24
           cache: npm
@@ -69,10 +122,6 @@ jobs:
           php-version: '8.3'
           extensions: pdo_pgsql, pdo_mysql, intl, mbstring, xml, pcntl
           coverage: none
-      - run: npm ci
-      # Test the committed catalogs: a stale one fails instead of being regenerated.
-      - run: node scripts/export-public-content.mjs --check
-      - run: node scripts/export-save-rules.mjs --check
       - run: composer install --working-dir=backend --no-interaction --prefer-dist
       - name: Static analysis (PHPStan)
         if: matrix.database == 'postgres'
@@ -135,6 +184,11 @@ jobs:
           curl --fail --retry 10 --retry-delay 2 --retry-all-errors http://localhost:8094/api/v1/health
           curl --fail http://localhost:8094/ > /dev/null
           TEST_HTTP_ORIGIN=http://localhost:8094 php backend/tests/api-http.php
+      - name: Check that data files are compressed and API answers are not
+        run: |
+          data=$(docker compose exec -T app sh -c 'cd public && ls assets/footprints-*.json' | head -1)
+          docker compose exec -T db psql -U cascade -d cascade -c "INSERT INTO admin_settings (name,value) VALUES ('privacy_contact',repeat('a',200))"
+          TEST_HTTP_ORIGIN=http://localhost:8094 php backend/tests/compression-http.php "$data"
       - if: failure()
         run: docker compose logs --tail=100
       - if: always()
