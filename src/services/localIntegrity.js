@@ -69,6 +69,7 @@ const PROTECTED_FIELDS = [
   'town',
   'records',
   'continuousRecords',
+  'newerLevels',
   'powers',
   'builderHammers',
   'pendingChests',

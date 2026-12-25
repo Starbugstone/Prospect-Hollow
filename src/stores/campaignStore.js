@@ -123,6 +123,8 @@ const defaults = () => ({
   townProjectFocus: '',
   records: {},
   continuousRecords: {},
+  // Records of levels a later release added (see newerLevels).
+  newerLevels: { records: {}, continuousRecords: {} },
   continuousRun: null,
   activeRun: null,
   town: createTown(),
@@ -170,6 +172,58 @@ const townIdentity = () => {
   }
 };
 const chestId = (chest) => chest.id ?? `${chest.runId}-${chest.source}`;
+// A saved record this game can use, or null.
+const continuousRecord = (saved) =>
+  saved &&
+  Number.isSafeInteger(saved.coins) &&
+  saved.coins >= 0 &&
+  Number.isFinite(saved.score) &&
+  saved.score >= 0
+    ? {
+        coins: Math.min(CONTINUOUS_COIN_CAP, saved.coins),
+        score: saved.score,
+        ...(Number.isSafeInteger(saved.moonstoneGems) && saved.moonstoneGems > 0
+          ? {
+              moonstoneGems: Math.min(
+                MOONSTONE_ECONOMY.continuousGemsPerPuzzle *
+                  MOONSTONE_ECONOMY.continuousPuzzlesPerLevel,
+                saved.moonstoneGems,
+              ),
+            }
+          : {}),
+      }
+    : null;
+const levelRecord = (saved) =>
+  saved &&
+  Number.isFinite(saved.score) &&
+  Number.isInteger(saved.stars) &&
+  saved.stars >= 1 &&
+  saved.stars <= 3
+    ? {
+        score: Math.max(0, saved.score),
+        stars: saved.stars,
+        ...(Number.isFinite(saved.bestTimeMs) && saved.bestTimeMs > 0
+          ? { bestTimeMs: saved.bestTimeMs }
+          : {}),
+      }
+    : null;
+// Another device may have played levels of a later release. This game cannot play or count
+// them, so they stay apart from its own records, and profileData() writes them back. Levels
+// open one after another: a record behind a gap, in these or in this game's own (`records`),
+// is not such progress.
+function newerLevels(saved, records) {
+  const newer = { records: {}, continuousRecords: {} };
+  if (Object.keys(records).length < LEVEL_COUNT) return newer;
+  let id = LEVEL_COUNT + 1;
+  for (let record; (record = levelRecord(saved?.records?.[id])); id++) newer.records[id] = record;
+  // Continuous play also reaches the first level without a record.
+  for (let open = LEVEL_COUNT + 1; open <= id; open++) {
+    const record = continuousRecord(saved?.continuousRecords?.[open]);
+    if (record) newer.continuousRecords[open] = record;
+  }
+  return newer;
+}
+const withNewer = (own, newer) => (Object.keys(newer).length ? { ...own, ...newer } : own);
 // `opening` names the chests the live game still shows unopened: the player claims those.
 const load = (loaded = localProfile.load(), persistRecovered = true, opening = []) => {
   const state = defaults();
@@ -224,41 +278,12 @@ const load = (loaded = localProfile.load(), persistRecovered = true, opening = [
     )
       state.settledRun = saved.settledRun;
     for (let id = 1; id <= LEVEL_COUNT; id++) {
-      const continuous = saved?.continuousRecords?.[id];
-      if (
-        continuous &&
-        Number.isSafeInteger(continuous.coins) &&
-        continuous.coins >= 0 &&
-        Number.isFinite(continuous.score) &&
-        continuous.score >= 0
-      )
-        state.continuousRecords[id] = {
-          coins: Math.min(CONTINUOUS_COIN_CAP, continuous.coins),
-          score: continuous.score,
-          ...(Number.isSafeInteger(continuous.moonstoneGems) && continuous.moonstoneGems > 0
-            ? {
-                moonstoneGems: Math.min(
-                  MOONSTONE_ECONOMY.continuousGemsPerPuzzle *
-                    MOONSTONE_ECONOMY.continuousPuzzlesPerLevel,
-                  continuous.moonstoneGems,
-                ),
-              }
-            : {}),
-        };
-      const record = saved?.records?.[id];
-      if (
-        record &&
-        Number.isFinite(record.score) &&
-        Number.isInteger(record.stars) &&
-        record.stars >= 1 &&
-        record.stars <= 3
-      ) {
-        state.records[id] = { score: Math.max(0, record.score), stars: record.stars };
-        if (Number.isFinite(record.bestTimeMs) && record.bestTimeMs > 0) {
-          state.records[id].bestTimeMs = record.bestTimeMs;
-        }
-      }
+      const continuous = continuousRecord(saved?.continuousRecords?.[id]);
+      if (continuous) state.continuousRecords[id] = continuous;
+      const record = levelRecord(saved?.records?.[id]);
+      if (record) state.records[id] = record;
     }
+    state.newerLevels = newerLevels(saved, state.records);
     state.town = queueCampaignPresentations(state.town, state.records);
     // The hammer cap limits what play earns, not what a save holds: support can grant more.
     if (Number.isSafeInteger(saved?.builderHammers) && saved.builderHammers >= 0)
@@ -345,8 +370,8 @@ const load = (loaded = localProfile.load(), persistRecovered = true, opening = [
 const profileData = (state) => ({
   schemaVersion: SAVE_SCHEMA_VERSION,
   integrity: state.integrity,
-  records: state.records,
-  continuousRecords: state.continuousRecords,
+  records: withNewer(state.records, state.newerLevels.records),
+  continuousRecords: withNewer(state.continuousRecords, state.newerLevels.continuousRecords),
   powers: state.powers,
   builderHammers: state.builderHammers,
   chestsWithoutBuilderHammer: state.chestsWithoutBuilderHammer,
