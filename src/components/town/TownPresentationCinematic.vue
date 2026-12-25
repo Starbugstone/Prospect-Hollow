@@ -85,8 +85,8 @@ watch(
 .presentation-caption {
   position: absolute;
   bottom: 8vh;
-  left: 8%;
-  right: 8%;
+  left: max(8%, env(safe-area-inset-left));
+  right: max(8%, env(safe-area-inset-right));
   text-shadow: 0 2px 5px #18242a;
 }
 .presentation-kicker {
@@ -114,13 +114,13 @@ button:focus-visible {
 }
 .presentation-skip {
   position: absolute;
-  right: 5%;
-  top: 7vh;
+  right: max(5%, env(safe-area-inset-right));
+  top: max(7vh, env(safe-area-inset-top));
 }
 @media (max-width: 600px) {
   .presentation-caption {
-    left: 5%;
-    right: 5%;
+    left: max(5%, env(safe-area-inset-left));
+    right: max(5%, env(safe-area-inset-right));
   }
   .presentation-kicker {
     font-size: 0.65rem;

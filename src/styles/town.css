@@ -765,7 +765,7 @@
 @media (max-width: 600px) {
   .town-museum {
     width: calc(100% - 20px);
-    padding: 22px 16px;
+    padding: 22px max(16px, env(safe-area-inset-right)) 22px max(16px, env(safe-area-inset-left));
     max-height: calc(100dvh - 20px);
   }
   .museum-heading h2 {
@@ -1709,10 +1709,10 @@ html:has(.town-museum[open]) {
 }
 .town-dialog.town-sheet {
   position: fixed;
-  inset: auto 0 var(--town-tab-height, 0);
+  inset: auto env(safe-area-inset-right) var(--town-tab-height, 0) env(safe-area-inset-left);
   z-index: 95;
   margin: 0 auto;
-  width: min(560px, 100%);
+  width: min(560px, calc(100% - env(safe-area-inset-left) - env(safe-area-inset-right)));
   max-width: 100%;
   max-height: calc(100dvh - var(--town-tab-height, 0px) - max(56px, env(safe-area-inset-top)));
   border-bottom: 0;
