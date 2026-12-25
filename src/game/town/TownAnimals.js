@@ -1,5 +1,6 @@
 import { scheduleWork } from '../PresentationWork';
 import { timedSteps } from './TownProfiler';
+import { renderSoon } from './TownRenderer';
 import { AnimalSpaceBuilder } from './TownAnimalSpace';
 import { Group, Vector3 } from 'three';
 import {
@@ -22,7 +23,7 @@ import { animalModel, animateAnimal } from './TownAnimalModels';
 import { animalNavigation, animalSpace } from './TownAnimalSpace';
 import { setWorkRoutine } from './TownWorkRoutine';
 import { buildingWalk } from './TownPedestrians';
-import { prepareBirdApproaches, createBirdFlight, birdFlightPose } from './TownBirdFlight';
+import { birdApproachSteps, createBirdFlight, birdFlightPose } from './TownBirdFlight';
 import { clamp01, hash01, smooth01 } from './TownMath';
 import { finishWork } from '../PresentationWork';
 import { createAnimalBehavior, updateAnimalBehavior } from './TownAnimalBehavior';
@@ -697,6 +698,8 @@ export function addTownAnimals(d, town, preparedSpace) {
       let committed = false;
       try {
         yield* populateAnimals(stage, town, next.value);
+        // The swap below shows the new animals and their instances in one go: pause before it.
+        yield;
         if (generation !== d.generation) return;
         const retained =
           d.retainedAnimals ?? new Map((d.animals ?? []).map((a) => [animalKey(a), a]));
@@ -714,7 +717,7 @@ export function addTownAnimals(d, town, preparedSpace) {
         if (!committed) d.clearGroup(stage.world);
       }
       d.rebuildActors();
-      d.render();
+      renderSoon(d);
     }
     d.cancelAnimalWork = scheduleWork(timedSteps('animals', prepare()), {
       budget: 8,
@@ -816,20 +819,27 @@ function* populateAnimals(d, town, preparedSpace) {
       const siteKey = `${birdIndex % 3}:${TOWN_ANIMALS[species].radius}`;
       let sites = preparedBirdSites.get(siteKey);
       if (!sites) {
-        sites = habitats.flatMap((h) => {
-          if (h.kind === 'perch') return [h];
-          return [-0.8, 0.3, 1.2].flatMap((offset) => {
+        // Each landing search and arc below probes real geometry: pause between them, so
+        // a town full of habitats never holds up a camera drag (issue #54).
+        sites = [];
+        for (const h of habitats) {
+          if (h.kind === 'perch') {
+            sites.push(h);
+            continue;
+          }
+          for (const offset of [-0.8, 0.3, 1.2]) {
             const point = landingPoint(d, nav, [
               h.point[0] + ((birdIndex % 3) - 1) * 0.9,
               h.point[1],
               h.point[2] + offset,
             ]);
-            return point ? [{ ...h, point }] : [];
-          });
-        });
+            if (point) sites.push({ ...h, point });
+            yield;
+          }
+        }
         for (const site of sites) {
           if (!site.approaches)
-            site.approaches = prepareBirdApproaches(
+            site.approaches = yield* birdApproachSteps(
               d.animalSpace,
               site.point,
               TOWN_ANIMALS[species].radius,

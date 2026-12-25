@@ -241,11 +241,15 @@ it('reuses unchanged plots and windmills while rebuilding a changed construction
   const home = view.plotCache.get('home').group;
   const farm = view.plotCache.get('farm');
   const rotorPosition = farm.movingPart.rotor.position.clone();
+  // Measured once, with its sails on: a rebuild that detaches them keeps the same parcel.
+  const { parcel } = farm;
+  expect(parcel).toBeDefined();
   // Plots reuse the shared unit geometries; replacing one must never dispose them.
   const shared = vi.spyOn(view.geometries.box, 'dispose');
   town.projects.home = { stage: 2, wins: 0, required: 2 };
   view.update(town, labels, 0, 'home');
   expect(view.plotCache.get('farm').group).toBe(farm.group);
+  expect(view.parcels.get('farm')).toBe(parcel);
   expect(farm.movingPart.rotor.parent).toBe(view.world);
   expect(farm.movingPart.rotor.position.equals(rotorPosition)).toBe(true);
   expect(view.motions).toContain(farm.movingPart.update);
