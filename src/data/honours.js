@@ -1071,7 +1071,10 @@ export function buildHonourCatalog(
   const definitions = built.flatMap((family) => family.ranks);
   // Looked up with IDs from saves and other towns: no prototype, so `constructor` finds nothing.
   const index = (entries) =>
-    Object.assign(Object.create(null), Object.fromEntries(entries.map((entry) => [entry.id, entry])));
+    Object.assign(
+      Object.create(null),
+      Object.fromEntries(entries.map((entry) => [entry.id, entry])),
+    );
   const byId = index(definitions);
   if (Object.keys(byId).length !== definitions.length)
     throw new Error('Honour IDs must be unique.');
@@ -1492,7 +1495,9 @@ export function keepUnknownShowcase(ids, honours, { catalog = HONOURS } = {}) {
       ? !isKnownDistinction(id) && !next.some(isPlayerDistinction)
       : !Object.hasOwn(catalog.familyById, id) &&
         // A rank is `<family>-<metal>`: `gem` is no family of `gem-ruby-bronze`.
-        Object.keys(earned).some((rank) => rank.startsWith(id) && rank.lastIndexOf('-') === id.length);
+        Object.keys(earned).some(
+          (rank) => rank.startsWith(id) && rank.lastIndexOf('-') === id.length,
+        );
     if (unknown && next.length < SHOWCASE_SLOTS) next.splice(index, 0, id);
   });
   return next;
