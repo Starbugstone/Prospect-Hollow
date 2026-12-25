@@ -17,7 +17,8 @@ const RESTORE = process.env.PH_CLOUD_RESTORE === '1';
 const OUTPUT = `output/playwright/cloud-${RESTORE ? 'restore' : 'save'}`;
 const ORIGIN = process.env.PH_BACKEND_ORIGIN;
 const TOWN = 'Juniper Bend';
-const EMAIL = 'mayor@example.test';
+// A new account each time: journeys share one database until the stack is cleaned up.
+const EMAIL = `mayor-${Date.now()}@example.test`;
 
 // The API accepts only its own published origin, which is not reachable from this
 // container. Forward that address to the app, so host, cookie and origin checks all apply.
