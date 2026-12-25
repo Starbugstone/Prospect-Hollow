@@ -585,6 +585,10 @@ try {
         'profile'
     ];
     $emailBefore = email($named['id']);
+    $pendingEmail = fn() => $db
+        ->get()
+        ->fetchAllAssociative('SELECT * FROM email_changes WHERE player_id=?', [$named['id']]);
+    $pendingBefore = $pendingEmail();
     // Towns are refused before they are looked up: a 404 would read as a deleted town.
     $elsewhere = '11111111-1111-4111-8111-111111111111';
     $upload = ['baseRevision' => 0, 'uploadId' => uuid(), 'profile' => profile()];
@@ -631,7 +635,7 @@ try {
             'profile'
         ] === $profileBefore &&
             email($named['id']) === $emailBefore &&
-            !$db->get()->fetchOne('SELECT 1 FROM email_changes WHERE player_id=?', [$named['id']]),
+            $pendingEmail() === $pendingBefore,
         'a refused page changed nothing on the signed-in account',
     );
     status(
