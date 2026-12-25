@@ -329,6 +329,22 @@ describe('Recorded village soundscape', () => {
     expect([...audio.sources.keys()]).toEqual(['birds', 'chatter']);
   });
 
+  it('leaves the hoofbeats out while the last page of a passed raid waits', async () => {
+    const { audio, update } = setup();
+    await audio.unlock();
+    await flush();
+    update({ raid: '1-Riders on the ridge', raidKind: 'bandits' });
+    await flush();
+    expect(audio.sources.has('hooves')).toBe(true);
+    update({ raid: '1-The raid has passed' });
+    // Long enough for the scheduler to bring back what belongs to a raid.
+    for (let second = 0; second < 30; second++) {
+      await vi.advanceTimersByTimeAsync(1000);
+      expect([...audio.sources.keys()]).not.toContain('hooves');
+    }
+    expect([...audio.sources.keys()]).toContain('birds');
+  });
+
   it('plays each era incident’s own cues, loops fire until it is out, and never plays hooves', async () => {
     const { audio, update, fetchAudio, sources } = setup();
     await audio.unlock();

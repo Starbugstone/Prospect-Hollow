@@ -1,20 +1,35 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { Color, Group, MeshBasicMaterial, PerspectiveCamera, Scene, Shape, Vector3 } from 'three';
-import { h, reactive, ref } from 'vue';
+import { h, reactive, ref, toRaw } from 'vue';
 import TownScene from '../src/components/town/TownScene.vue';
 import { TownCompletionFireworks } from '../src/game/town/TownCompletionFireworks';
 import { TownDiorama } from '../src/game/town/TownDiorama';
 import { TownActors } from '../src/game/town/TownActors';
 import { TownPresentation } from '../src/game/town/TownPresentation';
 import { TownRailwayOpening } from '../src/game/town/TownRailwayOpening';
+import { TownMonumentUnveiling } from '../src/game/town/TownMonumentUnveiling';
+import { RAID_DURATION, TownRaid } from '../src/game/town/TownActivity';
+import { TownEraIncident } from '../src/game/town/TownEraIncident';
 import { TownStatics } from '../src/game/town/TownStatics';
 import { TownUpgradeGlow } from '../src/game/town/TownUpgradeGlow';
 import { createTownGeometries } from '../src/game/town/TownGeometries';
 import { updateEventCamera } from '../src/game/town/TownEventCamera';
 import { BUILDINGS, createTown } from '../src/data/town';
 import { TOWN_PRESENTATIONS } from '../src/data/townPresentations';
+import { buildEffect } from '../src/game/town/TownEffect';
 import { clientComponent, mountComponent, settle } from './helpers/componentMount';
+
+// A map that opens for itself, as after a lost graphics context, gets the scene made here.
+const opened = vi.hoisted(() => ({ make: null }));
+vi.mock('../src/game/town/TownDiorama', async (importOriginal) => {
+  const module = await importOriginal();
+  function Opened(canvas, options) {
+    return opened.make(options);
+  }
+  Opened.prototype = module.TownDiorama.prototype;
+  return { ...module, TownDiorama: Opened };
+});
 
 // The station and its opening reach the scene in one change, as they do in play. A new
 // station changes the roads, so its rebuild is normally prepared over the next frames.
@@ -253,12 +268,176 @@ it('goes on with the same flight when a rebuild puts the presentation back', asy
   d.presentationFrame(0.5);
   const pose = d.camera.position.clone();
   // What a rebuild of the town does to it.
+  const { definition } = d.presentation;
   d.presentation.dispose();
   d.presentation = null;
-  d.setPresentation(CELEBRATION);
+  d.setPresentation(definition);
   d.presentationFrame(0.5);
   expect(d.camera.position.distanceTo(pose)).toBeLessThan(0.001);
   d.setPresentation(null);
+  returned(d, view);
+});
+
+it('takes a railway opening that fails later out of the town', async () => {
+  quiet();
+  const { d, events, map } = await openStation();
+  expect(d.railwayOpening).toBeTruthy();
+  vi.spyOn(TownRailwayOpening.prototype, 'frame').mockImplementation(failing);
+  map.value.presentationFrame(3);
+  expect(events).toContain('unavailable');
+  // Trains run on their own timetable again.
+  expect(d.railwayOpening).toBeNull();
+  flyBack(d);
+  freeCamera(d);
+}, 20000);
+
+it('flies on to the next unveiling, which has the same id', () => {
+  const d = valley(createTown(), true),
+    view = d.camera.position.clone();
+  const unveiling = (area) => ({ id: 'monument-unveiling', area, choice: 'headframe', level: 1 });
+  for (const method of ['build', 'dispose'])
+    vi.spyOn(TownMonumentUnveiling.prototype, method).mockImplementation(() => {});
+  const [first, second] = [unveiling('meadow'), unveiling('monument')];
+  d.setPresentation(first);
+  const flight = d.eventCamera;
+  d.setPresentation(first);
+  expect(d.eventCamera).toBe(flight);
+  d.camera.position.set(1, 20, 3);
+  d.setPresentation(second);
+  expect(d.presentation.definition).toBe(second);
+  // From where the first one left the camera, and home to the player's view.
+  expect(d.eventCamera.fromPosition.toArray()).toEqual([1, 20, 3]);
+  d.setPresentation(null);
+  returned(d, view);
+});
+
+it.each(
+  ['bandits', 'workshop-fire'].flatMap((kind) => [
+    [kind, 'the raid'],
+    [kind, 'its cleanup too'],
+  ]),
+)('gives the camera back when a %s cannot start (failing: %s)', (kind, broken) => {
+  const d = valley(createTown(), true),
+    view = d.camera.position.clone(),
+    before = [...d.scene.children],
+    phases = [];
+  const logged = vi.spyOn(console, 'error').mockImplementation(quietly);
+  quiet();
+  const { prototype } = kind === 'bandits' ? TownRaid : TownEraIncident;
+  vi.spyOn(prototype, 'update').mockImplementation(failing);
+  if (broken !== 'the raid') vi.spyOn(prototype, 'dispose').mockImplementation(failing);
+  d.playRaid({ ...RAID, kind }, (phase) => phases.push(phase), quietly);
+  expect(logged).toHaveBeenCalledOnce();
+  // The story goes on without it.
+  expect(phases.at(-1)).toBe('The raid has passed');
+  expect(d.raid).toBeNull();
+  expect(d.scene.children).toEqual(before);
+  returned(d, view);
+});
+
+// The raid's figures are drawn from buckets that a rebuild refills.
+function figuresDrawn(d) {
+  d.scene.updateMatrixWorld();
+  d.actorRenderer.update(d.scene);
+  return d.actorRenderer.buckets.reduce((sum, { mesh }) => sum + mesh.count, 0);
+}
+function openRaid(kind = 'bandits') {
+  const d = valley(createTown(), true),
+    view = d.camera.position.clone(),
+    civilian = new Group(),
+    phases = [];
+  civilian.userData.animated = true;
+  d.world.add(civilian);
+  d.scene.add(d.world);
+  const before = [...d.scene.children];
+  Object.assign(d, { pacer: { due: () => true, frameTime: null }, projectVillager: quietly });
+  d.projectLabels = quietly;
+  d.playRaid({ ...RAID, kind }, (phase) => phases.push(phase), quietly);
+  d.tick(1000);
+  if (kind === 'bandits') expect(civilian.visible).toBe(false);
+  expect(figuresDrawn(d)).toBeGreaterThan(5);
+  const over = () => {
+    expect(d.raid).toBeNull();
+    expect(civilian.visible).toBe(true);
+    expect(d.scene.children).toEqual(before);
+    expect(figuresDrawn(d)).toBe(0);
+    returned(d, view);
+  };
+  return { d, phases, over };
+}
+// What else can fail while a raid is taken off the map.
+const BROKEN = {
+  'its cleanup': (d) => vi.spyOn(d.raid, 'dispose').mockImplementation(failing),
+  'the redraw of the villagers': (d) => vi.spyOn(d, 'rebuildActors').mockImplementation(failing),
+};
+const ENDINGS = {
+  'is skipped': (d) => d.stopRaid(),
+  'ends by itself': (d) => {
+    d.elapsed += RAID_DURATION;
+    d.tick(1200);
+  },
+};
+it.each(
+  Object.keys(ENDINGS).flatMap((ending) => Object.keys(BROKEN).map((broken) => [ending, broken])),
+)('takes a raid that %s off the map when %s fails', (ending, broken) => {
+  const warned = quiet();
+  const { d, over } = openRaid();
+  BROKEN[broken](d);
+  ENDINGS[ending](d);
+  expect(warned).toHaveBeenCalled();
+  over();
+});
+
+// Freeing it can fail on a lost context, so by then nothing of it may be on the map.
+it.each(['bandits', 'workshop-fire'])(
+  'hides a %s that ends by itself before freeing it',
+  (kind) => {
+    const { d, over } = openRaid(kind);
+    const { raid } = d,
+      free = raid.dispose.bind(raid),
+      seen = [];
+    vi.spyOn(raid, 'dispose').mockImplementation(() => {
+      seen.push([raid.root.visible, raid.root.parent]);
+      free();
+    });
+    ENDINGS['ends by itself'](d);
+    expect(seen[0]).toEqual([false, null]);
+    over();
+  },
+);
+
+it('gives the camera to a presentation that waited for a raid to end by itself', async () => {
+  const { d, events, map, props } = await openValley(createTown(), true);
+  const view = d.camera.position.clone();
+  props.raid = RAID;
+  await settle();
+  Object.assign(d, { pacer: { due: () => true, frameTime: null }, projectVillager: quietly });
+  d.projectLabels = quietly;
+  d.tick(1000);
+  vi.spyOn(d.raid, 'update').mockReturnValue(true);
+  d.tick(1200);
+  expect(d.raid).toBeNull();
+  expect(d.eventCamera.returning).toBe(true);
+  props.raid = null;
+  props.presentation = CELEBRATION;
+  await vi.waitFor(() => expect(events).toContain('ready'), { timeout: 4000 });
+  // The flight back would have ended by now.
+  flyBack(d);
+  map.value.presentationFrame(2);
+  expect(d.controls.enabled).toBe(false);
+  props.presentation = null;
+  await vi.waitFor(() => expect(d.presentation).toBeNull(), { timeout: 4000 });
+  returned(d, view);
+});
+
+it('takes half-built construction for a new era back out of the town', () => {
+  const d = valley(createTown(), true),
+    view = d.camera.position.clone(),
+    before = [...d.scene.children];
+  vi.spyOn(TownDiorama.prototype, 'rod').mockImplementation(failing);
+  expect(() => d.setCinematic(true, { from: 'frontier', to: 'river-rail' })).toThrow('No tunnel');
+  expect(d.scene.children).toEqual(before);
+  expect(d.cinematic).toBeFalsy();
   returned(d, view);
 });
 
@@ -368,3 +547,193 @@ it('keeps the camera still for a tapped finish only, also when a presentation hu
   await vi.waitFor(() => expect(changeTown).toHaveBeenCalled(), { timeout: 4000 });
   expect(changeTown.mock.lastCall[4]).toMatchObject({ instant: true, keepCamera: true });
 });
+
+it.each(['frame', 'news'].flatMap((moment) => Object.keys(BROKEN).map((b) => [moment, b])))(
+  'ends a raid whose %s fails, and the map draws on, also when %s fails',
+  (moment, broken) => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(quietly);
+    const warned = quiet();
+    const { d, phases, over } = openRaid();
+    BROKEN[broken](d);
+    if (moment === 'frame') {
+      vi.spyOn(d.raid, 'update').mockImplementation(failing);
+      d.tick(1100);
+    } else {
+      vi.spyOn(d.raid, 'updateEvent').mockImplementation(failing);
+      d.updateRaid(RAID);
+    }
+    expect(logged).toHaveBeenCalledExactlyOnceWith(
+      expect.any(String),
+      expect.objectContaining({ message: 'No tunnel' }),
+    );
+    expect(warned).toHaveBeenCalledOnce();
+    expect(phases.at(-1)).toBe('The raid has passed');
+    d.tick(1200);
+    over();
+  },
+);
+
+it('reports why an effect failed, not why its cleanup did', () => {
+  const warned = quiet();
+  const build = () => {
+    throw new Error('No mesh');
+  };
+  expect(() => buildEffect({ dispose: failing }, build)).toThrow('No mesh');
+  expect(warned).toHaveBeenCalledOnce();
+});
+
+it('goes from one unveiling straight to the next, though both have the same id', async () => {
+  const { d, props } = await openCelebration();
+  const next = { ...CELEBRATION };
+  props.presentation = next;
+  await vi.waitFor(() => expect(d.presentation.definition).toEqual(next));
+  await vi.waitFor(() => expect(toRaw(d.presentation.definition)).toBe(next));
+});
+
+// The map opens its scenes itself, as in play and after a lost graphics context.
+function openMap(given = {}) {
+  const made = [],
+    events = [];
+  opened.make = (options) => {
+    const d = valley(createTown(), true);
+    for (const method of ['setCovered', 'setLiveVisitors', 'showSkyMoon', 'projectLabels'])
+      d[method] = quietly;
+    made.push(
+      Object.assign(d, {
+        options,
+        overview: true,
+        beginConstructionCue: vi.fn(),
+      }),
+    );
+    return d;
+  };
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  const props = reactive({
+    active: true,
+    town: createTown(),
+    nextLevel: 1,
+    presentation: null,
+    raid: null,
+    onRaidPhase: (phase) => events.push(phase),
+    onCinematicUnavailable: () => events.push('unavailable'),
+    ...given,
+  });
+  let state;
+  const Valley = clientComponent(TownScene, SCENE, '<p></p>', (own) => (state = own));
+  const map = ref(null);
+  const Shell = { setup: () => () => h(Valley, { ...props, ref: map }) };
+  ({ unmount } = mountComponent(Shell, {}, { pinia }));
+  return { made, events, props, map, state };
+}
+const lose = (d) => d.options.onUnavailable(new Error('Context lost'), true);
+
+it('opens the valley without a waiting raid that cannot start', async () => {
+  vi.spyOn(console, 'error').mockImplementation(quietly);
+  vi.spyOn(TownRaid.prototype, 'update').mockImplementation(failing);
+  const { made, events, state } = openMap({ raid: RAID });
+  await vi.waitFor(() => expect(state.graphicsReady.value).toBe(true), { timeout: 8000 });
+  expect(made).toHaveLength(1);
+  expect(events).toEqual(['The raid has passed']);
+});
+
+it.each(['opens', 'builds'])(
+  'rebuilds a valley whose context is lost while it %s',
+  async (moment) => {
+    quiet();
+    // The hammer waits two frames before the town is rebuilt; the context is lost in between.
+    const construction = { id: 'saloon', serial: 1, instant: false, keepCamera: true };
+    const { made, events, props, state } = openMap(moment === 'opens' ? { construction } : {});
+    if (moment === 'builds') {
+      await vi.waitFor(() => expect(state.graphicsReady.value).toBe(true), { timeout: 8000 });
+      Object.assign(props, {
+        construction,
+        town: { ...props.town, buildings: { ...props.town.buildings, saloon: 1 } },
+      });
+    }
+    await vi.waitFor(() => expect(made[0]?.beginConstructionCue).toHaveBeenCalled(), {
+      timeout: 8000,
+      interval: 1,
+    });
+    state.eventInset.value = { x: 0, y: 0, width: 10, height: 10, label: 'VIP' };
+    lose(made[0]);
+    // Nothing stays of what the lost scene drew: an empty inset would swallow taps.
+    expect(state.eventInset.value).toBeNull();
+    await vi.waitFor(
+      () => {
+        expect(made).toHaveLength(2);
+        expect(state.graphicsReady.value).toBe(true);
+      },
+      { timeout: 8000 },
+    );
+    expect(events).not.toContain('unavailable');
+  },
+  30000,
+);
+
+it('rebuilds a valley that loses its context twice in a row, with the player’s view', async () => {
+  quiet();
+  const { made, events, props, state } = openMap();
+  await vi.waitFor(() => expect(state.graphicsReady.value).toBe(true), { timeout: 8000 });
+  made[0].camera.position.set(6, 14, 30);
+  made[0].overview = false;
+  // The frames each update waits for come only after both losses.
+  const frames = [];
+  vi.stubGlobal('requestAnimationFrame', (frame) => frames.push(frame));
+  props.construction = { id: 'saloon', serial: 1, instant: false, keepCamera: true };
+  await vi.waitFor(() => expect(made[0].beginConstructionCue).toHaveBeenCalled());
+  lose(made[0]);
+  await vi.waitFor(() => expect(made[1]?.beginConstructionCue).toHaveBeenCalled(), {
+    timeout: 8000,
+  });
+  lose(made[1]);
+  vi.stubGlobal('requestAnimationFrame', (frame) => setTimeout(frame, 0));
+  while (frames.length) frames.shift()();
+  await vi.waitFor(
+    () => {
+      expect(made).toHaveLength(3);
+      expect(state.graphicsReady.value).toBe(true);
+    },
+    { timeout: 8000 },
+  );
+  expect(events).not.toContain('unavailable');
+  expect(made[2].camera.position.toArray()).toEqual([6, 14, 30]);
+  expect(made[2].overview).toBe(false);
+}, 30000);
+
+it.each(['presentation', 'raid'])(
+  'returns to the player’s view when the graphics are lost during a %s',
+  async (kind) => {
+    const { made, props, map } = openMap();
+    await vi.waitFor(() => expect(made).toHaveLength(1), { timeout: 8000 });
+    const [first] = made;
+    props[kind] = kind === 'raid' ? RAID : CELEBRATION;
+    first.camera.position.set(5, 12, 30);
+    first.controls.target.set(5, 0.7, -3);
+    first.overview = false;
+    const view = first.camera.position.clone();
+    await vi.waitFor(() => expect(first[kind]).toBeTruthy(), { timeout: 8000 });
+    first.elapsed = 3;
+    updateEventCamera(first);
+    if (kind === 'presentation') map.value.presentationFrame(5);
+    expect(first.camera.position.distanceTo(view)).toBeGreaterThan(1);
+    const shot = first.camera.position.clone();
+    // Without a context the lost scene may not be able to free what it holds.
+    quiet();
+    first.dispose = failing;
+    lose(first);
+    await vi.waitFor(() => expect(made[1]?.[kind]).toBeTruthy(), { timeout: 8000 });
+    const d = made[1];
+    if (kind === 'presentation') {
+      // The scene goes on from its own shot.
+      map.value.presentationFrame(5);
+      expect(d.camera.position.distanceTo(shot)).toBeLessThan(0.001);
+    }
+    props[kind] = null;
+    await vi.waitFor(() => expect(d[kind]).toBeFalsy(), { timeout: 8000 });
+    returned(d, view);
+    expect(d.controls.target.distanceTo(new Vector3(5, 0.7, -3))).toBeLessThan(1e-9);
+    expect(d.overview).toBe(false);
+  },
+  30000,
+);
