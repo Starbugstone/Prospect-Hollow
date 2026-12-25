@@ -129,16 +129,23 @@ describe('Map overlays hold only labels, action buttons and the header', () => {
     ['<GameViewStatus :cover="!graphicsReady" />', 1],
     ['<GameViewStatus v-bind="{ cover: true }" />', 1],
     ['<GameViewStatus :[name]="true" />', 1],
+    ['<GameViewStatus v-model:cover="active" />', 1],
+    ['<GameViewStatus v-html="text" />', 1],
     ["<component :is=\"open ? 'dialog' : 'section'\" />", 1],
     ["<component :is=\"open ? 'div' : 'ul'\" />", 1],
     ['<Component :is="\'dialog\'" />', 1],
     ['<component :is="`dialog`" />', 1],
+    ['<component :is="\'DIALOG\'" open />', 1],
+    ["<component :is=\"open ? 'Select' : 'div'\" />", 1],
     ['<component :is="panel" />', 1],
     ['<component v-bind="{ is: \'dialog\' }" />', 1],
     ['<component is="ul" />', 1],
+    ['<component is="UL" />', 1],
     ['<dialog />', 1],
+    ['<DIALOG />', 1],
     ['<GameViewStatus v-if="!graphicsReady" label="Preparing your village…" />', 0],
     ['<GameViewStatus :cover="false" />', 0],
+    ['<GameViewStatus v-show="busy" :key="town" :failed="broken" :label="text" />', 0],
     ['<TownCrest cover />', 0],
     ["<component :is=\"mode === 'summary' ? 'section' : 'div'\" />", 0],
     ['<component :is="image ? \'img\' : TownIcon" />', 0],
@@ -149,15 +156,23 @@ describe('Map overlays hold only labels, action buttons and the header', () => {
     expect(await complaints(`<template>${source}</template>\n`)).toHaveLength(found);
   });
 
-  // Only its root may turn into a dialog.
+  // Only its own root may turn into a dialog.
+  const ROOT = "<component :is=\"cover ? 'dialog' : 'section'\" />";
   it.each([
     ['', 0],
     ['<component :is="\'ul\'" />', 1],
     ["<component :is=\"failed ? 'dialog' : 'section'\" />", 1],
+    [ROOT, 1],
+    [`<div>${ROOT}</div>`, 1],
     ['<ul></ul>', 1],
   ])('checks the notice with %s in it', async (inside, found) => {
     const file = 'src/components/GameViewStatus.vue';
     const notice = readFileSync(file, 'utf8').replace('<h2>', `${inside}<h2>`);
     expect(await complaints(notice, file)).toHaveLength(found);
+  });
+  it('checks the notice with a second root', async () => {
+    const file = 'src/components/GameViewStatus.vue';
+    const end = readFileSync(file, 'utf8').split('</template>');
+    expect(await complaints(end.join(`${ROOT}</template>`), file)).toHaveLength(1);
   });
 });
