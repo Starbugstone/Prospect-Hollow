@@ -1754,6 +1754,57 @@ try {
             ->fetchOne('SELECT COUNT(*) FROM admin_sessions WHERE admin_id=?', [$signingInId]),
         'a reset leaves no session of the old password',
     );
+    check(
+        (int) $db
+            ->get()
+            ->fetchOne(
+                "SELECT COUNT(*) FROM admin_audit WHERE action='sign_in_failed' AND admin=?",
+                [$signingIn['username']],
+            ) === 1,
+        'a sign-in refused by a reset is logged once',
+    );
+    // An ended session can neither read nor create the authenticator secret, nor use a code.
+    $enrolling = newAdmin('enrolling-');
+    $enrollingId = $adminIds[array_key_last($adminIds)];
+    $enrollSession = function (string $password) use ($enrolling): array {
+        $session = adminLogin($enrolling['username'], $password);
+        status(
+            200,
+            adminCall('POST', 'password', ['password' => bin2hex(random_bytes(12))], $session),
+            'choose a password before enrolling',
+        );
+        return $session;
+    };
+    $authenticator = fn() => $db
+        ->get()
+        ->fetchAssociative('SELECT totp_secret,totp_enabled FROM admins WHERE id=?', [
+            $enrollingId,
+        ]);
+    $session = $enrollSession($enrolling['password']);
+    status(
+        401,
+        interruptedCall(
+            'SELECT * FROM admins WHERE id=? FOR UPDATE',
+            fn() => $admins->resetAuthenticator(AdminAuth::SERVER, $enrollingId),
+            ['GET', 'login/authenticator', null, $session],
+        ),
+        'enrollment after a reset',
+    );
+    check($authenticator()['totp_secret'] === null, 'a reset leaves no secret of the old session');
+    $session = $enrollSession($admins->resetPassword(AdminAuth::SERVER, $enrollingId)['password']);
+    $secret = status(200, adminCall('GET', 'login/authenticator', null, $session), 'enrollment')[
+        'secret'
+    ];
+    status(
+        401,
+        interruptedCall(
+            'SELECT * FROM admins WHERE id=? FOR UPDATE',
+            fn() => $admins->resetPassword(AdminAuth::SERVER, $enrollingId),
+            ['POST', 'login/authenticator', ['code' => code($secret)], $session],
+        ),
+        'enrollment code after a reset',
+    );
+    check(!$authenticator()['totp_enabled'], 'an ended session cannot enroll its authenticator');
     // The first required change was sent twice: the second one cannot replace the password.
     $twice = newAdmin('twice-');
     $session = adminLogin($twice['username'], $twice['password']);
@@ -1776,6 +1827,7 @@ try {
         'the first of two changes keeps its password',
     );
     [, $remover] = fullAdmin('remover-', 'correct horse battery staple');
+    $removerId = $adminIds[array_key_last($adminIds)];
     $gone = newAdmin('gone-');
     $goneId = $adminIds[array_key_last($adminIds)];
     status(
@@ -1815,6 +1867,14 @@ try {
                 [$gone['username']],
             ),
         'an authenticator reset of a deleted admin is not logged',
+    );
+    // Even when that leaves one admin, the missing one is what the answer is about.
+    foreach (array_diff(array_filter($adminIds), [$removerId, $racedId]) as $id) {
+        $db->get()->delete('admins', ['id' => $id]);
+    }
+    check(
+        (int) $db->get()->fetchOne('SELECT COUNT(*) FROM admins') === 2,
+        'this check needs a database without other admins',
     );
     status(
         404,

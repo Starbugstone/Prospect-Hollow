@@ -262,17 +262,14 @@ final class AdminAuth
                 $admin ? $admin['password_hash'] : null,
             )
         ) {
-            if ($admin) {
-                $this->audit($username, 'sign_in_failed');
-            }
-            throw new ApiError(401, 'Wrong username or password.');
+            $this->refuseSignIn($admin ? $username : null);
         }
         $password = $body['password'];
         $verified = $admin['password_hash'];
         $rehash = password_needs_rehash($verified, self::algorithm())
             ? self::hashPassword($password)
             : null;
-        return $this->database
+        $response = $this->database
             ->get()
             ->transactional(function ($db) use ($admin, $password, $verified, $rehash) {
                 // Checking a password takes long enough for a reset to replace it meanwhile.
@@ -284,7 +281,7 @@ final class AdminAuth
                     !$admin ||
                     (!$unchanged && !self::verifyPassword($password, $admin['password_hash']))
                 ) {
-                    throw new ApiError(401, 'Wrong username or password.');
+                    return null;
                 }
                 if ($unchanged && $rehash !== null) {
                     $db->update('admins', ['password_hash' => $rehash], ['id' => $admin['id']]);
@@ -294,6 +291,32 @@ final class AdminAuth
                     $admin['totp_enabled'] ? 'totp' : self::stageAfterCode($admin),
                 );
             });
+        return $response ?? $this->refuseSignIn($username);
+    }
+    // Recorded outside any transaction, which the refusal would roll back.
+    private function refuseSignIn(?string $admin): never
+    {
+        if ($admin !== null) {
+            $this->audit($admin, 'sign_in_failed');
+        }
+        throw new ApiError(401, 'Wrong username or password.');
+    }
+    // The admin of a session, both locked. A reset by another admin may have ended the
+    // session since it was read, or a second request may have finished its step already.
+    private function lockSession(Connection $db, array &$session, array $stages): array
+    {
+        $admin = $db->fetchAssociative('SELECT * FROM admins WHERE id=? FOR UPDATE', [
+            $session['admin_id'],
+        ]);
+        $session['stage'] = $db->fetchOne(
+            'SELECT stage FROM admin_sessions WHERE token_hash=? FOR UPDATE',
+            [$session['token_hash']],
+        );
+        if (!$admin || !$session['stage']) {
+            throw new ApiError(401, 'Please sign in.');
+        }
+        self::requireStage($session, $stages);
+        return $admin;
     }
     // Wrong codes count against the session; the failure is recorded outside the rollback.
     private function checkCode(Request $r, array $body, string $stage, callable $accept): array
@@ -303,10 +326,8 @@ final class AdminAuth
         $this->auth->limit('admin-code:' . $s['admin_id'], 10, 900);
         $code = is_string($body['code'] ?? null) ? preg_replace('/\s+/', '', $body['code']) : '';
         $db = $this->database->get();
-        $result = $db->transactional(function ($db) use ($s, $code, $accept) {
-            $admin = $db->fetchAssociative('SELECT * FROM admins WHERE id=? FOR UPDATE', [
-                $s['admin_id'],
-            ]);
+        $result = $db->transactional(function ($db) use ($s, $code, $stage, $accept) {
+            $admin = $this->lockSession($db, $s, [$stage]);
             if (!$admin['totp_secret']) {
                 return null;
             }
@@ -355,22 +376,23 @@ final class AdminAuth
     public function enrollment(Request $r): array
     {
         $s = $this->session($r, false, ['enroll']);
-        $db = $this->database->get();
-        $admin = $db->fetchAssociative('SELECT * FROM admins WHERE id=?', [$s['admin_id']]);
-        if ($admin['totp_secret']) {
-            $secret = $this->unseal($admin['totp_secret']);
-        } else {
+        $secret = $this->database->get()->transactional(function ($db) use ($s) {
+            $admin = $this->lockSession($db, $s, ['enroll']);
+            if ($admin['totp_secret']) {
+                return $this->unseal($admin['totp_secret']);
+            }
             $secret = Totp::secret();
             $db->update(
                 'admins',
                 ['totp_secret' => $this->seal($secret)],
                 ['id' => $admin['id'], 'totp_enabled' => 0],
             );
-        }
+            return $secret;
+        });
         $host = parse_url($this->auth->origin(), PHP_URL_HOST);
         return [
             'secret' => $secret,
-            'uri' => Totp::uri('Prospect Hollow', $admin['username'] . '@' . $host, $secret),
+            'uri' => Totp::uri('Prospect Hollow', $s['username'] . '@' . $host, $secret),
         ];
     }
     public function enroll(Request $r, array $body): array
@@ -391,19 +413,7 @@ final class AdminAuth
         $stages = ['change', 'full'];
         $s = $this->session($r, true, $stages);
         return $this->database->get()->transactional(function ($db) use ($s, $body, $stages) {
-            $admin = $db->fetchAssociative('SELECT * FROM admins WHERE id=? FOR UPDATE', [
-                $s['admin_id'],
-            ]);
-            // Meanwhile a reset by another admin may have ended this session, or a second
-            // request of the same one may have made the required change already.
-            $s['stage'] = $db->fetchOne(
-                'SELECT stage FROM admin_sessions WHERE token_hash=? FOR UPDATE',
-                [$s['token_hash']],
-            );
-            if (!$admin || !$s['stage']) {
-                throw new ApiError(401, 'Please sign in.');
-            }
-            self::requireStage($s, $stages);
+            $admin = $this->lockSession($db, $s, $stages);
             if (
                 $s['stage'] === 'full' &&
                 !self::verifyPassword(
