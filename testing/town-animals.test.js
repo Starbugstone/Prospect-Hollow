@@ -795,7 +795,7 @@ it.each(helmetEras)('keeps the %s space-helmet wearer on screen at all times', (
   expect(missing).toEqual([]);
   expect([...worn].sort()).toEqual(SPACE_HELMET.wearers.filter((s) => cast.has(s)).sort());
   expect(d.animals.some((a) => a.wild && worn.has(a.species))).toBe(true);
-}, 20000);
+});
 
 // A tap on the wearer finds it; a tap elsewhere is left to people and buildings.
 it('finds the space-helmet wearer where it stands on the map', () => {
