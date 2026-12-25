@@ -2289,13 +2289,13 @@ final class SaveIntegrity
     }
     private function canPlayContinuous(array $state, mixed $level): bool
     {
-        return $state['town']['buildings']['museum'] &&
+        return ($state['town']['buildings']['museum'] ?? 0) &&
             self::integer($level, 1) &&
             $this->unlocked($state, $level);
     }
     private function canReplay(array $state, mixed $startBuild = null): bool
     {
-        if ($state['town']['buildings']['museum']) {
+        if ($state['town']['buildings']['museum'] ?? 0) {
             return true;
         }
         $end = $this->rules['levelCount'];

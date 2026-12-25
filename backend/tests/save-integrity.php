@@ -616,6 +616,19 @@ assertIntegrity(
     !isset($noMuseum->integrity->context->run),
     'enrollment cannot open continuous play before the museum',
 );
+$sparse = $guest;
+unset($sparse['town']['buildings']['museum']);
+$sparse['records'][1] = ['score' => 100, 'stars' => 1];
+error_clear_last();
+$continuousGuest = $validator->accept(integrityObject($sparse), null, $now);
+$sparse['integrity']['actions'][0]['data']['mode'] = 'normal';
+$normalGuest = $validator->accept(integrityObject($sparse), null, $now);
+assertIntegrity(
+    error_get_last() === null &&
+        !isset($continuousGuest->integrity->context->run) &&
+        $normalGuest->integrity->context->run->replay === false,
+    'enrollment treats a missing museum as unbuilt in both modes without warnings',
+);
 $legacy = integrityData($noMuseum);
 $legacy['integrity']['context']['run'] = [
     'runId' => 1,
