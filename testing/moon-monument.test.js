@@ -371,6 +371,11 @@ it.each([
     expect(scene.presentation.effect.pieces.every(({ part }) => !part.visible)).toBe(true);
     // The Moon has no companion animals among its visitors.
     expect(scene.presentation.effect.crowd.some(({ willowkin }) => willowkin)).toBe(false);
+    // The next unveiling has the same id: it flies on from here, and home to the same view.
+    const left = scene.camera.position.clone();
+    scene.setPresentation(monumentPresentation(area.id, area.choices[1], 1));
+    expect(scene.eventCamera.fromPosition.distanceTo(left)).toBe(0);
+    scene.presentationFrame(8);
     scene.setPresentation(null);
     // A paused Moon restores its camera at once; a moving one flies home on the valley's
     // event camera, as its tick runs it.

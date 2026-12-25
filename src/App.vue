@@ -50,7 +50,7 @@
           {{ t('Mine') }}
         </button>
         <button
-          v-if="campaign.canReplay"
+          v-if="campaign.hasMuseum"
           :aria-current="
             !game.sessionActive && view === 'town' && returnToMuseum ? 'page' : undefined
           "
@@ -335,6 +335,8 @@ const TownView = asyncGameView(
   () => import('./components/town/TownView.vue'),
   'Loading your village…',
 );
+import { loadVictory, prefetchBoard } from './game/phaser/loadBoard';
+const VictoryModal = asyncGameView(loadVictory, 'Loading your mine…', { cover: true });
 import BoardHost from './components/BoardHost.vue';
 import { performanceMark } from './game/PresentationWork';
 import TownDialog from './components/town/TownDialog.vue';
@@ -348,8 +350,7 @@ import LandingView from './components/LandingView.vue';
 import './styles/town.css';
 import { CONTINUOUS_COIN_CAP } from './data/rewards';
 import { MOONSTONE_ECONOMY } from './data/moonstones';
-import { LEVEL_COUNT, POWERS } from './data/campaign';
-import VictoryModal from './components/VictoryModal.vue';
+import { POWERS } from './data/campaign';
 import SettingsDrawer from './components/SettingsDrawer.vue';
 import HonourCollectionHost from './components/honours/HonourCollectionHost.vue';
 import HonourToast from './components/honours/HonourToast.vue';
@@ -406,7 +407,7 @@ const showMuseum = () => {
 };
 const goToMine = () => {
   if (game.sessionActive) return;
-  if (campaign.completedCount >= LEVEL_COUNT) {
+  if (!campaign.newLevelsLeft) {
     showMuseum();
   } else startLevel(campaign.nextLevel);
 };
@@ -514,6 +515,7 @@ const enterMine = (id, mode) => {
   returnToMuseum.value = false;
   mobileDetailsOpen.value = false;
   game.startLevel(id, mode);
+  prefetchBoard();
   campaign.markTipSeen('mine');
   window.scrollTo({ top: 0, behavior: 'instant' });
 };

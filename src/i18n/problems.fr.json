@@ -1,4 +1,7 @@
 {
+  "Show score levels": "Voir les niveaux de score",
+  "Show these levels": "Voir ces niveaux",
+  "All levels complete! Replay any level to earn rewards and advance construction. Finish the museum to unlock continuous play.": "Tous les niveaux sont terminés ! Rejouez le niveau de votre choix pour gagner des récompenses et faire avancer les travaux. Terminez le musée pour débloquer le mode continu.",
   "Request is too large.": "La requête est trop volumineuse.",
   "Method is not allowed.": "Cette action n’est pas autorisée.",
   "Use application/json.": "Utilisez application/json.",
@@ -73,6 +76,7 @@
   "Cloud saving failed. Your local progress is kept.": "La sauvegarde en ligne a échoué. Votre progression locale est conservée.",
   "Cloud save unavailable. Your local progress is safe.": "Sauvegarde en ligne indisponible. Votre progression locale est en sécurité.",
   "The account changed. Sign in again.": "Le compte a changé. Reconnectez-vous.",
+  "This device could not keep you signed in. Free some storage space, then ask for a new sign-in link.": "Cet appareil n’a pas pu conserver votre connexion. Libérez de l’espace de stockage, puis demandez un nouveau lien de connexion.",
   "Sign in to save this town.": "Connectez-vous pour sauvegarder cette ville.",
   "This town is already attached to an account.": "Cette ville est déjà associée à un compte.",
   "Sign in to use account town slots.": "Connectez-vous pour utiliser les emplacements de ville de votre compte.",
@@ -90,6 +94,7 @@
   "The selected town changed. Sign in again to recover the attached copy.": "La ville sélectionnée a changé. Reconnectez-vous pour récupérer la copie associée.",
   "Rename account towns from account settings.": "Renommez les villes du compte depuis les paramètres du compte.",
   "Use account town management to create or delete a town.": "Utilisez la gestion des villes du compte pour créer ou supprimer une ville.",
+  "The cloud save changed first, so the save you chose was not restored. Check your save history before you try again.": "La sauvegarde en ligne a changé entre-temps : la sauvegarde choisie n’a pas été restaurée. Consultez l’historique des sauvegardes avant de réessayer.",
   "This save cannot be exported by this version of the game.": "Cette sauvegarde ne peut pas être exportée par cette version du jeu.",
   "You found another town's astronaut recently. Come back later.": "Vous avez trouvé l’astronaute d’une autre ville récemment. Revenez plus tard.",
   "You found another town's wandering pair recently. Come back later.": "Vous avez trouvé le duo vagabond d’une autre ville récemment. Revenez plus tard.",

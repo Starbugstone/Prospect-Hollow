@@ -1,3 +1,4 @@
+import { shownLanguage } from '../../i18n';
 import { toneRoof } from './buildings/RoofTones';
 import { plotVariant } from '../../data/roofTones';
 import { townLabelWidth } from './TownLabelLayout';
@@ -276,6 +277,8 @@ export function plotSignatures(d, town, labels) {
       id,
       JSON.stringify([
         labels[id],
+        // Signs are painted in it, also where the label reads the same in both languages.
+        shownLanguage(),
         town.era,
         town.buildings[id],
         constructionVisual(town.projects[id]),
@@ -972,8 +975,9 @@ export function rebuildTown(
   plotWork(d).queue = [];
   d.discardPlotWork();
   let adopted = null;
-  d.presentation?.dispose();
+  const { presentation } = d;
   d.presentation = null;
+  presentation?.dispose();
   const interruptedGroup = d.construction?.group;
   d.construction?.finish();
   d.construction = null;

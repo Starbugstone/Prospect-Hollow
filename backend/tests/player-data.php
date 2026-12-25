@@ -4,10 +4,15 @@
 require __DIR__ . '/support.php';
 use App\{AdminAuth, AdminService};
 $dataTestIp = '127.' . random_int(1, 254) . '.' . random_int(1, 254) . '.' . random_int(1, 254);
-function dataApi(string $method, string $path, mixed $body = null, array $session = []): array
-{
+function dataApi(
+    string $method,
+    string $path,
+    mixed $body = null,
+    array $session = [],
+    array $headers = [],
+): array {
     global $dataTestIp;
-    return callApi($method, $path, $body, $session, ['REMOTE_ADDR' => $dataTestIp]);
+    return callApi($method, $path, $body, $session, $headers + ['REMOTE_ADDR' => $dataTestIp]);
 }
 function email(string $id): string
 {
@@ -254,6 +259,46 @@ try {
             $summary['activeDays'] === 1 &&
             $summary['pendingEmail'] === null,
         'the overview counts what is kept ' . json_encode($summary),
+    );
+    // Two ranks of one family are one honour, as on the town card, and an honour held in
+    // two towns counts once. Deleted towns and unknown IDs count nothing.
+    $collector = account(['REMOTE_ADDR' => $dataTestIp]);
+    $honoured = function (string $name, array $ranks) use ($collector): string {
+        $body = townBody($name);
+        $body['profile']->honours = [
+            'version' => 9,
+            'earned' => array_fill_keys($ranks, ['at' => 1000, 'version' => 1]),
+        ];
+        return status(200, dataApi('POST', 'towns', $body, $collector), $name)['townId'];
+    };
+    $honourCount = fn() => status(
+        200,
+        dataApi('GET', 'account/data', null, $collector),
+        'honours overview',
+    )['honours'];
+    check($honourCount() === 0, 'an account without towns holds no honours');
+    $honoured('First Seam', ['fusion-bronze', 'fusion-gold', 'stars-bronze', 'from-the-future']);
+    check($honourCount() === 2, 'the overview counts honours, not their ranks');
+    $second = $honoured('Second Seam', ['fusion-silver', 'forge-bronze']);
+    check($honourCount() === 3, 'an honour held in two towns counts once');
+    $db->get()->update('towns', ['deleted_at' => time()], ['id' => $second]);
+    check($honourCount() === 2, 'a deleted town’s honours are not counted');
+    // A long-played town: every rank of the catalog among more unknown IDs than are kept.
+    $ranks = App\PublicTown::schema()['honours']['definitions'];
+    $known = array_keys($ranks);
+    $mixed = [];
+    foreach ($known as $index => $id) {
+        array_push($mixed, "later-$index-gold", $id);
+    }
+    $db->get()->delete('towns', ['player_id' => $collector['id']]);
+    $honoured('Full Seam', $mixed);
+    $every = count(array_unique(array_column($ranks, 'family')));
+    check(count($known) > 40 && $honourCount() === $every, 'every honour of a long save counts');
+    $card = status(200, dataApi('GET', 'account', null, $collector), 'town card')['towns'][0];
+    $earned = $card['summary']['honours']['earned'];
+    check(
+        array_diff($known, $earned) === [] && count($earned) === count($known) + 32,
+        'the town card lists every known rank and a bounded number of unknown ones',
     );
     $db->get()->insert('helmet_finds', [
         'player_id' => $named['id'],
@@ -572,6 +617,72 @@ try {
         ['player_id' => $nameless['id']],
     );
     status(401, dataApi('POST', 'account/email/confirm', ['token' => $token]), 'expired link');
+
+    // A page still showing the host's account, in a browser where the named visitor signed in
+    // since: the session and its CSRF token are valid, but for the other account.
+    $hostPage = ['HTTP_X_ACCOUNT_ID' => $host['id']];
+    $profileBefore = status(200, dataApi('GET', 'account/profile', null, $named), 'profile')[
+        'profile'
+    ];
+    $emailBefore = email($named['id']);
+    $pendingEmail = fn() => $db
+        ->get()
+        ->fetchAllAssociative('SELECT * FROM email_changes WHERE player_id=?', [$named['id']]);
+    $pendingBefore = $pendingEmail();
+    // Towns are refused before they are looked up: a 404 would read as a deleted town.
+    $elsewhere = '11111111-1111-4111-8111-111111111111';
+    $upload = ['baseRevision' => 0, 'uploadId' => uuid(), 'profile' => profile()];
+    foreach (
+        [
+            ['GET', 'account/data', null],
+            ['GET', 'account/export', null],
+            ['GET', 'account/profile', null],
+            [
+                'PATCH',
+                'account/profile',
+                [
+                    'displayName' => 'Wrong Mayor',
+                    'visitingTownId' => null,
+                    'anonymousVisits' => true,
+                ],
+            ],
+            [
+                'POST',
+                'account/email',
+                ['email' => 'wrong-' . bin2hex(random_bytes(4)) . '@example.test'],
+            ],
+            ['POST', 'auth/logout', new stdClass()],
+            ['POST', 'auth/revoke-all', new stdClass()],
+            ['DELETE', 'account', ['confirmation' => 'DELETE MY ACCOUNT']],
+            ['GET', 'account', null],
+            ['GET', 'towns/' . $elsewhere, null],
+            ['PUT', 'towns/' . $elsewhere, $upload],
+            ['POST', 'towns', ['townId' => $elsewhere, 'name' => 'Wrong Account', ...$upload]],
+            ['GET', 'villages/favourites', null],
+            ['PUT', 'villages/' . str_repeat('a', 32) . '/favourite', new stdClass()],
+        ]
+        as [$method, $path, $body]
+    ) {
+        $refused = status(
+            409,
+            dataApi($method, $path, $body, $named, $hostPage),
+            "$method $path for another account",
+        );
+        check(($refused['code'] ?? null) === 'account_changed', "$method $path says why");
+    }
+    check(
+        status(200, dataApi('GET', 'account/profile', null, $named), 'still signed in')[
+            'profile'
+        ] === $profileBefore &&
+            email($named['id']) === $emailBefore &&
+            $pendingEmail() === $pendingBefore,
+        'a refused page changed nothing on the signed-in account',
+    );
+    status(
+        200,
+        dataApi('GET', 'account/data', null, $named, ['HTTP_X_ACCOUNT_ID' => $named['id']]),
+        'a page that names its own account',
+    );
 
     // Erasure: every visitor deletes their account; the host keeps all three visits.
     $traces = [$namedHome['townId'], $privateHome['townId']];

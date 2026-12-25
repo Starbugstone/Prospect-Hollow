@@ -166,6 +166,41 @@ const OUTPUT = 'output/playwright/continuous-navigation';
     await page.waitForFunction(() => !!window.stores()?.get('campaign'));
     const saved = await page.evaluate(() => window.stores().get('campaign').continuousRecords[2]);
     assert.deepEqual(saved, result.record, 'Credited counters survive reload after switching');
+    // A town that ran out of new levels before opening the museum.
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.evaluate(async () => {
+      const campaign = window.stores().get('campaign');
+      const { LEVEL_COUNT } = await import('/src/data/campaign.js');
+      const { freshProfile } = await import('/src/stores/campaignStore.js');
+      const { createSaveFile } = await import('/src/services/saveTransfer.js');
+      const profile = freshProfile();
+      for (let id = 1; id <= LEVEL_COUNT; id++) profile.records[id] = { score: 100, stars: 1 };
+      profile.town.completedRuns = LEVEL_COUNT;
+      profile.town.tourSeen = true;
+      campaign.importSave(createSaveFile(profile));
+    });
+    await page.locator('.town-tab-mine').click();
+    await museum.waitFor();
+    assert.equal(await museum.locator('.museum-modes').count(), 0);
+    for (const language of ['en', 'fr']) {
+      await page.evaluate(async (language) => {
+        const { setLocale, problemFrench } = await import('/src/i18n/index.js');
+        setLocale(language);
+        await problemFrench();
+      }, language);
+      await museum
+        .getByRole('heading', { name: language === 'en' ? 'Replay levels' : 'Rejouer les niveaux' })
+        .waitFor();
+      assert.match(
+        await museum.locator('.museum-mode-note').innerText(),
+        language === 'en' ? /construction/ : /travaux/,
+      );
+      assert(await museum.evaluate((dialog) => dialog.scrollWidth <= dialog.clientWidth));
+      await page.screenshot({ path: `${OUTPUT}/replay-${language}.png` });
+    }
+    await museum.getByRole('button', { name: /^Rejouer le niveau 1 :/ }).click();
+    await settled();
+    assert.equal(await page.evaluate(() => window.stores().get('game').playMode), 'normal');
     assert.deepEqual(errors, []);
     fs.writeFileSync(
       `${OUTPUT}/result.json`,

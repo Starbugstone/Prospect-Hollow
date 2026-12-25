@@ -27,7 +27,11 @@
       }}
     </p>
     <div class="account-row">
-      <button class="account-primary" :disabled="busy" @click="act(downloadAccountData)">
+      <button
+        class="account-primary"
+        :disabled="busy"
+        @click="act(() => downloadAccountData(account))"
+      >
         <GameIcon name="download" />{{ t('Download account data') }}
       </button>
       <button :disabled="busy" @click="act(downloadDeviceData)">
@@ -51,7 +55,10 @@ import { privacyUrl } from '../../services/appRoute';
 import { RETENTION } from '../../data/privacy';
 import { t, number, locale } from '../../i18n';
 import GameIcon from '../GameIcon.vue';
-const props = defineProps({ summary: { type: Object, required: true } });
+const props = defineProps({
+  account: { type: String, required: true },
+  summary: { type: Object, required: true },
+});
 const { busy, act } = useAccountContext();
 const when = (at) =>
   at

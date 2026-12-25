@@ -188,15 +188,7 @@
                   '403': { 'description': 'Origin or CSRF rejected' },
                   '422': { 'description': 'Invalid request' },
                   '429': { 'description': 'Rate limited' },
-                  '409':
-                    {
-                      'description': 'Revision conflict, duplicate name/ID, or three slots full. Save conflicts include the owned cloud copy.',
-                      'content':
-                        {
-                          'application/json':
-                            { 'schema': { '$ref': '#/components/schemas/Error' } },
-                        },
-                    },
+                  '409': { '$ref': '#/components/responses/AccountChanged' },
                   '413': { 'description': 'Body exceeds 1,100,000 bytes or profile exceeds 1 MiB' },
                 },
               'requestBody':
@@ -218,6 +210,7 @@
                 },
               'parameters':
                 [
+                  { '$ref': '#/components/parameters/AccountId' },
                   {
                     'name': 'X-CSRF-Token',
                     'in': 'header',
@@ -239,15 +232,7 @@
                   '403': { 'description': 'Origin or CSRF rejected' },
                   '422': { 'description': 'Invalid request' },
                   '429': { 'description': 'Rate limited' },
-                  '409':
-                    {
-                      'description': 'Revision conflict, duplicate name/ID, or three slots full. Save conflicts include the owned cloud copy.',
-                      'content':
-                        {
-                          'application/json':
-                            { 'schema': { '$ref': '#/components/schemas/Error' } },
-                        },
-                    },
+                  '409': { '$ref': '#/components/responses/AccountChanged' },
                   '413': { 'description': 'Body exceeds 1,100,000 bytes or profile exceeds 1 MiB' },
                 },
               'requestBody':
@@ -269,6 +254,7 @@
                 },
               'parameters':
                 [
+                  { '$ref': '#/components/parameters/AccountId' },
                   {
                     'name': 'X-CSRF-Token',
                     'in': 'header',
@@ -304,15 +290,7 @@
                   '403': { 'description': 'Origin or CSRF rejected' },
                   '422': { 'description': 'Invalid request' },
                   '429': { 'description': 'Rate limited' },
-                  '409':
-                    {
-                      'description': 'Revision conflict, duplicate name/ID, or three slots full. Save conflicts include the owned cloud copy.',
-                      'content':
-                        {
-                          'application/json':
-                            { 'schema': { '$ref': '#/components/schemas/Error' } },
-                        },
-                    },
+                  '409': { '$ref': '#/components/responses/AccountChanged' },
                   '413': { 'description': 'Body exceeds 1,100,000 bytes or profile exceeds 1 MiB' },
                 },
               'requestBody':
@@ -334,6 +312,7 @@
                 },
               'parameters':
                 [
+                  { '$ref': '#/components/parameters/AccountId' },
                   {
                     'name': 'X-CSRF-Token',
                     'in': 'header',
@@ -746,8 +725,10 @@
               'summary': 'Read the current public identity and owned town choices',
               'security': [{}, { 'sessionCookie': [] }, { 'nativeBearer': [] }],
               'description': 'Signed out returns profile:null and towns:[]; signed in also returns the session CSRF token.',
+              'parameters': [{ '$ref': '#/components/parameters/AccountId' }],
               'responses':
                 {
+                  '409': { '$ref': '#/components/responses/AccountChanged' },
                   '200':
                     {
                       'description': 'Success',
@@ -764,6 +745,7 @@
               'summary': 'Set a moderated public display name and default visiting town',
               'parameters':
                 [
+                  { '$ref': '#/components/parameters/AccountId' },
                   {
                     'name': 'X-CSRF-Token',
                     'in': 'header',
@@ -793,6 +775,7 @@
                         },
                     },
                   '401': { 'description': 'Sign in again' },
+                  '409': { '$ref': '#/components/responses/AccountChanged' },
                   '403': { 'description': 'Origin or CSRF rejected' },
                   '422': { 'description': 'Invalid fields or selected town' },
                 },
@@ -813,9 +796,14 @@
           'get':
             {
               'summary': 'The account owner’s overview of what the server keeps',
-              'description': 'Counts and the latest connection for the Mayor’s Office: email, createdAt, publicName, anonymousVisits, lastSeenAt, lastIp, lastBrowser, platform (web|app), lastSignInAt, emailSignIns, activeDays, sessions, towns, deletedTowns, savedVersions, honours, distinctions, visits, townsVisited, favourites and pendingEmail (null or the address awaiting confirmation). Times are Unix milliseconds or null.',
+              'description': 'Counts and the latest connection for the Mayor’s Office: email, createdAt, publicName, anonymousVisits, lastSeenAt, lastIp, lastBrowser, platform (web|app), lastSignInAt, emailSignIns, activeDays, sessions, towns, deletedTowns, savedVersions, honours (families with an earned rank, each once across live towns), distinctions, visits, townsVisited, favourites and pendingEmail (null or the address awaiting confirmation). Times are Unix milliseconds or null.',
+              'parameters': [{ '$ref': '#/components/parameters/AccountId' }],
               'responses':
-                { '200': { 'description': 'Success' }, '401': { 'description': 'Sign in again' } },
+                {
+                  '200': { 'description': 'Success' },
+                  '401': { 'description': 'Sign in again' },
+                  '409': { '$ref': '#/components/responses/AccountChanged' },
+                },
             },
         },
       '/account/export':
@@ -824,10 +812,12 @@
             {
               'summary': 'Everything stored about the account, as one JSON document',
               'description': 'GDPR access and portability: account (id, email, createdAt, pendingEmailChange), publicProfile, activity (last connection, IP address, browser, email sign-ins, active days), signedInDevices (no secrets), towns with their full saves and earlier saves, visitsMade, favouriteTowns, astronautFinds (space-helmet finds), one list per other hidden find (wanderersFinds), distinctions and refusedCloudSaves. Each refusedCloudSaves entry is a refused or corrected upload and contains townId, town, refusedAt, revision, outcome (rejected or corrected), code, field, reason, findings, gameBuild (null when the game did not report it) and the full retained upload, cloud and expected JSON (findings and expected may be null), including comparisons for soft-deleted towns or revisions no longer in history. At most five comparisons per town are kept; daily cleanup removes comparisons older than 30 days and account erasure removes them immediately. Times are ISO 8601 UTC. Other players are counted (differentSignedInVisitors) but never named. Limited to 10 exports per account per hour.',
+              'parameters': [{ '$ref': '#/components/parameters/AccountId' }],
               'responses':
                 {
                   '200': { 'description': 'Success' },
                   '401': { 'description': 'Sign in again' },
+                  '409': { '$ref': '#/components/responses/AccountChanged' },
                   '429': { 'description': 'Rate limited' },
                 },
             },
@@ -840,6 +830,7 @@
               'description': 'Nothing changes until the link (/#email=<token>, valid for one hour) is confirmed. Only the latest request stays valid. The new address shares the sign-in link rate limit, and requests share the per-IP sign-in limit (30 per 15 minutes).',
               'parameters':
                 [
+                  { '$ref': '#/components/parameters/AccountId' },
                   {
                     'name': 'X-CSRF-Token',
                     'in': 'header',
@@ -868,6 +859,7 @@
                 {
                   '200': { 'description': 'Link sent; returns pendingEmail' },
                   '401': { 'description': 'Sign in again' },
+                  '409': { '$ref': '#/components/responses/AccountChanged' },
                   '403': { 'description': 'Origin or CSRF rejected' },
                   '422': { 'description': 'Invalid address or the current one' },
                   '429': { 'description': 'Rate limited' },
@@ -1320,6 +1312,26 @@
               'type': 'http',
               'scheme': 'bearer',
               'description': 'Only explicitly allowed native origins.',
+            },
+        },
+      'parameters':
+        {
+          'AccountId':
+            {
+              'name': 'X-Account-Id',
+              'in': 'header',
+              'required': false,
+              'description': 'The account the page shows. The web game names it on every signed-in request; the app, whose session no other tab shares, does not. The server refuses the request with 409 account_changed when the session belongs to another account; without the header it acts on the account of the session.',
+              'schema': { 'type': 'string' },
+            },
+        },
+      'responses':
+        {
+          'AccountChanged':
+            {
+              'description': 'X-Account-Id names another account than the session (code account_changed). Nothing was read or changed.',
+              'content':
+                { 'application/json': { 'schema': { '$ref': '#/components/schemas/Error' } } },
             },
         },
       'schemas':
