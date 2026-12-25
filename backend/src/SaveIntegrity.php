@@ -2298,18 +2298,13 @@ final class SaveIntegrity
         if ($state['town']['buildings']['museum']) {
             return true;
         }
-        $end = count($state['records']);
-        if ($end !== $this->rules['levelCount']) {
-            // An offline start can predate the build that queues the upload. A build
-            // stamp can be forged, so it only permits an ordinary replay at an exact
-            // earlier campaign end, never continuous play or any extra reward.
-            $build = self::validBuild($startBuild) ?? $this->uploadBuild;
-            if (
-                !in_array($end, $this->rules['campaignEnds'] ?? [], true) ||
-                self::sameRules($build, $this->rules['contentDigest']) !== false
-            ) {
-                return false;
-            }
+        $end = $this->rules['levelCount'];
+        $build = self::validBuild($startBuild) ?? $this->uploadBuild;
+        if (self::sameRules($build, $this->rules['contentDigest']) === false) {
+            // Each shipped campaign contains the earlier ones. A different build
+            // may have finished the first even if another device played on.
+            // A forged stamp can only open ordinary replays after that full prefix.
+            $end = min([$end, ...$this->rules['campaignEnds'] ?? []]);
         }
         for ($id = 1; $id <= $end; $id++) {
             if (!isset($state['records'][$id])) {

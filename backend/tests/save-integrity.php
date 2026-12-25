@@ -975,7 +975,7 @@ integrityDenied(
     'save_integrity_mismatch',
     'even after exhaustion continuous play needs the museum',
 );
-$early = museumReplay($fixtures->fixtures[0], $end - 1);
+$early = museumReplay($fixtures->fixtures[0], min($rules['campaignEnds']) - 1);
 $earlyAnchor = $validator->accept($early->before, null, $now);
 $early->after->integrity->clientBuild = 'old+010203040506';
 integrityDenied(
@@ -990,10 +990,14 @@ integrityDenied(
     'a legacy start without a level cannot authorize an early replay victory',
 );
 
-// The server adds a level between the accepted start and the victory, or before
+// The server adds levels between the accepted start and the victory, or before
 // either receipt arrives. A current client still has to play the new level first.
 $future = $rules;
-$future['levels'][++$future['levelCount']] = [...$rules['levels'][1], 'id' => $end + 1];
+foreach ([$end + 1, $end + 2] as $id) {
+    $future['levels'][$id] = [...$rules['levels'][1], 'id' => $id];
+}
+$future['levelCount'] = $end + 2;
+$future['campaignEnds'][] = $future['levelCount'];
 $future['contentDigest'] = hash('sha256', 'extended campaign');
 $extendedCampaign = new SaveIntegrity($future);
 $currentBuild = 'next+' . substr($future['contentDigest'], 0, 12);
@@ -1036,6 +1040,27 @@ foreach (['upload', 'start'] as $stamp) {
         'a replay queued by a previous release survives an extension (' . $stamp . ')',
     );
 }
+// Another device has cleared one new level since the old device last synced.
+$ahead = museumReplay($fixtures->fixtures[0], $end + 1);
+$aheadAnchor = $extendedCampaign->accept($ahead->before, null, $now);
+$ahead->after->integrity->clientBuild = $currentBuild;
+integrityDenied(
+    fn() => $extendedCampaign->accept($ahead->after, $aheadAnchor, $now),
+    'save_integrity_mismatch',
+    'current rules still require every new level even past a previous end',
+);
+$ahead->after->integrity->clientBuild = $oldBuild;
+$kept = $extendedCampaign->reconcile($ahead->after, $aheadAnchor, $now);
+assertIntegrity(
+    !$extendedCampaign->findings() && $kept->town->projects->museum->wins === 1,
+    'an older build can replay after another device starts a new chapter',
+);
+$continuous['integrity']['clientBuild'] = $oldBuild;
+integrityDenied(
+    fn() => $extendedCampaign->accept(integrityObject($continuous), $anchor, $now),
+    'save_integrity_mismatch',
+    'a different build cannot bypass the continuous play gate',
+);
 foreach ($fixtures->fixtures as $fixture) {
     $clock = $fixture->serverNow;
     $starting = $validator->accept($fixture->before, null, $fixture->baselineServerNow ?? $clock);

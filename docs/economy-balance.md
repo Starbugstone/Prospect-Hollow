@@ -12,9 +12,11 @@ normal replays returns until those levels are complete.
 The save rules exporter remembers campaign lengths in the same history as level
 targets. An accepted replay can finish across an update. For offline starts, the
 server checks the build recorded at the start, falling back to the upload build.
-A different rules digest only permits a replay when the server's records exactly
-cover a previous campaign. A false build claim could open ordinary replays at
-that boundary. It cannot change their rewards or unlock continuous play.
+With current or unknown rules, every current level must be complete. A different
+rules digest allows a replay once every level through an earlier campaign end is
+complete, even if another device has played some newer levels. A false build
+claim could open ordinary replays as early as the first recorded campaign end.
+It cannot cover gaps before that end, change rewards or unlock continuous play.
 
 ## Release 1.3.0 rerun: 606 levels and 17 eras (2026-11-20)
 
