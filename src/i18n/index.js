@@ -4,20 +4,27 @@ import { readJsonAsset } from '../game/town/assets/assetFiles';
 // French text comes in chunks, downloaded only by French players. A failed download keeps
 // English and is tried again with the next cloud request, when the connection returns or
 // when the language changes. Browsers never request a failed import() again before a reload,
-// so another try fetches the same text as a file; hosting does not compress that one.
+// so another try fetches the same text as a file. A release can remove that file for good:
+// cloud requests then ask for it every FILE_PAUSE at most.
+const FILE_PAUSE = 30000;
+const retryNow = () => problemFrench(true);
 function frenchText({ chunk, file, arrived }) {
   let load = null,
-    failed = false;
-  return () =>
-    (load ??= (failed ? readJsonAsset(file) : chunk().then((module) => module.default)).then(
+    failed = false,
+    pausedUntil = 0;
+  return (now = false) => {
+    if (!load && !now && performance.now() < pausedUntil) return Promise.resolve();
+    return (load ??= (failed ? readJsonAsset(file) : chunk().then((module) => module.default)).then(
       arrived,
       (error) => {
         load = null;
+        if (failed) pausedUntil = performance.now() + FILE_PAUSE;
         failed = true;
         console.warn('French text unavailable; showing English.', error);
-        globalThis.addEventListener?.('online', problemFrench, { once: true });
+        globalThis.addEventListener?.('online', retryNow, { once: true });
       },
     ));
+  };
 }
 const french = shallowRef(null);
 export const loadFrench = frenchText({
@@ -41,10 +48,8 @@ export const loadProblemFrench = frenchText({
   arrived: addFrench,
 });
 /** Loads the failure messages for a French player, and any other text still missing. */
-export function problemFrench() {
-  if (locale.value !== 'fr') return null;
-  loadFrench();
-  return loadProblemFrench();
+export function problemFrench(now = false) {
+  return locale.value === 'fr' ? Promise.all([loadFrench(now), loadProblemFrench(now)]) : null;
 }
 /** Waits for them, but a stalled download never holds back the screen that shows one. */
 export const problemFrenchSoon = (limit = 1000) =>
@@ -62,14 +67,14 @@ export function browserLocale(
   return 'en';
 }
 export const locale = ref(browserLocale());
+/** The language on screen: a French player reads English until the French text arrives. */
+export const shownLanguage = () => (locale.value === 'fr' && french.value ? 'fr' : 'en');
 // Waiting here keeps t() synchronous: nothing that imports it runs before the text.
 if (locale.value === 'fr') await loadFrench();
 watch(
   locale,
   (language) => {
-    if (language !== 'fr') return;
-    loadFrench();
-    problemFrench();
+    if (language === 'fr') problemFrench(true);
   },
   { flush: 'sync' },
 );

@@ -265,7 +265,7 @@ import {
   nextGoal,
   buildingIndicators,
 } from '../../game/town/TownRules';
-import { t, locale } from '../../i18n';
+import { t, locale, shownLanguage } from '../../i18n';
 const props = defineProps({
   readOnly: Boolean,
   // Buildings a read-only visitor may still tap, for example to collect the saloon.
@@ -1006,7 +1006,7 @@ watch(
     props.town.completedRuns,
     props.nextLevel,
     props.construction?.serial,
-    locale.value,
+    shownLanguage(),
   ],
   update,
 );

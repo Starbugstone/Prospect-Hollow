@@ -164,38 +164,79 @@ it('stops waiting for failure messages that never arrive', async () => {
   }
 });
 
-// Browsers remember a failed import() for the life of the page: the mock fails every time.
-it('downloads text again after a failed attempt, though its import() keeps failing', async () => {
+// A page whose text cannot download. Browsers remember a failed import() until a reload, so
+// the mocked one fails every time; `readFile` answers the later tries, which fetch the file.
+async function withFailedText({ files, readFile }, check) {
   const online = [];
   const failed = () => {
     throw new Error('Failed to fetch dynamically imported module');
   };
   vi.resetModules();
-  vi.doMock('../src/i18n/fr.json', failed);
-  vi.doMock('../src/i18n/problems.fr.json', failed);
+  for (const file of files) vi.doMock(`../src/i18n/${file}`, failed);
+  const fetched = [];
+  const actual = await vi.importActual('../src/game/town/assets/assetFiles');
+  vi.doMock('../src/game/town/assets/assetFiles', () => ({
+    ...actual,
+    readJsonAsset: (url) => {
+      fetched.push(url.pathname.split('/').pop());
+      return (readFile ?? actual.readJsonAsset)(url);
+    },
+  }));
   vi.stubGlobal('addEventListener', (type, listener) => type === 'online' && online.push(listener));
-  const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
   try {
     const i18n = await import('../src/i18n');
     i18n.setLocale('fr');
-    await Promise.all([i18n.loadFrench(), i18n.loadProblemFrench()]);
-    expect(i18n.t('My towns')).toBe('My towns');
-    expect(i18n.t('Too many requests. Please wait and try again.')).toBe(
-      'Too many requests. Please wait and try again.',
-    );
-    // The connection returns.
-    await online[0]();
-    await i18n.loadFrench();
-    expect(i18n.t('My towns')).toBe(fr['My towns']);
-    expect(i18n.t('Too many requests. Please wait and try again.')).toBe(
-      problems['Too many requests. Please wait and try again.'],
-    );
-    expect(warned).toHaveBeenCalledTimes(2);
+    await i18n.problemFrench();
+    await check({ i18n, online, fetched });
   } finally {
-    vi.doUnmock('../src/i18n/fr.json');
-    vi.doUnmock('../src/i18n/problems.fr.json');
+    for (const file of files) vi.doUnmock(`../src/i18n/${file}`);
+    vi.doUnmock('../src/game/town/assets/assetFiles');
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     vi.resetModules();
   }
+}
+const TEXTS = {
+  'fr.json': ['My towns', fr],
+  'problems.fr.json': ['Too many requests. Please wait and try again.', problems],
+};
+
+it.each([[['fr.json']], [['problems.fr.json']], [['fr.json', 'problems.fr.json']]])(
+  'downloads %s again when the connection returns',
+  (files) =>
+    withFailedText({ files }, async ({ i18n, online, fetched }) => {
+      for (const file of files) expect(i18n.t(TEXTS[file][0])).toBe(TEXTS[file][0]);
+      await online[0]();
+      for (const [message, text] of Object.values(TEXTS))
+        expect(i18n.t(message)).toBe(text[message]);
+      expect(fetched).toEqual(files);
+    }),
+);
+
+it('waits for the main text too before it writes a screen that shows a failure', () =>
+  withFailedText({ files: ['fr.json'] }, async ({ i18n }) => {
+    await i18n.problemFrenchSoon();
+    expect(i18n.t('My towns')).toBe(fr['My towns']);
+  }));
+
+it('asks for a file that stays missing at most every 30 seconds', async () => {
+  const readFile = () => Promise.reject(new Error('Asset unavailable: 404'));
+  await withFailedText({ files: ['fr.json'], readFile }, async ({ i18n, online, fetched }) => {
+    vi.useFakeTimers();
+    // A village visit sends a request every few seconds.
+    for (let second = 0; second < 60; second += 3) {
+      await i18n.problemFrench();
+      await vi.advanceTimersByTimeAsync(3000);
+    }
+    expect(fetched).toHaveLength(2);
+    // The connection returning and choosing French again do not wait.
+    await online.at(-1)();
+    expect(fetched).toHaveLength(3);
+    i18n.setLocale('en');
+    i18n.setLocale('fr');
+    await i18n.problemFrench();
+    expect(fetched).toHaveLength(4);
+  });
 });

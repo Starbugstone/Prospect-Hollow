@@ -841,7 +841,9 @@ so a game release does not invalidate them. Lazy data ships as fetched assets, n
 JavaScript: mesh catalogs as packed binaries and footprints as JSON. French text is
 its own chunk, loaded before startup only for French players: the hosting compresses
 scripts but not JSON files. After a failed download the same text is fetched as a file,
-since browsers never request a failed `import()` again before a reload. CI fails when a game
+since browsers never request a failed `import()` again before a reload; a file that stays
+missing is asked for every 30 seconds at most. Whatever paints text into the 3D scene follows
+`shownLanguage()`, not `locale`: French text can arrive after the language was chosen. CI fails when a game
 chunk exceeds 500 kB, a library exceeds its budget, the first screen loads Phaser
 or Three, or a mesh catalog is imported statically (`scripts/check-bundle-budget.mjs`).
 
