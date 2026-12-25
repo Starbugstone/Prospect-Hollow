@@ -2,7 +2,7 @@ import { normalizeTown } from '../src/game/town/TownRules';
 import { createTown } from '../src/data/town';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { SAVE_KEY, createTownStorage, progressKey } from '../src/services/townStorage';
-import { createSyncService } from '../src/services/syncService';
+import { checksCloudOnReturn, createSyncService } from '../src/services/syncService';
 import { createHonours } from '../src/data/honours';
 import {
   GUEST_JOURNAL_LIMIT,
@@ -297,6 +297,107 @@ it('never loads a correction without its backup when a puzzle ends mid-reply', a
   expect(local.profile.town.coins).toBe(7);
   expect(local.meta.desyncNotice).toBe('correction');
   expect([...preserved.values()].map((saved) => saved.profile.town.coins)).toEqual([11]);
+});
+
+it.each(['conflict', 'replacement'])(
+  'never replaces unsynced progress without a backup when a puzzle ends during a %s',
+  async (kind) => {
+    // Running when the backup would be taken, ended when the cloud copy would be stored.
+    let running = false;
+    const mine = () => {
+      const now = running;
+      running = false;
+      return !now;
+    };
+    const applied = vi.fn();
+    service = createSyncService({
+      storage,
+      request,
+      account: () => owner,
+      canApply: mine,
+      applied,
+      recoveries: {
+        get: async (id) => copy(preserved.get(id)),
+        put: async (value) => preserved.set(value.id, copy(value)),
+        putUpload: async (value) => uploads.set(value.id, copy(value)),
+        getUpload: async (id) => copy(uploads.get(id)),
+        removeUpload: async (id) => uploads.delete(id),
+      },
+    });
+    advance();
+    if (kind === 'conflict')
+      remote = {
+        ...remote,
+        revision: 2,
+        profile: { ...copy(remote.profile), town: { ...remote.profile.town, coins: 80 } },
+      };
+    else
+      storage.mutate(storage.active().meta.id, owner.id, (r) => {
+        r.meta.pending = {
+          replace: true,
+          resolve: true,
+          sequence: r.meta.sequence,
+          body: { baseRevision: 1, uploadId: crypto.randomUUID(), profile: copy(r.profile) },
+        };
+      });
+    request.mockImplementation(async (_path, body) => {
+      if (body) {
+        remote = accepted(body);
+        remote.profile.town.coins = 80;
+      }
+      running = true;
+      return copy(remote);
+    });
+    await service.sync();
+    expect(storage.active().profile.town.coins).toBe(11);
+    expect(storage.active().meta.conflict.revision).toBe(2);
+    expect(applied).not.toHaveBeenCalled();
+    request.mockImplementation(async () => copy(remote));
+    await service.sync();
+    expect(storage.active().profile.town.coins).toBe(80);
+    expect([...preserved.values()].map((saved) => saved.profile.town.coins)).toEqual([11]);
+  },
+);
+
+it('loads the adopted cloud copy into the game before it awaits any cleanup', async () => {
+  const order = [];
+  service = createSyncService({
+    storage,
+    request,
+    account: () => owner,
+    applied: () => order.push(`loaded ${storage.active().profile.town.coins}`),
+    recoveries: {
+      put: async (value) => preserved.set(value.id, copy(value)),
+      putUpload: async (value) => uploads.set(value.id, copy(value)),
+      getUpload: async (id) => copy(uploads.get(id)),
+      removeUpload: async (id) => {
+        order.push('cleanup');
+        uploads.delete(id);
+      },
+    },
+  });
+  advance();
+  const cloud = {
+    ...copy(remote),
+    revision: 2,
+    profile: { ...copy(remote.profile), town: { ...remote.profile.town, coins: 80 } },
+  };
+  request.mockImplementation(async (_path, body) => {
+    if (!body) return copy(remote);
+    throw Object.assign(new Error('Conflict'), { status: 409, data: { cloud: copy(cloud) } });
+  });
+  await service.sync();
+  expect(order[0]).toBe('loaded 80');
+  expect(order).toContain('cleanup');
+});
+
+it('checks the cloud on return for a clean town and for a blocked one', () => {
+  const rejected = { sequence: 4, uploadError: { sequence: 4 }, dirty: true, pending: {} };
+  expect(checksCloudOnReturn(rejected)).toBe(true);
+  expect(checksCloudOnReturn({ ...rejected, sequence: 5 })).toBe(false);
+  expect(checksCloudOnReturn({ sequence: 4 })).toBe(true);
+  expect(checksCloudOnReturn({ sequence: 4, dirty: true })).toBe(false);
+  expect(checksCloudOnReturn({ sequence: 4, pending: {} })).toBe(false);
 });
 
 it('marks a blocked town missing once the cloud no longer has it, without failing the sync', async () => {
