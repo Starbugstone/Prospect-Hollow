@@ -92,8 +92,8 @@ under `output/verification/`.
   on `073efaee`. Four more injected failures stopped at their own check there: a sign-out
   that only clears the browser's cookie and a blocked request while signed out (Cloud saves),
   a restore that is not stored on the laptop (Save history), and names hidden on the map (Moon
-  labels). Their scripts and logs are in that run's `injected/`, their pictures in
-  `artifacts/injected/`.
+  labels). Their scripts and logs are in that run's `injected/`, and the pictures of the first
+  three in `artifacts/injected/`; the last one stops before its first picture.
 - Repaired checks: Moon input and labels tested for elements the game no longer has.
   They now reject any list or dialog over the map; Moon input also taps a parcel with
   names off. The first new cloud journeys shared one account, so the second always failed;

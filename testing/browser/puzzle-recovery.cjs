@@ -130,7 +130,10 @@ function replay(log, name) {
     // The replay itself must report another game: a refused move or another board.
     const reseeded = replay({ ...log, seed: (log.seed + 1) % 2 ** 32 }, 'other-seed-log');
     assert.equal(reseeded.status, 1, 'A log with another seed must not pass as a replay');
-    assert.match(reseeded.output, /Replay diverged: .+ was refused|expected .+ to be .+/);
+    assert.match(
+      reseeded.output,
+      /Replay diverged: .+ was refused|expected '[0-9a-f]{8}' to be '[0-9a-f]{8}'/,
+    );
 
     console.log('Dead board: a refused swap triggers the free reshuffle');
     const before = await state();

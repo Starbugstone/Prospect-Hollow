@@ -250,6 +250,8 @@ async function until(what, read, timeout = 90000) {
       // Without the server, a reload shows what this device itself has stored.
       await laptop.page.route('**/api/**', (route) => route.abort());
       await laptop.page.reload();
+      // A device that lost the town would offer a free well too.
+      await laptop.page.locator('.save-pill-town', { hasText: TOWN }).waitFor();
       await offersFreeWell(laptop);
       await phone.page.reload();
       await saved(phone);
