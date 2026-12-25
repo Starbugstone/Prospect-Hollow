@@ -533,6 +533,10 @@ describe('Measures', () => {
       score: 2.5 * target(id),
       target: target(id),
     });
+    // One point short of gold, then exactly gold.
+    const short = { records: { [id]: { score: 3 * target(id) - 1, stars: 3 } } };
+    expect(added(short)).toEqual(['score-bronze', 'score-silver']);
+    expect(added(at(3))).toEqual(['score-bronze', 'score-silver', 'score-gold']);
     expect(added(at(10, id - 1))).toEqual([]);
     // A level past the campaign has no star target, so it never counts.
     const beyond = LEVEL_COUNT + 1;
