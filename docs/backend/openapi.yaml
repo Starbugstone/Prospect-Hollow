@@ -700,7 +700,9 @@
                             {
                               'type': 'object',
                               'additionalProperties': false,
-                              'required': ['baseRevision', 'name', 'isPublic'],
+                              'description': 'Send only the details that change. A detail left out keeps the value the server has.',
+                              'required': ['baseRevision'],
+                              'minProperties': 2,
                               'properties':
                                 {
                                   'baseRevision': { 'type': 'integer' },
@@ -811,7 +813,7 @@
           'get':
             {
               'summary': 'The account owner’s overview of what the server keeps',
-              'description': 'Counts and the latest connection for the Mayor’s Office: email, createdAt, publicName, anonymousVisits, lastSeenAt, lastIp, lastBrowser, platform (web|app), lastSignInAt, emailSignIns, activeDays, sessions, towns, deletedTowns, savedVersions, honours, distinctions, visits, townsVisited, favourites and pendingEmail (null or the address awaiting confirmation). Times are Unix milliseconds or null.',
+              'description': 'Counts and the latest connection for the Mayor’s Office: email, createdAt, publicName, anonymousVisits, lastSeenAt, lastIp, lastBrowser, platform (web|app), lastSignInAt, emailSignIns, activeDays, sessions, towns, deletedTowns, savedVersions, honours (families with an earned rank, each once across live towns), distinctions, visits, townsVisited, favourites and pendingEmail (null or the address awaiting confirmation). Times are Unix milliseconds or null.',
               'responses':
                 { '200': { 'description': 'Success' }, '401': { 'description': 'Sign in again' } },
             },
@@ -1326,7 +1328,7 @@
             {
               'type': 'object',
               'additionalProperties': false,
-              'required': ['displayName'],
+              'description': 'An update changes only the properties it sends.',
               'properties':
                 {
                   'displayName':
@@ -1344,7 +1346,7 @@
                   'anonymousVisits':
                     {
                       'type': 'boolean',
-                      'description': 'Private visits: guestbooks show neither the public name nor the home town, but the visit still counts for the host and the visitor’s travels. Omitted keeps the stored choice.',
+                      'description': 'Private visits: guestbooks show neither the public name nor the home town, but the visit still counts for the host and the visitor’s travels.',
                     },
                 },
             },

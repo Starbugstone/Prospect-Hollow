@@ -17,7 +17,7 @@
       <div
         class="honour-bar"
         role="progressbar"
-        :aria-label="t('Progress: {name}', { name: model.name })"
+        :aria-label="t('Progress: {name}', { name: model.progress.name })"
         aria-valuemin="0"
         :aria-valuemax="model.progress.goal"
         :aria-valuenow="model.progress.value"

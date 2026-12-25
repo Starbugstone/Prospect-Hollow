@@ -49,7 +49,7 @@ describe('town search', () => {
 });
 
 // The server publishes earned IDs and the showcase families; a card shows the best earned
-// rank of each showcased family and counts only honours this version knows.
+// rank of each showcased family and counts the families this version knows, not their ranks.
 describe('honours on town cards', () => {
   const family = Object.values(HONOURS.familyById).find((entry) => entry.ranks.length > 1);
   const [low, high] = family.ranks;
@@ -59,12 +59,15 @@ describe('honours on town cards', () => {
       earned: [low.id, high.id, 'visitors-bronze', 'from-a-newer-version'],
       showcase: [family.id, 'unknown-family'],
     });
-    expect(honours.count).toBe(3);
+    expect(honours.count).toBe(2);
     expect(honours.showcase.map((definition) => definition.id)).toEqual([high.id]);
     expect(cardHonours({ earned: [low.id], showcase: [family.id] }).showcase).toEqual([low]);
   });
 
   it('shows nothing for towns without published honours', () => {
+    // Names every object inherits are not honours.
+    const odd = { earned: ['constructor', 'toString', low.id], showcase: ['constructor'] };
+    expect(cardHonours(odd)).toEqual({ count: 1, showcase: [] });
     expect(cardHonours(null)).toBe(null);
     expect(cardHonours({ earned: ['from-a-newer-version'], showcase: [] })).toBe(null);
   });
@@ -135,7 +138,7 @@ describe('shared-town cards', () => {
       honours: { earned: ['stars-bronze', 'stars-silver'], showcase: ['stars'] },
     });
     expect(shown).toContain('honour-badge');
-    expect(shown).toContain('2 honours');
+    expect(shown).toContain('1 honour<');
     // The family's best rank, named with its metal.
     expect(shown).toContain(`Showcase: ${HONOURS.byId['stars-silver'].name} · Silver`);
   });

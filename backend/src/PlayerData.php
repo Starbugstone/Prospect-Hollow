@@ -62,7 +62,7 @@ final class PlayerData
             foreach ($towns as $town) {
                 if ($town['deleted_at'] === null) {
                     $summary = SaveService::summary(json_decode($town['profile']));
-                    $honours += array_flip($summary['honours']['earned'] ?? []);
+                    $honours = [...$honours, ...$summary['honours']['earned'] ?? []];
                 }
             }
             $key = $this->auth->visitorKey($id);
@@ -95,7 +95,8 @@ final class PlayerData
                 'refusedSaves' => $count(
                     'SELECT COUNT(*) FROM town_sync_rejections r JOIN towns t ON t.id=r.town_id WHERE t.player_id=?',
                 ),
-                'honours' => count($honours),
+                // Each honour once across the account's towns.
+                'honours' => count(Honours::load()->families($honours)),
                 'distinctions' => count((array) PlayerDistinctions::owned($db, $id)),
                 'visits' => $count('SELECT COUNT(*) FROM visitor_visits WHERE visitor_key=?', [
                     $key,
@@ -299,11 +300,13 @@ final class PlayerData
                     ];
                 }
             };
+            // Another player's town is named only while it is shared: a name chosen after it
+            // became private was never shown to this visitor.
             $visits = function () use ($db, $key, $time): \Generator {
                 foreach (
                     self::exportRows(
                         $db,
-                        'SELECT h.name AS host,v.id,v.arrived_at,v.departed_at,v.name,v.town_name FROM visitor_visits v JOIN towns h ON h.id=v.town_id WHERE v.visitor_key=?',
+                        'SELECT CASE WHEN h.listed=1 THEN h.name END AS host,v.id,v.arrived_at,v.departed_at,v.name,v.town_name FROM visitor_visits v JOIN towns h ON h.id=v.town_id WHERE v.visitor_key=?',
                         [$key],
                         ['v.arrived_at' => 'ASC', 'v.id' => 'ASC'],
                     )
@@ -322,7 +325,7 @@ final class PlayerData
                 foreach (
                     self::exportRows(
                         $db,
-                        'SELECT t.name,f.created_at,f.town_id FROM town_favourites f JOIN towns t ON t.id=f.town_id WHERE f.player_id=?',
+                        'SELECT CASE WHEN t.listed=1 THEN t.name END AS name,f.created_at,f.town_id FROM town_favourites f JOIN towns t ON t.id=f.town_id WHERE f.player_id=?',
                         [$id],
                         ['f.created_at' => 'ASC', 'f.town_id' => 'ASC'],
                     )
@@ -340,7 +343,7 @@ final class PlayerData
                 foreach (
                     self::exportRows(
                         $db,
-                        'SELECT h.name AS host,t.name AS home,f.found_at FROM ' .
+                        'SELECT CASE WHEN h.listed=1 THEN h.name END AS host,t.name AS home,f.found_at FROM ' .
                             PublicTown::findTable($find) .
                             ' f JOIN towns t ON t.id=f.town_id LEFT JOIN towns h ON h.id=f.host_town_id WHERE f.player_id=? AND f.kind=?',
                         [$id, $find],

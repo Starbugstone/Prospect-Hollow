@@ -21,6 +21,12 @@ export const UNCHOSEN_LOADS = ['support', 'correction'];
 export const uploadBlocked = (meta) =>
   !!meta?.uploadError &&
   (UNSUPPORTED.includes(meta.uploadError.code) || meta.uploadError.sequence === meta.sequence);
+// Returning to the game reads the cloud once: a clean town may have changed on another device,
+// and a blocked one may have been reset by support even though it keeps its rejected upload.
+export const checksCloudOnReturn = (meta) =>
+  uploadBlocked(meta) || (!meta?.dirty && !meta?.pending);
+// The stored save is all there is of a town: no puzzle runs and the last save worked.
+export const storedInFull = (game, campaign) => !game.sessionActive && !campaign.saveWarning;
 // Recovery copies used to live inline in the town record; they move to the recovery store.
 export const legacyRecovery = (recovery, owner, townId) => ({
   ...recovery,
@@ -105,6 +111,10 @@ export function createSyncService({
     const { profile, ...descriptor } = saved;
     return descriptor;
   }
+  // A local save is replaced only while the game holds nothing newer, and only with its
+  // stored backup unless it is a clean copy of the cloud. The game can start or end a puzzle
+  // while an answer is awaited, so both are checked when committing.
+  const canReplace = (id, recovery) => canApply(id) && !!recovery;
   async function accept(
     id,
     owner,
@@ -142,13 +152,13 @@ export function createSyncService({
     if ((pending?.replace || corrected) && before?.meta.sequence === sequence && canApply(id))
       recovery = await preserve(before, corrected ? 'correction' : 'replacement');
     if (!current(owner)) return;
-    const committed = await storage.mutate(id, owner, (r) => {
+    const commit = (r) => {
       replaced = false;
       acceptedProfile = null;
       if (result.revision < r.meta.baseRevision) return false;
       if (pending && r.meta.pending?.body.uploadId !== pending.body.uploadId) return false;
       if (pending?.replace) {
-        if (r.meta.sequence !== sequence || !canApply(id)) {
+        if (r.meta.sequence !== sequence || !canReplace(id, recovery)) {
           const { profile, ...summary } = result;
           r.meta.conflict = summary;
           r.meta.pending = null;
@@ -162,7 +172,7 @@ export function createSyncService({
       if (corrected) {
         // Newer progress, a running puzzle, or a backup not taken because a puzzle was
         // running a moment ago: the corrected save loads later, backing up first.
-        if (r.meta.sequence !== sequence || !canApply(id) || !recovery) {
+        if (r.meta.sequence !== sequence || !canReplace(id, recovery)) {
           const { profile, ...summary } = result;
           r.meta.conflict = summary;
           r.meta.pending = null;
@@ -195,7 +205,9 @@ export function createSyncService({
         missing: false,
         uploadError: null,
       };
-    });
+    };
+    const allowed = () => !replaced || canApply(id);
+    const committed = await storage.mutate(id, owner, commit, allowed);
     if (committed && replaced && gameplayChanged) applied(id, acceptedProfile);
     else if (committed && replaced) integrityApplied(id, acceptedProfile?.integrity);
   }
@@ -206,11 +218,12 @@ export function createSyncService({
       acceptedProfile;
     const before = await entry(id, owner);
     let gameplayChanged = false;
-    if (current(owner) && before?.meta.dirty && eligible(id, owner) && canApply(id))
-      recovery = await preserve(before, 'desync');
+    // A clean save reaches here from a restore or a correction that could not load yet.
+    if (current(owner) && before && eligible(id, owner) && canApply(id))
+      recovery = await preserve(before, before.meta.dirty ? 'desync' : 'replacement');
     let committed = false;
-    if (current(owner))
-      committed = await storage.mutate(id, owner, (r) => {
+    if (current(owner)) {
+      const commit = (r) => {
         replaced = false;
         acceptedProfile = null;
         if (cloud.revision < Math.max(r.meta.baseRevision, r.meta.conflict?.revision ?? 0))
@@ -219,11 +232,18 @@ export function createSyncService({
         const { profile, ...summary } = cloud;
         r.meta.conflict = summary;
         r.meta.pending = null;
+        // The newer cloud save settles a refused upload, also when it can only load later.
+        r.meta.uploadError = null;
         // A running mine stays entirely local. Its final village changes join the
         // recovery copy when we can safely apply the server save on return.
-        if (!eligible(id, owner) || !canApply(id) || r.meta.sequence !== before.meta.sequence)
+        if (
+          !eligible(id, owner) ||
+          !canReplace(id, recovery) ||
+          r.meta.sequence !== before.meta.sequence
+        )
           return;
-        if (r.meta.dirty) r.meta.recovery = recovery;
+        // A clean copy joins the preserved saves without hiding progress still to compare.
+        if (r.meta.dirty || !r.meta.recovery) r.meta.recovery = recovery;
         // The server copy wins, but the town never loses an earned honour.
         const previousProfile = r.profile;
         r.profile = keepHonours(cloud.profile, r.profile);
@@ -233,8 +253,6 @@ export function createSyncService({
           ...cloudMeta(cloud),
           dirty: r.profile !== cloud.profile,
           conflict: null,
-          // The cloud save replaced the progress the server had rejected.
-          uploadError: null,
           sequence: r.meta.sequence + 1,
           // Support edited this save after a blocked sync, or the server corrected an
           // upload: load it, without a choice.
@@ -242,16 +260,21 @@ export function createSyncService({
             ? 'support'
             : cloud.correction
               ? 'correction'
-              : r.meta.recovery?.reason === 'desync',
+              : recovery.reason === 'desync' || r.meta.desyncNotice === true,
         };
         replaced = true;
         acceptedProfile = r.profile;
         gameplayChanged = applicationKey(r.profile) !== applicationKey(previousProfile);
-      });
-    if (before?.meta.pending?.snapshot && !(await entry(id, owner))?.meta.pending)
-      await recoveries.removeUpload(before.meta.pending.body.uploadId, owner, id).catch(() => {});
+      };
+      const allowed = () => !replaced || canApply(id);
+      committed = await storage.mutate(id, owner, commit, allowed);
+    }
+    // The game loads the stored copy before anything else is awaited: until then its next
+    // save would write the replaced progress over it.
     if (committed && replaced && gameplayChanged) applied(id, acceptedProfile);
     else if (committed && replaced) integrityApplied(id, acceptedProfile?.integrity);
+    if (before?.meta.pending?.snapshot && !(await entry(id, owner))?.meta.pending)
+      await recoveries.removeUpload(before.meta.pending.body.uploadId, owner, id).catch(() => {});
   }
   async function stage(id, owner, pending) {
     pending = {

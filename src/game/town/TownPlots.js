@@ -975,7 +975,7 @@ export function rebuildTown(
   plotWork(d).queue = [];
   d.discardPlotWork();
   let adopted = null;
-  d.presentation?.dispose(false);
+  d.presentation?.dispose();
   d.presentation = null;
   const interruptedGroup = d.construction?.group;
   d.construction?.finish();
