@@ -41,6 +41,7 @@ import {
   creditRun,
   creditContinuous,
   evaluateHonours,
+  keepUnknownShowcase,
   mergeHonours,
   normalizeHonours,
   protectedIncident,
@@ -508,7 +509,8 @@ export const useCampaignStore = defineStore('campaign', {
     },
     // `received`: the player distinctions this town may show (usePlayerDistinctions).
     setHonourShowcase(ids, received = {}) {
-      const showcase = validShowcase(Array.isArray(ids) ? ids : [], this.honours, { received });
+      const chosen = validShowcase(Array.isArray(ids) ? ids : [], this.honours, { received });
+      const showcase = keepUnknownShowcase(chosen, this.honours);
       return this.commit({ honours: { ...this.honours, showcase } });
     },
     // Looking at the collection also acknowledges ranks added by a later update.
