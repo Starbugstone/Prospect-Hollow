@@ -7,25 +7,32 @@ import { readJsonAsset } from '../game/town/assets/assetFiles';
 // so another try fetches the same text as a file. A release can remove that file for good:
 // cloud requests then ask for it every FILE_PAUSE at most.
 const FILE_PAUSE = 30000;
-const retryNow = () => problemFrench(true);
 function frenchText({ chunk, file, arrived }) {
   let load = null,
     failed = false,
+    again = false,
     pausedUntil = 0;
-  return (now = false) => {
-    if (!load && !now && performance.now() < pausedUntil) return Promise.resolve();
-    return (load ??= (failed ? readJsonAsset(file) : chunk().then((module) => module.default)).then(
+  const attempt = () =>
+    (failed ? readJsonAsset(file) : chunk().then((module) => module.default)).then(
       arrived,
       (error) => {
-        load = null;
         if (failed) pausedUntil = performance.now() + FILE_PAUSE;
         failed = true;
         console.warn('French text unavailable; showing English.', error);
-        globalThis.addEventListener?.('online', retryNow, { once: true });
+        // The connection returned after this download had started.
+        const retry = again;
+        again = false;
+        load = retry ? attempt() : null;
+        return load;
       },
-    ));
+    );
+  return (now = false) => {
+    if (load) again ||= now;
+    else if (now || performance.now() >= pausedUntil) load = attempt();
+    return load ?? Promise.resolve();
   };
 }
+globalThis.addEventListener?.('online', () => problemFrench(true));
 const french = shallowRef(null);
 export const loadFrench = frenchText({
   chunk: () => import('./fr.json'),

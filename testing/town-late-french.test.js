@@ -53,8 +53,11 @@ it('renames the painted valley when French text arrives late', async () => {
     ({ unmount } = mountComponent(Scene, { town: createTown(), now: 0, needChips: [] }, { pinia }));
     await state.update();
     expect(calls.changeTown.mock.lastCall[1].farm).toBe('Farm');
+    scene.setLiveVisitors.mockClear();
     await online[0]();
     await vi.waitFor(() => expect(calls.changeTown.mock.lastCall[1].farm).toBe(fr.Farm));
+    // The visitors' labels are drawn again too.
+    expect(scene.setLiveVisitors).toHaveBeenCalled();
   } finally {
     unmount?.();
     vi.doUnmock('../src/i18n/fr.json');

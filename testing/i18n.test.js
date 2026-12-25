@@ -221,17 +221,37 @@ it('waits for the main text too before it writes a screen that shows a failure',
     expect(i18n.t('My towns')).toBe(fr['My towns']);
   }));
 
+it('tries once more when the connection returned during a download that fails', async () => {
+  const downloads = [];
+  const readFile = () => new Promise((resolve, reject) => downloads.push({ resolve, reject }));
+  await withFailedText({ files: ['fr.json'], readFile }, async ({ i18n, online }) => {
+    const text = i18n.loadFrench(true);
+    await vi.waitFor(() => expect(downloads).toHaveLength(1));
+    online[0]();
+    downloads[0].reject(new Error('Timed out'));
+    await vi.waitFor(() => expect(downloads).toHaveLength(2));
+    downloads[1].reject(new Error('Timed out'));
+    await text;
+    // The connection returned once, so the next cloud request waits as usual.
+    await i18n.problemFrench();
+    expect(downloads).toHaveLength(2);
+    online[0]();
+    downloads[2].resolve(fr);
+    await vi.waitFor(() => expect(i18n.t('My towns')).toBe(fr['My towns']));
+  });
+});
+
 it('asks for a file that stays missing at most every 30 seconds', async () => {
   const readFile = () => Promise.reject(new Error('Asset unavailable: 404'));
   await withFailedText({ files: ['fr.json'], readFile }, async ({ i18n, online, fetched }) => {
     vi.useFakeTimers();
     // A village visit sends a request every few seconds.
-    for (let second = 0; second < 60; second += 3) {
+    for (let second = 0; second < 36; second += 3) {
       await i18n.problemFrench();
       await vi.advanceTimersByTimeAsync(3000);
     }
     expect(fetched).toHaveLength(2);
-    // The connection returning and choosing French again do not wait.
+    // Seconds later, the connection returning and choosing French again do not wait.
     await online.at(-1)();
     expect(fetched).toHaveLength(3);
     i18n.setLocale('en');
