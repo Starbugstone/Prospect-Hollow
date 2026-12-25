@@ -948,6 +948,10 @@ describe('Campaign store honours state', () => {
     showing(['nebula', 'stars']);
     campaign.setHonourShowcase(['stars']);
     expect(campaign.honours.showcase).toEqual(['stars']);
+    // An earned ID without a metal names no family.
+    campaign.honours = { ...earned(['stars-bronze', 'comets']), showcase: ['comet', 'stars'] };
+    campaign.setHonourShowcase(['stars']);
+    expect(campaign.honours.showcase).toEqual(['stars']);
     // Part of a known family's ID is not a later family.
     for (const id of ['gem', 'new', 'mine']) {
       campaign.honours = {

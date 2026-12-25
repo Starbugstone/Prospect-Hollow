@@ -1492,7 +1492,7 @@ export function keepUnknownShowcase(ids, honours, { catalog = HONOURS } = {}) {
       ? !isKnownDistinction(id) && !next.some(isPlayerDistinction)
       : !Object.hasOwn(catalog.familyById, id) &&
         // A rank is `<family>-<metal>`: `gem` is no family of `gem-ruby-bronze`.
-        Object.keys(earned).some((rank) => rank.slice(0, rank.lastIndexOf('-')) === id);
+        Object.keys(earned).some((rank) => rank.startsWith(id) && rank.lastIndexOf('-') === id.length);
     if (unknown && next.length < SHOWCASE_SLOTS) next.splice(index, 0, id);
   });
   return next;
