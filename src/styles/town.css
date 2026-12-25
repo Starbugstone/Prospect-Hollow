@@ -2112,9 +2112,9 @@ html:has(.town-museum[open]) {
   align-items: center;
   pointer-events: none;
 }
-/* The foot of the map: on a phone, the waiting-event notice and the commission pill stack
-   above the tab bar, which draws over the bottom of the frame. Elsewhere it lays nothing
-   out and each keeps its own place. */
+/* The foot of the map: on a phone, the save warning, the waiting-event notice and the
+   commission pill stack above the tab bar, which draws over the bottom of the frame.
+   Elsewhere it lays nothing out and each keeps its own place. */
 .town-map-foot {
   display: contents;
 }
@@ -2140,6 +2140,13 @@ html:has(.town-museum[open]) {
     position: static;
     align-self: center;
     transform: none;
+  }
+  /* At the top it would cover the Moon header's second row and its reload button. */
+  .town-map-frame .town-map-foot > .town-map-notice {
+    position: static;
+    align-self: center;
+    max-width: 100%;
+    translate: none;
   }
 }
 /* A phone wraps the Moon header to two rows; the same clearance as layoutMoonLabels. */
@@ -2192,6 +2199,22 @@ html:has(.town-museum[open]) {
   .town-moon-header:has(.town-moon-reload) .town-moon-title {
     display: none;
   }
+  .town-moon-reload {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    padding-top: 8px;
+  }
+  .town-moon-reload span {
+    flex: 1 1 200px;
+    padding-right: 12px;
+  }
+}
+/* The reload can take the second row and several lines, where these two stand. */
+.town-map-frame:has(.town-moon-reload) .town-project-goal:not(.town-commission-goal) {
+  display: none;
+}
+.town-map-frame:has(.town-moon-reload) .town-map-notice {
+  top: 184px;
 }
 .town-moon-title .town-moon {
   width: 26px;

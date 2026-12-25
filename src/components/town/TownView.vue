@@ -56,13 +56,6 @@
           ></span>
           <b>{{ projectGoal.done }}/{{ projectGoal.total }}</b>
         </button>
-        <p
-          v-if="(campaign.saveWarning || campaign.inventoryNotice) && !playingRaid"
-          role="status"
-          class="town-map-notice"
-        >
-          {{ t(campaign.saveWarning || campaign.inventoryNotice) }}
-        </p>
         <div v-if="playingRaid" class="town-raid-banner" role="status" aria-live="polite">
           <span class="town-kicker"
             >{{ t(eventHeading(playingRaid))
@@ -120,9 +113,16 @@
             </button>
           </div>
         </div>
-        <!-- The foot of the map on a phone: the waiting-event notice above the commission pill,
-             stacked so neither covers the other. Elsewhere each keeps its own place. -->
+        <!-- The foot of the map on a phone: the save warning, the waiting-event notice and the
+             commission pill, stacked so none covers another. Elsewhere each keeps its own place. -->
         <div class="town-map-foot">
+          <p
+            v-if="(campaign.saveWarning || campaign.inventoryNotice) && !playingRaid"
+            role="status"
+            class="town-map-notice"
+          >
+            {{ t(campaign.saveWarning || campaign.inventoryNotice) }}
+          </p>
           <TownSettlementNotice
             v-if="active && waitingEvent"
             :key="waitingEvent.key"
