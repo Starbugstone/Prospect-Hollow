@@ -6,7 +6,8 @@ import { valleyLot } from './TownParcels';
 import { GARDEN_PARCELS } from '../../data/townGardenDistrict';
 import { riverCenterX } from './TownRiver';
 import { keepCameraAboveTerrain } from './TownLandscape';
-import { selectVillager } from './TownLabelProjection';
+import { labelFloor, selectVillager } from './TownLabelProjection';
+import { mapHud } from './TownMapHud';
 import { TOWN_CAMERA_FOCUS_HEIGHT as CAMERA_FOCUS_HEIGHT } from '../../data/townCamera';
 
 // Camera placement: framing the whole village (or a newcomer's first few plots on a
@@ -17,6 +18,14 @@ const point = (x, y, z) => new THREE.Vector3(x, y, z);
 // the street equally near in every era.
 export { CAMERA_FOCUS_HEIGHT };
 export const CAMERA_MIN_DISTANCE = 7;
+
+// The part of the map a framed town fills, from its middle (0) to its edges (±1). On a
+// newcomer's phone Ada's bubble covers the foot of the map and names hide there
+// (projectLabelPositions), so while she guides the first plots stand above it.
+// From the village towards the camera in every overview.
+const OVERVIEW_DIRECTION = point(0.28, 0.72, 0.64).normalize();
+const FRAME = { top: 0.92, bottom: -0.92 };
+const NEWCOMER_FRAME = { top: 0.92, bottom: -0.42 };
 
 export function frameTown(d) {
   if (d.eventCamera) return;
@@ -81,11 +90,13 @@ export function frameTown(d) {
     corners.push(river);
   }
   const target = bounds.getCenter(new THREE.Vector3());
-  const direction = point(0.28, 0.72, 0.64).normalize();
+  const direction = OVERVIEW_DIRECTION;
   const right = point(0, 1, 0).cross(direction).normalize();
   const up = direction.clone().cross(right).normalize();
-  const vertical = Math.tan(THREE.MathUtils.degToRad(d.camera.fov / 2)) * 0.92;
-  const horizontal = vertical * d.camera.aspect;
+  const frame = intimate && d.coachPlot ? NEWCOMER_FRAME : FRAME;
+  const view = Math.tan(THREE.MathUtils.degToRad(d.camera.fov / 2));
+  const vertical = (view * (frame.top - frame.bottom)) / 2;
+  const horizontal = view * frame.top * d.camera.aspect;
   let distance = d.controls.minDistance;
   for (const corner of corners) {
     const offset = corner.sub(target),
@@ -96,6 +107,7 @@ export function frameTown(d) {
       depth + Math.abs(offset.dot(up)) / vertical,
     );
   }
+  target.addScaledVector(up, (-view * distance * (frame.top + frame.bottom)) / 2);
   // Taller garden parcels and the airport lift the framed box's centre off the
   // ground, and zoom stopped short of that floating point. Orbit the ground point
   // on the same sight line instead: the framed view is unchanged.
@@ -105,11 +117,100 @@ export function frameTown(d) {
   d.camera.position
     .copy(target)
     .addScaledVector(direction, Math.min(distance + lift, d.controls.maxDistance));
+  settleFrame(d);
+  // A short or wide map has no room for that frame above the bubble: her building alone does.
+  if (d.coachPlot && !coachedPlotClear(d)) frameCoachedPlot(d);
+}
+function settleFrame(d) {
   d.framingTown = true;
   try {
     d.controls.update();
   } finally {
     d.framingTown = false;
+  }
+}
+
+// Ada's bubble (TownCoach.vue): at most 460 px wide at the foot of the map, 156 px high with
+// the gap below it for three lines and its buttons, or as high as it measures (`coachBubble`). A phone on its side has no rows left above it, so there it stands
+// at the left, 46% of the width and at most 380 px, beside a notch of up to 48 px. A name
+// hangs from 13 px above its place to 29 px below it.
+const COACHED_DISTANCE = 32,
+  BUBBLE = { width: 460, height: 156, gap: 10 },
+  SIDE_BUBBLE = { width: 380, share: 0.46 },
+  NOTCH = 48,
+  NAME = { above: 13, below: 29, side: 56 };
+const coachedPoint = (d) => {
+  const [x, z] = PLOTS[d.coachPlot];
+  d.camera.updateMatrixWorld();
+  return point(x, 0.2, z + 1.85).project(d.camera);
+};
+const bubbleHeight = (d) => Math.max(BUBBLE.height, (d.coachBubble?.() ?? 0) + BUBBLE.gap);
+// The part of the map the header and the bubble leave free, in CSS pixels.
+function freeArea(d) {
+  const { clientWidth: width, clientHeight: height } = d.canvas;
+  const { top } = mapHud(width, height, d.hud);
+  const side = width > height * 1.4 && height < 420;
+  return {
+    side,
+    top,
+    bottom: side ? height : height - bubbleHeight(d),
+    left: side ? NOTCH + Math.min(width * SIDE_BUBBLE.share, SIDE_BUBBLE.width) : 0,
+    right: side ? width - NOTCH : width,
+  };
+}
+function coachedPlotClear(d) {
+  if (!PLOTS[d.coachPlot] || !d.canvas?.clientHeight) return true;
+  const { clientWidth: width, clientHeight: height } = d.canvas;
+  const p = coachedPoint(d),
+    x = ((p.x + 1) * width) / 2,
+    y = ((1 - p.y) * height) / 2,
+    free = freeArea(d);
+  if (Math.abs(p.z) >= 1 || Math.abs(p.x) >= 0.95 || y - NAME.above < free.top) return false;
+  if (p.y <= labelFloor(width)) return false;
+  const above = y + NAME.below <= free.bottom;
+  if (free.side) return above && x - NAME.side >= free.left && x + NAME.side <= free.right;
+  // A name near the side slides inward (projectLabelPositions).
+  const offCentre = Math.min(Math.abs(x - width / 2), width / 2 - NAME.side - 9);
+  return above || offCentre > Math.min(BUBBLE.width, width) / 2 + NAME.side;
+}
+// Frames Ada's building alone, its name in the middle of the free part of the map. The view
+// slides over the ground from the overview's own heading and distance: from a view the
+// player lowered to the ground the same slide would run far out of the valley.
+function frameCoachedPlot(d) {
+  const { clientWidth: width, clientHeight: height } = d.canvas;
+  const free = freeArea(d);
+  const middle = (free.top + height - bubbleHeight(d) + NAME.above - NAME.below) / 2;
+  // On a very low map the building itself still needs some room under the header.
+  const row = free.side ? Math.max(free.top + NAME.above + 30, middle) : middle;
+  const wantedY = Math.max(1 - (2 * row) / height, labelFloor(width) + 0.02);
+  const wantedX = free.side ? (free.left + free.right) / width - 1 : null;
+  const view = Math.tan(THREE.MathUtils.degToRad(d.camera.fov / 2));
+  const [x, z] = PLOTS[d.coachPlot];
+  d.controls.target.set(x, CAMERA_FOCUS_HEIGHT, z);
+  d.camera.position.copy(d.controls.target).addScaledVector(OVERVIEW_DIRECTION, COACHED_DISTANCE);
+  settleFrame(d);
+  // Sliding also changes the depth a little, so a few steps settle it.
+  for (let step = 0; step < 6; step++) {
+    const sight = d.controls.target.clone().sub(d.camera.position).normalize();
+    const ahead = point(sight.x, 0, sight.z).normalize();
+    const depth = point(x, 0.2, z + 1.85)
+      .sub(d.camera.position)
+      .dot(sight);
+    const rise = ahead.dot(point(0, 1, 0).addScaledVector(sight, -sight.y).normalize());
+    const at = coachedPoint(d);
+    const slide = ahead
+      .clone()
+      .multiplyScalar(
+        ((at.y - wantedY) * depth * view) / (rise + wantedY * view * ahead.dot(sight)),
+      );
+    if (wantedX !== null)
+      slide.addScaledVector(
+        ahead.cross(point(0, 1, 0)),
+        (at.x - wantedX) * depth * view * d.camera.aspect,
+      );
+    d.controls.target.add(slide);
+    d.camera.position.add(slide);
+    settleFrame(d);
   }
 }
 
@@ -180,5 +281,10 @@ export function focusCamera(d, [x, z], distance) {
 export function focusTownPlace(d, id) {
   const area = areasForSettlement().find((a) => a.id === id);
   const position = PLOTS[id] ?? area?.positions[0];
-  return !!position && focusCamera(d, position, area ? 32 : 19);
+  if (!position || !focusCamera(d, position, area ? 32 : 19)) return false;
+  if (id === d.coachPlot && !coachedPlotClear(d)) {
+    frameCoachedPlot(d);
+    d.render();
+  }
+  return true;
 }
