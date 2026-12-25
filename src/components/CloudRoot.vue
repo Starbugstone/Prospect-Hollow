@@ -203,7 +203,12 @@ import { isPlayRoute, navigate, syncTownParam } from '../services/appRoute';
 import { receivedDistinctions } from '../data/playerDistinctions';
 import GameIcon from './GameIcon.vue';
 import { asyncGameDialog } from '../services/asyncGameView';
-import { BEFORE_RELOAD, KEEP_PROGRESS } from '../composables/usePageReload';
+import {
+  BEFORE_RELOAD,
+  KEEP_PROGRESS,
+  UNSAVED,
+  UNSAVED_SESSION,
+} from '../composables/usePageReload';
 const AccountPanel = asyncGameDialog(() => import('./account/AccountPanel.vue'), 'Mayor’s Office');
 const CommunityPanel = asyncGameDialog(
   () => import('./community/CommunityPanel.vue'),
@@ -283,16 +288,14 @@ const recoveryToast = computed(
     (activeMeta.value.conflict || activeMeta.value.desyncNotice) &&
     !recoveryOpen.value,
 );
-// Before a reload: true once the open town and its unfinished puzzle are stored, or when there
-// is nothing to store. A town from a newer version is read-only: it stores nothing here, and
-// the reload is what fetches the version that can.
-provide(
-  KEEP_PROGRESS,
-  () =>
-    !ready.value ||
-    campaign.readOnly ||
-    ((!campaign.saveWarning || campaign.save()) && puzzleKeeper.keptForReload()),
-);
+// Before a reload: stores the open town and its unfinished puzzle, and says what would still be
+// lost. A town from a newer version, or one that could not be read, never stores what is played.
+provide(KEEP_PROGRESS, () => {
+  if (!ready.value) return '';
+  if (campaign.readOnly) return UNSAVED_SESSION;
+  const stored = !campaign.saveWarning || campaign.save();
+  return stored && puzzleKeeper.keptForReload() ? '' : UNSAVED;
+});
 // The address gives up an emailed link at once, for it signs in whoever has it. A reload that
 // fetches the missing panel gets it back, and takes it out again.
 provide(BEFORE_RELOAD, () => {

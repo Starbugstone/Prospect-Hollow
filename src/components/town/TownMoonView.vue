@@ -226,7 +226,12 @@
       <!-- The flat map stands in for 3D code that could not be downloaded. -->
       <div v-if="needsReload" class="town-moon-reload" role="alert">
         <span>{{ t(notice || 'This view could not load') }}</span>
-        <button type="button" class="town-moon-back" :aria-disabled="checking" @click="reload">
+        <button
+          type="button"
+          class="town-moon-back page-reload"
+          :aria-disabled="checking"
+          @click="reload"
+        >
           {{ t(reloadLabel) }}
         </button>
       </div>
@@ -635,7 +640,14 @@ const recovery = useGraphicsRecovery({
   },
 });
 const { canvasVersion, needsReload } = recovery;
-const { reload, checking, notice, label: reloadLabel } = usePageReload();
+const {
+  reload,
+  checking,
+  notice,
+  label: reloadLabel,
+} = usePageReload({
+  covered: () => props.paused,
+});
 async function start() {
   try {
     const { MoonScene } = await recovery.load(() => import('../../game/town/moon/MoonScene'));

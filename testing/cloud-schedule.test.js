@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { inject, nextTick } from 'vue';
 import { createTown } from '../src/data/town';
-import { KEEP_PROGRESS } from '../src/composables/usePageReload';
+import { KEEP_PROGRESS, UNSAVED, UNSAVED_SESSION } from '../src/composables/usePageReload';
 import { freshProfile } from '../src/stores/campaignStore';
 
 const { scheduled } = vi.hoisted(() => ({ scheduled: vi.fn() }));
@@ -153,17 +153,16 @@ it('looks for a waiting cloud copy when saving recovers and when a puzzle ends',
 });
 
 it('stores the open town before a page reload, or says that it cannot', async () => {
-  expect(keepProgress()).toBe(true);
+  expect(keepProgress()).toBe('');
   failSaving();
   full = true;
-  expect(keepProgress()).toBe(false);
+  expect(keepProgress()).toBe(UNSAVED);
   full = false;
-  expect(keepProgress()).toBe(true);
+  expect(keepProgress()).toBe('');
   expect(campaign.saveWarning).toBe('');
-  // A town from a newer version stores nothing here: the reload fetches that version.
+  // A town from a newer version, or one that could not be read, stores nothing here.
   campaign.readOnly = true;
-  full = true;
-  expect(keepProgress()).toBe(true);
+  expect(keepProgress()).toBe(UNSAVED_SESSION);
 });
 
 it('keeps an unfinished puzzle before a page reload, or says that it cannot', async () => {
@@ -172,16 +171,16 @@ it('keeps an unfinished puzzle before a page reload, or says that it cannot', as
   game.startLevel(1);
   // The town fits on the device, but not with the board beside it.
   refuses = (value) => value.includes('"handoff":{');
-  expect(keepProgress()).toBe(false);
+  expect(keepProgress()).toBe(UNSAVED);
   expect(campaign.saveWarning).toBe('');
   expect(townStorage.handoff()).toBeNull();
   refuses = () => false;
-  expect(keepProgress()).toBe(true);
+  expect(keepProgress()).toBe('');
   expect(townStorage.handoff()).toMatchObject({ kept: true, state: { runId: game.runId } });
   // A won puzzle is already paid: only its town is stored.
   game.levelCleared = true;
   refuses = (value) => value.includes('"handoff":{');
-  expect(keepProgress()).toBe(true);
+  expect(keepProgress()).toBe('');
 });
 
 it('saves again before a sync, so a newer cloud save can load after a failed save', async () => {

@@ -5,8 +5,9 @@ import { CHEST_DROPS, COIN_TIERS, rewardArt } from '../../data/rewards';
 // the page is reloaded (sharedLoader). A lost connection normally breaks a stylesheet, so it ends
 // there too. A script that failed on its own is asked for again, although Chrome before 155
 // refuses the second try. Whenever the download fails, the mine offers "Reload the game".
-const loadCanvas = sharedLoader(() => import('../../components/BoardCanvas.vue'));
-export const loadVictory = sharedLoader(() => import('../../components/VictoryModal.vue'));
+const MINE = {};
+const loadCanvas = sharedLoader(() => import('../../components/BoardCanvas.vue'), MINE);
+export const loadVictory = sharedLoader(() => import('../../components/VictoryModal.vue'), MINE);
 
 // Held, so the reel and the results show them again without a request. They follow the code
 // and nothing waits for them; the next puzzle asks again for one that failed.

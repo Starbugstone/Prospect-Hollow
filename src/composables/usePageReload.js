@@ -1,9 +1,13 @@
 import { computed, inject, onScopeDispose, ref, watch } from 'vue';
 
-// CloudRoot provides both: the first saves the open town and an unfinished puzzle and tells
-// whether everything is stored, the second runs just before the page goes.
+// CloudRoot provides both: the first saves the open town and an unfinished puzzle and returns
+// what a reload would still lose, or '', the second runs just before the page goes.
 export const KEEP_PROGRESS = 'keepProgress';
 export const BEFORE_RELOAD = 'beforeReload';
+export const UNSAVED =
+  'Your latest progress is not saved, and a reload would lose it. Free some storage space on this device, or reload anyway.';
+export const UNSAVED_SESSION =
+  'This session cannot be saved, and a reload would lose what you did in it.';
 // App provides where the player is: the screen, the puzzle and what lies over them.
 export const PLAYER_PLACE = 'playerPlace';
 const CHECK_TIME = 8000;
@@ -39,14 +43,14 @@ async function pageAnswers(check) {
  * `checking` to its aria-disabled: disabling the button would drop the keyboard focus.
  *
  * A player who goes elsewhere during the check no longer waits for the reload, so it is
- * cancelled. `covered()` tells whether something the App does not know of hides the notice.
+ * cancelled. `covered()` returns what the App does not know of and can hide the notice.
  */
 export function usePageReload({ covered = () => false } = {}) {
-  const keepProgress = inject(KEEP_PROGRESS, () => true),
+  const keepProgress = inject(KEEP_PROGRESS, () => ''),
     beforeReload = inject(BEFORE_RELOAD, () => {}),
     place = inject(PLAYER_PLACE, () => []);
   const unreachable = ref(false),
-    unsaved = ref(false);
+    lost = ref('');
   let check = null,
     warnedAt = 0;
   // Its late answer then changes nothing.
@@ -71,16 +75,12 @@ export function usePageReload({ covered = () => false } = {}) {
     notice: computed(() =>
       unreachable.value
         ? 'The game cannot be reached right now. Check your connection, then try again.'
-        : unsaved.value
-          ? 'Your latest progress is not saved, and a reload would lose it. Free some storage space on this device, or reload anyway.'
-          : '',
+        : lost.value,
     ),
-    label: computed(() =>
-      unsaved.value && !unreachable.value ? 'Reload anyway' : 'Reload the game',
-    ),
+    label: computed(() => (lost.value && !unreachable.value ? 'Reload anyway' : 'Reload the game')),
     async reload() {
       if (checking.value) return;
-      const warned = unsaved.value && !unreachable.value;
+      const warned = lost.value && !unreachable.value;
       if (warned && performance.now() - warnedAt < READING_TIME) return;
       checking.value = true;
       const asked = (check = new AbortController());
@@ -90,8 +90,8 @@ export function usePageReload({ covered = () => false } = {}) {
       checking.value = false;
       unreachable.value = !answers;
       if (!answers) return window.addEventListener('online', reconnected);
-      unsaved.value = !keepProgress();
-      if (unsaved.value && !warned) {
+      lost.value = keepProgress();
+      if (lost.value && !warned) {
         warnedAt = performance.now();
         return;
       }

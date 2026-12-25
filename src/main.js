@@ -8,6 +8,7 @@ import CloudRoot from './components/CloudRoot.vue';
 import { useCampaignStore } from './stores/campaignStore';
 import { isPlayRoute, upgradeLegacyLink } from './services/appRoute';
 import { publicPage } from './services/publicPages';
+import { loadTown } from './services/loadTown';
 import './styles/base.css';
 import './styles/theme.css';
 import './styles/arcade.css';
@@ -61,7 +62,8 @@ async function start() {
     app.mount('#app');
     problemFrench();
     if (isPlayRoute() || useCampaignStore(pinia).hasVisitedVillage) {
-      import('./components/town/TownView.vue');
+      // Entering the village asks again and shows what went wrong.
+      loadTown().catch(() => {});
       import('./game/town/TownDiorama');
     }
   } catch (error) {

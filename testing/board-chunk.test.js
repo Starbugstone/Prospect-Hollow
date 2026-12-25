@@ -98,6 +98,38 @@ describe('opening the board', () => {
     expect(pictures.slice(art.size).map(({ src }) => src)).toEqual([failed.src]);
   });
 
+  it('keeps a failed stylesheet of the village or a dialog out of the mine, and the reverse', async () => {
+    // Vitest wraps what a mocked module throws; a browser does not.
+    vi.resetModules();
+    vi.doMock('../src/services/loadCode', async (importOriginal) => {
+      const original = await importOriginal();
+      const unwrap = (importer) => () =>
+        importer().catch((error) => {
+          throw error.cause ?? error;
+        });
+      return {
+        ...original,
+        sharedLoader: (importer, ...group) => original.sharedLoader(unwrap(importer), ...group),
+      };
+    });
+    loader = await import('../src/game/phaser/loadBoard');
+    const { sharedLoader } = await import('../src/services/loadCode');
+    const unstyled = async () => {
+      throw new Error('Unable to preload CSS for /assets/one.css');
+    };
+    const other = () => sharedLoader(async () => 'another dialog')();
+    victory.mockImplementationOnce(unstyled);
+    await expect(loader.loadBoard()).rejects.toThrow('Unable to preload CSS');
+    await expect(other()).resolves.toBe('another dialog');
+    vi.resetModules();
+    const { loadBoard } = await import('../src/game/phaser/loadBoard');
+    const fresh = await import('../src/services/loadCode');
+    await expect(fresh.sharedLoader(unstyled)()).rejects.toThrow('Unable to preload CSS');
+    await expect(fresh.sharedLoader(async () => 'another dialog')()).rejects.toThrow('preload CSS');
+    expect((await loadBoard()).default.board).toBe(true);
+    vi.doUnmock('../src/services/loadCode');
+  });
+
   // The helper Vite puts around every lazy import of a build, taken from the installed Vite.
   async function vitePreload() {
     const { plugins } = await resolveConfig({ configFile: false, logLevel: 'silent' }, 'build');

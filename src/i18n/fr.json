@@ -2189,6 +2189,7 @@
   "Checking the latest cloud save…": "Vérification de la dernière sauvegarde en ligne…",
   "The game cannot be reached right now. Check your connection, then try again.": "Le jeu est injoignable pour le moment. Vérifiez votre connexion, puis réessayez.",
   "Your latest progress is not saved, and a reload would lose it. Free some storage space on this device, or reload anyway.": "Vos derniers progrès ne sont pas sauvegardés et un rechargement les perdrait. Libérez de l’espace de stockage sur cet appareil, ou rechargez quand même.",
+  "This session cannot be saved, and a reload would lose what you did in it.": "Cette session ne peut pas être sauvegardée, et un rechargement ferait perdre ce que vous y avez fait.",
   "Reload anyway": "Recharger quand même",
   "Return to the village to review your preserved save.": "Retournez au village pour examiner votre sauvegarde conservée.",
   "Sync this town before reviewing the preserved save.": "Synchronisez cette ville avant d’examiner la sauvegarde conservée.",

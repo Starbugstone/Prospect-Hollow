@@ -59,6 +59,11 @@ const USE_PAGE_RELOAD = {
     'Use usePageReload from src/composables/usePageReload.js, which keeps the game while the page cannot be reached or progress is not saved.',
 };
 const COMPONENT_IMPORT = 'ImportExpression[source.value=/\\.vue$/]';
+const BARE_COMPONENT_IMPORTS = [
+  `:not(ArrowFunctionExpression) > ${COMPONENT_IMPORT}`,
+  `:not(CallExpression) > ArrowFunctionExpression > ${COMPONENT_IMPORT}`,
+  `CallExpression[callee.name!=/^(asyncGameDialog|lazyPage|sharedLoader)$/] > ArrowFunctionExpression > ${COMPONENT_IMPORT}`,
+].map((selector) => ({ selector, message: USE_ASYNC_GAME_VIEW }));
 // Correctness rules only; Prettier owns formatting.
 export default [
   {
@@ -113,25 +118,17 @@ export default [
     rules: { 'no-restricted-imports': ['error', RECOVERING_VIEWS] },
   },
   {
-    // main.js only warms the cache; the admin panel has its own notice.
+    // The admin panel has its own notice.
     files: ['src/**/*.{js,vue}'],
-    ignores: ['src/main.js', 'src/admin/**'],
+    ignores: ['src/admin/**'],
     rules: {
-      'no-restricted-syntax': [
-        'error',
-        ...[
-          `:not(ArrowFunctionExpression) > ${COMPONENT_IMPORT}`,
-          `:not(CallExpression) > ArrowFunctionExpression > ${COMPONENT_IMPORT}`,
-          `CallExpression[callee.name!=/^(asyncGameDialog|lazyPage|sharedLoader)$/] > ArrowFunctionExpression > ${COMPONENT_IMPORT}`,
-        ].map((selector) => ({ selector, message: USE_ASYNC_GAME_VIEW })),
-        USE_PAGE_RELOAD,
-      ],
+      'no-restricted-syntax': ['error', ...BARE_COMPONENT_IMPORTS, USE_PAGE_RELOAD],
     },
   },
   {
-    // Loads no view of its own.
-    files: ['src/composables/usePageReload.js'],
-    rules: { 'no-restricted-syntax': 'off' },
+    // The reload itself, and the error screen of a game that could not start.
+    files: ['src/composables/usePageReload.js', 'src/main.js'],
+    rules: { 'no-restricted-syntax': ['error', ...BARE_COMPONENT_IMPORTS] },
   },
   {
     // Puzzles replay from a seed and the player's moves: rules roll gameRandom. Animation may use Math.random.

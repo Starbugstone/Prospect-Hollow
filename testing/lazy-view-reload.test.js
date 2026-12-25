@@ -8,7 +8,13 @@ import HonourCollectionHost from '../src/components/honours/HonourCollectionHost
 import TownMoonView from '../src/components/town/TownMoonView.vue';
 import TownScene from '../src/components/town/TownScene.vue';
 import { useHonourNavigation } from '../src/composables/useHonourNavigation';
-import { KEEP_PROGRESS, PAGE_MARKER, usePageReload } from '../src/composables/usePageReload';
+import {
+  KEEP_PROGRESS,
+  PAGE_MARKER,
+  UNSAVED,
+  UNSAVED_SESSION,
+  usePageReload,
+} from '../src/composables/usePageReload';
 import { useGraphicsRecovery } from '../src/composables/useGraphicsRecovery';
 import { MOON_SETTLEMENT } from '../src/data/settlements';
 import { createTown } from '../src/data/town';
@@ -226,7 +232,7 @@ it.each(VIEWS)('keeps the game while the page cannot be reached (%s)', async (na
 });
 
 it.each(VIEWS)('asks before a reload that would lose progress (%s)', async (name) => {
-  const { root, tap } = await missingView(name, { [KEEP_PROGRESS]: () => false });
+  const { root, tap } = await missingView(name, { [KEEP_PROGRESS]: () => UNSAVED });
   await tap('Reload the game');
   await settle();
   expect(location.reload).not.toHaveBeenCalled();
@@ -235,8 +241,23 @@ it.each(VIEWS)('asks before a reload that would lose progress (%s)', async (name
   expect(location.reload).toHaveBeenCalledOnce();
 });
 
+it.each([
+  ['en', 'This session cannot be saved', 'Reload anyway'],
+  ['fr', 'Cette session ne peut pas être sauvegardée', 'Recharger quand même'],
+])('says what a reload loses of a town that cannot be saved (%s)', async (locale, why, anyway) => {
+  await setLocale(locale);
+  const provide = { [KEEP_PROGRESS]: () => UNSAVED_SESSION };
+  const { root, tap } = await missingView('valley', provide, t('Reload the game'));
+  await tap(t('Reload the game'));
+  await settle();
+  expect(location.reload).not.toHaveBeenCalled();
+  expect(nodeText(notice(root))).toContain(why);
+  await tap(anyway);
+  expect(location.reload).toHaveBeenCalledOnce();
+});
+
 it('never takes a tap on an unreachable page for a yes to losing progress', async () => {
-  const { root, tap } = await missingView('dialog', { [KEEP_PROGRESS]: () => false });
+  const { root, tap } = await missingView('dialog', { [KEEP_PROGRESS]: () => UNSAVED });
   await tap('Reload the game');
   await settle();
   page.mockImplementation(() => Promise.reject(new TypeError('Failed to fetch')));
@@ -251,7 +272,7 @@ it('never takes a tap on an unreachable page for a yes to losing progress', asyn
 });
 
 it('takes no quick second tap for a yes to a warning that just appeared', async () => {
-  const { tap } = await missingView('dialog', { [KEEP_PROGRESS]: () => false });
+  const { tap } = await missingView('dialog', { [KEEP_PROGRESS]: () => UNSAVED });
   await tap('Reload the game');
   await settle();
   performance.now.mockReturnValue(clock + 300);
@@ -390,6 +411,7 @@ it.each([
   ['the mine', ({ game }) => game.$patch({ sessionActive: true, sessionVersion: 5 })],
   ['home', ({ state }) => state.showHome()],
   ['the settings', () => useSettingsStore().toggleSettings(true)],
+  ['a mine it has to confirm', ({ state }) => (state.pendingMineEntry.value = { id: 1 })],
 ])('cancels a reload when the player goes to %s before the page answers', async (_, go) => {
   vi.stubGlobal('history', { pushState() {}, replaceState() {} });
   const pinia = createPinia();
@@ -441,6 +463,33 @@ it('cancels the valley’s reload when another map covers it', async () => {
   expect(location.reload).not.toHaveBeenCalled();
 });
 
+it.each([
+  ['valley', TownScene, 'src/components/town/TownScene.vue', createTown()],
+  [
+    'Moon',
+    TownMoonView,
+    'src/components/town/TownMoonView.vue',
+    { ...createTown(), era: 'twin-hollows' },
+  ],
+])('cancels the %s’s reload when a sheet or dialog covers the map', async (_, map, path, town) => {
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  const Map = clientComponent(map, path),
+    paused = ref(false);
+  const render = () => h(Map, { town, now: 0, needChips: [], paused: paused.value });
+  const { root, ...mounted } = mountComponent({ render }, {}, { pinia });
+  unmount = mounted.unmount;
+  await vi.waitFor(() => expect(button(root, 'Reload the game')).toBeTruthy());
+  let answer;
+  page.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+  const reloading = button(root, 'Reload the game').props.onClick();
+  paused.value = true;
+  await settle();
+  answer(await gamePage());
+  await reloading;
+  expect(location.reload).not.toHaveBeenCalled();
+});
+
 it('logs code that arrived and then failed as an error, a missing file not', async () => {
   for (const message of [
     'Failed to fetch dynamically imported module: https://x.test/a.js',
@@ -479,6 +528,7 @@ it('keeps a lazy view without a reload out of the game', async () => {
     const [message] = await lint(panel, code);
     expect(message, code).toContain('asyncGameDialog');
   }
+  expect((await lint('src/main.js', `${load};\n`))[0]).toContain('sharedLoader');
   for (const file of [panel, 'src/game/engine/newRule.js'])
     for (const owner of ['', 'window.', 'globalThis.', 'document.', 'frame.contentWindow.'])
       expect((await lint(file, `${owner}location.reload();\n`))[0], owner).toContain(

@@ -16,32 +16,34 @@ export async function loadCode(loader) {
   }
 }
 
-// After a failed stylesheet no view that is still to load opens until the page is reloaded.
-// Vite never fetches that file again and reports the next try as loaded, also for another view
-// that needs it, so either would open without its styles.
+// After a failed stylesheet Vite never fetches that file again and reports the next try as
+// loaded, also for another view that needs it, so either would open without its styles. The
+// village and the dialogs share stylesheets: one that failed holds back each of them that is
+// still to load until the page is reloaded. The mine shares none with them (loadBoard.js; the
+// bundle check proves it), so it keeps its own failure.
 const STYLES_FAILED = /unable to preload css/i;
-let unstyled = null;
-async function loadStyled(importer) {
-  if (unstyled) throw unstyled;
+const VILLAGE = {};
+async function loadStyled(importer, group) {
+  if (group.failed) throw group.failed;
   let view;
   try {
     view = await importer();
   } catch (error) {
-    if (STYLES_FAILED.test(error?.message)) unstyled = error;
+    if (STYLES_FAILED.test(error?.message)) group.failed = error;
     throw error;
   }
-  if (unstyled) throw unstyled;
+  if (group.failed) throw group.failed;
   return view;
 }
 
 /**
  * One download of a view, shared by everyone who asks. What arrived stays; a script that
- * failed on its own is asked for again.
+ * failed on its own is asked for again. Views that share stylesheets pass the same `group`.
  */
-export function sharedLoader(importer) {
+export function sharedLoader(importer, group = VILLAGE) {
   let pending;
   return () =>
-    (pending ??= loadStyled(importer).catch((error) => {
+    (pending ??= loadStyled(importer, group).catch((error) => {
       pending = null;
       throw error;
     }));

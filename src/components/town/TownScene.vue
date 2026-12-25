@@ -22,7 +22,13 @@
       </p>
       <p v-else>{{ t('The village needs 3D graphics, which could not start on this device.') }}</p>
       <span>
-        <button v-if="needsReload" type="button" :aria-disabled="checking" @click="reload">
+        <button
+          v-if="needsReload"
+          type="button"
+          class="page-reload"
+          :aria-disabled="checking"
+          @click="reload"
+        >
           {{ t(reloadLabel) }}
         </button>
         <button v-else type="button" @click="retryGraphics">{{ t('Try again') }}</button>
@@ -828,7 +834,8 @@ const {
   notice,
   label: reloadLabel,
 } = usePageReload({
-  covered: () => covered.value,
+  // Another map, or a sheet or dialog of the village.
+  covered: () => [covered.value, props.paused],
 });
 function retryGraphics() {
   unavailable.value = false;

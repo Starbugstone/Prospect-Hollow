@@ -331,11 +331,8 @@ import MineTip from './components/MineTip.vue';
 import { t } from './i18n';
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
 import { asyncGameView } from './services/asyncGameView';
-import { sharedLoader } from './services/loadCode';
-const TownView = asyncGameView(
-  sharedLoader(() => import('./components/town/TownView.vue')),
-  'Loading your village…',
-);
+import { loadTown } from './services/loadTown';
+const TownView = asyncGameView(loadTown, 'Loading your village…');
 import { loadVictory, prefetchBoard } from './game/phaser/loadBoard';
 const VictoryModal = asyncGameView(loadVictory, 'Loading your mine…', { cover: true });
 import BoardHost from './components/BoardHost.vue';
@@ -441,6 +438,7 @@ provide(PLAYER_PLACE, () => [
   game.sessionVersion,
   props.suspended,
   settings.isSettingsOpen,
+  pendingMineEntry.value,
 ]);
 const audio = useAudio();
 const mobileDetailsOpen = ref(false);
