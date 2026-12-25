@@ -139,3 +139,11 @@ it.each(
   },
   60000,
 );
+
+// ON HOLD: the planned flight still fails these, measured in review. Each needs a route of
+// its own. A detour to the side reached the railway under the old landing rule (highest point
+// 20.8 m, 1.2 m and 3 degrees a frame). Where a route needs too much height or turning, a
+// short fade is probably better than any flight.
+it.todo('monument from [2.5, 20, -133] to [2.5, 0.7, -54]: climbs to 326 m, 18.6 m in a frame');
+it.todo('railway from [20, 15, -32]: turns 93 degrees in one frame');
+it.todo('flight back to [-38, 23, -28]: turns 180 degrees in one frame');
