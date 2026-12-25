@@ -21,6 +21,7 @@ import {
   purchaseLandmark,
   unveilLandmark,
 } from '../src/data/townLandmarks';
+import { setLocale } from '../src/i18n';
 import { PLOTS, segmentDistance, townTracks } from '../src/game/town/TownLayout';
 
 const views = [];
@@ -606,4 +607,20 @@ it('hangs the Willowkin Glade’s icon once a commission elsewhere opens it, wit
   while (view.tryActivatePlot() === false);
   expect(rebuild).not.toHaveBeenCalled();
   expect(glade()).toBeDefined();
+});
+
+it('repaints every sign in the player’s language, also where the label stays the same', () => {
+  const { view, town, labels } = fixture();
+  town.buildings.saloon = 1;
+  town.buildings.farm = 0;
+  try {
+    view.update(town, labels);
+    const saloon = view.plotCache.get('saloon').group;
+    // The saloon has the same name in both languages; what its sign says may not.
+    setLocale('fr');
+    view.changeTown(town, { ...labels, well: 'Puits' }, 0, null);
+    expect(view.plotCache.get('saloon').group).not.toBe(saloon);
+  } finally {
+    setLocale('en');
+  }
 });

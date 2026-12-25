@@ -14,7 +14,7 @@ import { LEVEL_COUNT } from './campaign';
 import { ERAS } from './eras';
 import { HIDDEN_FIND_IDS, hiddenFindFields } from './hiddenFinds';
 import { OBSTACLES } from './obstacles';
-import { isPlayerDistinction } from './playerDistinctions';
+import { isKnownDistinction, isPlayerDistinction } from './playerDistinctions';
 import { wholeNumberOrZero } from './saveFormat';
 import { getLevelStarTarget } from './starRating';
 import { BANDIT_EVENT } from './town';
@@ -336,6 +336,14 @@ const FAR_RIM_HONOUR_BUILDINGS = Object.freeze([
   'signalTerrace',
   'patternGarden',
 ]);
+// Building and monument ladders. Bronze asks for one, in the singular (`first`).
+const ladder = (goals, since, first) =>
+  goals.map((goal, index) => ({
+    metal: RANK_METALS[index],
+    goal,
+    since,
+    ...(index === 0 ? first : {}),
+  }));
 const HONOUR_MONUMENT_SITES = Object.freeze([
   'meadow',
   'monument',
@@ -566,6 +574,7 @@ export function honourFamilies({
           name: 'First Fusion',
           requirement: 'Fuse two bonus gems in normal or continuous play.',
           popup: 'Two bonuses became one blast',
+          progress: '{value} / {goal} fusion',
         },
         {
           metal: 'silver',
@@ -783,7 +792,11 @@ export function honourFamilies({
       requirement: 'Complete {goal} building levels in New Hollow.',
       popup: '{goal} New Hollow building levels completed',
       progress: '{value} / {goal} New Hollow building levels',
-      ranks: [1, 15, 30].map((goal, index) => ({ metal: RANK_METALS[index], goal, since: 5 })),
+      ranks: ladder([1, 15, 30], 5, {
+        requirement: 'Complete a building level in New Hollow.',
+        popup: 'Your first New Hollow building level is complete',
+        progress: '{value} / {goal} New Hollow building level',
+      }),
     },
     {
       id: 'outer-ring',
@@ -798,7 +811,11 @@ export function honourFamilies({
       requirement: 'Complete {goal} building levels on New Hollow’s outer ring.',
       popup: '{goal} outer ring building levels completed',
       progress: '{value} / {goal} outer ring building levels',
-      ranks: [1, 15, 30].map((goal, index) => ({ metal: RANK_METALS[index], goal, since: 6 })),
+      ranks: ladder([1, 15, 30], 6, {
+        requirement: 'Complete a building level on New Hollow’s outer ring.',
+        popup: 'Your first outer ring building level is complete',
+        progress: '{value} / {goal} outer ring building level',
+      }),
     },
     {
       id: 'far-rim',
@@ -813,7 +830,11 @@ export function honourFamilies({
       requirement: 'Complete {goal} building levels in the Far Rim, beside the Quiet Stone.',
       popup: '{goal} Far Rim building levels completed',
       progress: '{value} / {goal} Far Rim building levels',
-      ranks: [1, 9, 18].map((goal, index) => ({ metal: RANK_METALS[index], goal, since: 7 })),
+      ranks: ladder([1, 9, 18], 7, {
+        requirement: 'Complete a building level in the Far Rim, beside the Quiet Stone.',
+        popup: 'Your first Far Rim building level is complete',
+        progress: '{value} / {goal} Far Rim building level',
+      }),
     },
     {
       id: 'saucer-welcome',
@@ -849,7 +870,11 @@ export function honourFamilies({
         'Listed sites: Founders’ Meadow, Monument Square, the Promenade, the Arts Quarter, Horizon Park, Riverlight Court, Stargazers’ Lawn, Homecoming Green, Earthrise Plaza, Moonstone Garden and Moonrock Court.',
       popup: '{goal} monument sites sponsored',
       progress: '{value} / {goal} monument sites sponsored',
-      ranks: [1, 5, 9].map((goal, index) => ({ metal: RANK_METALS[index], goal, since: 5 })),
+      ranks: ladder([1, 5, 9], 5, {
+        requirement: 'Sponsor a monument at any of the listed sites.',
+        popup: 'Your first monument site is sponsored',
+        progress: '{value} / {goal} monument site sponsored',
+      }),
     },
     {
       id: 'commissioner',
@@ -865,11 +890,22 @@ export function honourFamilies({
           metal: 'bronze',
           goal: 1,
           name: 'First Commission',
-          requirement: 'Choose the design of a commission and pay for its first stage.',
-          popup: 'Your first commission is under way',
+          // The first two ranks count only the shipped pair, so they name it: a player with
+          // other commissions can hold gold and still have these open.
+          requirement:
+            'Choose a design for the Earthlight Conservatory or the Homecoming Commons and pay for its first stage.',
+          popup: 'Earthlight Conservatory or Homecoming Commons sponsored',
+          progress: 'Conservatory or Commons: {value} / {goal}',
           since: 8,
         },
-        { metal: 'silver', goal: 2, since: 8 },
+        {
+          metal: 'silver',
+          goal: 2,
+          requirement: 'Sponsor both the Earthlight Conservatory and the Homecoming Commons.',
+          popup: 'Earthlight Conservatory and Homecoming Commons sponsored',
+          progress: 'Conservatory and Commons: {value} / {goal}',
+          since: 8,
+        },
         {
           metal: 'gold',
           goal: 3,
@@ -899,6 +935,7 @@ export function honourFamilies({
           requirement:
             'In your own town, find the animal in a space helmet or the raccoon out walking with its Willowkin.',
           popup: 'Your first hidden find',
+          progress: '{value} / {goal} hidden find found',
           since: 8,
         },
         {
@@ -1010,7 +1047,9 @@ function defineRank(family, rank, index, content) {
 
 /**
  * The catalog: `definitions` (one per rank, in family and ladder order), `byId`,
- * `families` ({ id, tab, name, ranks }) and `familyById`. Tests build catalogs from
+ * `families` ({ id, tab, name, ranks }) and `familyById`. A family still waiting for its
+ * goals has no rank: `familyById` knows it, but `families`, which the views list and count,
+ * leaves it out. Tests build catalogs from
  * edited family lists to prove that new ranks and eras extend it safely.
  */
 export function buildHonourCatalog(
@@ -1030,14 +1069,20 @@ export function buildHonourCatalog(
     };
   });
   const definitions = built.flatMap((family) => family.ranks);
-  const byId = Object.fromEntries(definitions.map((definition) => [definition.id, definition]));
+  // Looked up with IDs from saves and other towns: no prototype, so `constructor` finds nothing.
+  const index = (entries) =>
+    Object.assign(
+      Object.create(null),
+      Object.fromEntries(entries.map((entry) => [entry.id, entry])),
+    );
+  const byId = index(definitions);
   if (Object.keys(byId).length !== definitions.length)
     throw new Error('Honour IDs must be unique.');
   return {
     definitions,
     byId,
-    families: built,
-    familyById: Object.fromEntries(built.map((family) => [family.id, family])),
+    families: built.filter((family) => family.ranks.length),
+    familyById: index(built),
   };
 }
 export const HONOURS = buildHonourCatalog();
@@ -1382,8 +1427,10 @@ export function pendingAnnouncements(honours, catalog = HONOURS) {
 function familyView(family, state, honours) {
   const earned = family.ranks.filter((definition) => honours.earned[definition.id]);
   const top = earned.at(-1) ?? null;
-  const next =
-    family.ranks.slice(top?.rank ?? 0).find((definition) => !honours.earned[definition.id]) ?? null;
+  // The next rank up, or once the top is earned a rank skipped on the way: Fusion Virtuoso's
+  // 300 fusions can come before Fusion Master's six kinds.
+  const open = family.ranks.filter((definition) => !honours.earned[definition.id]);
+  const next = open.find((definition) => definition.rank > (top?.rank ?? 0)) ?? open[0] ?? null;
   return {
     id: family.id,
     tab: family.tab,
@@ -1436,6 +1483,24 @@ export function validShowcase(ids, honours, { catalog = HONOURS, received = {} }
       return catalog.familyById[id]?.ranks.some((definition) => saved.earned[definition.id]);
     })
     .slice(0, SHOWCASE_SLOTS);
+}
+// The showcase saved after an edit here (`ids`, valid) with what a newer version put in it.
+// This version cannot show or remove those IDs, so they keep their place while a slot is
+// free: a family only with a rank earned in it, and a distinction only when none is chosen.
+export function keepUnknownShowcase(ids, honours, { catalog = HONOURS } = {}) {
+  const { showcase, earned } = normalizeHonours(honours);
+  const next = [...ids];
+  showcase.forEach((id, index) => {
+    const unknown = isPlayerDistinction(id)
+      ? !isKnownDistinction(id) && !next.some(isPlayerDistinction)
+      : !Object.hasOwn(catalog.familyById, id) &&
+        // A rank is `<family>-<metal>`: `gem` is no family of `gem-ruby-bronze`.
+        Object.keys(earned).some(
+          (rank) => rank.startsWith(id) && rank.lastIndexOf('-') === id.length,
+        );
+    if (unknown && next.length < SHOWCASE_SLOTS) next.splice(index, 0, id);
+  });
+  return next;
 }
 // The only honours data a visitor receives: earned IDs, dates, the public part of the
 // score evidence and the showcase order. Never counts, progress or the private save.

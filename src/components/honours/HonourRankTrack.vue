@@ -47,7 +47,7 @@ defineProps({ track: { type: Object, required: true } });
   font-size: 9.5px;
   font-weight: 600;
   letter-spacing: 0.4px;
-  color: #6b6f60;
+  color: #62665a;
 }
 /* A rule joins each rank to the one before it. */
 .honour-track-steps li + li::before {
@@ -82,7 +82,7 @@ defineProps({ track: { type: Object, required: true } });
   --honour-metal: #2f7890;
 }
 .honour-track-steps li .honour-metal-icon {
-  color: var(--honour-metal, #6b6f60);
+  color: var(--honour-metal, #62665a);
 }
 .honour-track-text {
   display: inline-flex;
@@ -96,7 +96,7 @@ defineProps({ track: { type: Object, required: true } });
 .honour-track-single .honour-track-text .honour-metal-icon {
   width: 11px;
   height: 11px;
-  color: var(--honour-metal, #6b6f60);
+  color: var(--honour-metal, #62665a);
 }
 .honour-contrast .honour-track-steps li,
 .honour-contrast .honour-track-text {
