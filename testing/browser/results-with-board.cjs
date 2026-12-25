@@ -58,6 +58,18 @@ async function enterMine(page) {
   await page.locator('.town-tab-mine').click({ timeout: 90000 });
 }
 
+// Until the player can act: a guide or a tip pauses the puzzle.
+async function closeGuides(page) {
+  for (let i = 0; i < 20; i++) {
+    if (!(await page.evaluate(() => window.stores().get('game').inputPaused))) break;
+    const close = page
+      .locator('dialog[open].obstacle-guide button.mine-play-button, .guidance-tip:visible button')
+      .first();
+    if (await close.isVisible().catch(() => false)) await close.click();
+    await page.waitForTimeout(150);
+  }
+}
+
 async function blocked(page, { name, block, locale, back, opens }) {
   let refused = 0;
   await page.route(block, (route) => {
@@ -141,14 +153,7 @@ async function won(page, { name, connection, reducedMotion }) {
   await page.goto(`${testOrigin()}/play`, { timeout: 90000 });
   await enterMine(page);
   await boardReady(page);
-  for (let i = 0; i < 20; i++) {
-    if (!(await page.evaluate(() => window.stores().get('game').inputPaused))) break;
-    const close = page
-      .locator('dialog[open].obstacle-guide button.mine-play-button, .guidance-tip:visible button')
-      .first();
-    if (await close.isVisible().catch(() => false)) await close.click();
-    await page.waitForTimeout(150);
-  }
+  await closeGuides(page);
   // The prize pictures download beside the board, which does not wait for them.
   for (let quiet = 0, i = 0; quiet < 10 && i < 300; i++) {
     await page.waitForTimeout(100);
@@ -280,49 +285,62 @@ async function arrivesWon(page, { name }) {
   let release;
   const held = new Promise((resolve) => (release = resolve));
   await page.route(SCRIPT, (route) => held.then(() => route.continue()));
+  // The other window left the puzzle in the save: the game restores it, then mounts the mine.
+  await page.evaluate((snapshot) => {
+    sessionStorage.setItem('handoff', JSON.stringify(snapshot));
+  }, snapshot);
+  await page.context().addInitScript(() => {
+    const puzzle = sessionStorage.getItem('handoff');
+    if (!puzzle) return;
+    sessionStorage.removeItem('handoff');
+    const key = 'crystal-cascade-profile-v3';
+    const save = JSON.parse(localStorage.getItem(key));
+    save._cloud.active.handoff = JSON.parse(puzzle);
+    localStorage.setItem(key, JSON.stringify(save));
+    window.noticeFrames = [];
+    // Looks once each frame of the mine has been drawn.
+    const look = (playing) => {
+      if (playing)
+        window.noticeFrames.push(
+          [...document.querySelectorAll('.game-view-status')].map((node) => {
+            const { width, height } = node.getBoundingClientRect();
+            return {
+              covers: width === innerWidth && height === innerHeight && node.matches(':modal'),
+              focused: node.contains(document.activeElement),
+            };
+          }),
+        );
+      if (window.noticeFrames.length < 40) afterFrame();
+    };
+    const afterFrame = () =>
+      requestAnimationFrame(() =>
+        setTimeout(look, 0, !!document.querySelector('.app-shell.is-playing')),
+      );
+    afterFrame();
+  });
   await page.reload({ timeout: 90000 });
-  await page.locator('.town-tab-mine').waitFor({ timeout: 90000 });
-  const notices = await page.evaluate(
-    (snapshot) =>
-      new Promise((resolve) => {
-        window.stores().get('game').restoreHandoff(snapshot);
-        const seen = [];
-        const look = () => {
-          seen.push(
-            [...document.querySelectorAll('.game-view-status')].map((node) => {
-              const { width, height } = node.getBoundingClientRect();
-              return width === innerWidth && height === innerHeight && node.matches(':modal');
-            }),
-          );
-          if (seen.length < 40) afterFrame();
-          else resolve(seen);
-        };
-        // Looks once each frame has been drawn.
-        const afterFrame = () => requestAnimationFrame(() => setTimeout(look));
-        afterFrame();
-      }),
-    snapshot,
-  );
+  await page.waitForFunction(() => window.noticeFrames?.length >= 40, null, { timeout: 90000 });
+  const frames = await page.evaluate(() => window.noticeFrames);
   assert(
-    notices.every((covers) => covers.length === 1 && covers[0]),
-    `${name}: ${JSON.stringify(notices)}`,
+    frames.every((notices) => notices.length === 1 && notices[0].covers && notices[0].focused),
+    `${name}: ${JSON.stringify(frames)}`,
   );
-  // Neither Tab nor Escape reaches the mine under the notice.
+  // Neither Tab nor Escape reaches the mine under the notice. With nothing to tab to, the
+  // browser may leave the page itself focused.
   for (const key of ['Tab', 'Tab', 'Escape', 'Escape', 'Tab']) {
     await page.keyboard.press(key);
     await page.waitForTimeout(50);
-    const place = await page.evaluate(() => {
-      const { activeElement } = document;
-      const inside = activeElement === document.body || !!activeElement.closest('dialog.is-cover');
-      return { inside, modal: !!document.querySelector('.game-view-status:modal') };
-    });
-    assert.deepEqual(place, { inside: true, modal: true }, `${name}: after ${key}`);
+    const place = await page.evaluate(() => ({
+      mine: !!document.activeElement.closest('.app-shell > :not(.game-view-status)'),
+      modal: !!document.querySelector('.game-view-status:modal'),
+    }));
+    assert.deepEqual(place, { mine: false, modal: true }, `${name}: after ${key}`);
   }
   await page.screenshot({ path: `${OUTPUT}/${name}.png` });
   release();
   await page.locator('dialog[open] .chest-trigger, dialog[open] #victory-title').first().waitFor();
   assert.equal(await page.locator('.game-view-status').count(), 0);
-  // The next puzzle still gets its board.
+  // The next puzzle gets a board that can be played.
   const skip = page.locator('.arcade-skip');
   if (await skip.isVisible()) await skip.click();
   await page.locator('#victory-title').waitFor();
@@ -335,6 +353,27 @@ async function arrivesWon(page, { name }) {
     LEVEL + 1,
     { timeout: 60000 },
   );
+  await closeGuides(page);
+  await page.waitForFunction(() => {
+    const game = window.stores().get('game');
+    return !game.inputPaused && !game.animationInProgress;
+  });
+  const [from, to] = await page.evaluate(() => {
+    const game = window.stores().get('game');
+    game.computeHintMove();
+    const { animator } = game.renderer;
+    const box = document.querySelector('.board-frame canvas').getBoundingClientRect();
+    const { width, height } = animator.scene.scale;
+    return [game.hintMove.swap.aIndex, game.hintMove.swap.bIndex].map((index) => {
+      const { x, y } = animator.position(index);
+      return [box.x + (x * box.width) / width, box.y + (y * box.height) / height];
+    });
+  });
+  await page.mouse.move(...from);
+  await page.mouse.down();
+  await page.mouse.move(...to, { steps: 4 });
+  await page.mouse.up();
+  await page.waitForFunction(() => window.stores().get('game').moves === 1);
   return { name };
 }
 

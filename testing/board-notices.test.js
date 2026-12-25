@@ -140,8 +140,11 @@ it('shows one modal notice for a puzzle that arrives won, and gives the next one
   expect(others).toEqual([]);
   expect(notice.type).toBe('dialog');
   notice.showModal = vi.fn();
+  notice.focus = vi.fn();
   frames.forEach((run) => run());
   expect(notice.showModal).toHaveBeenCalledOnce();
+  expect(notice.props.tabindex).toBe(-1);
+  expect(notice.focus).toHaveBeenCalledOnce();
   // Longer than the delay after which an ordinary notice shows.
   await new Promise((resolve) => setTimeout(resolve, 200));
   expect(notices()).toHaveLength(1);

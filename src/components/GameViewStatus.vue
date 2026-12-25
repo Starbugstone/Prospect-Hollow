@@ -7,6 +7,7 @@
     :role="cover ? (failed ? 'alertdialog' : 'dialog') : failed ? 'alert' : 'status'"
     :aria-label="cover ? title : undefined"
     :aria-busy="!failed"
+    :tabindex="cover ? -1 : undefined"
     @cancel.prevent
     @close="open"
   >
@@ -39,7 +40,10 @@ const reload = () => location.reload();
 const view = ref(null);
 let frame;
 const open = () => {
-  if (view.value && !view.value.open) view.value.showModal();
+  if (!view.value || view.value.open) return;
+  view.value.showModal();
+  // While it loads there is no button to focus.
+  if (!props.failed) view.value.focus();
 };
 onMounted(() => {
   if (props.cover) frame = requestAnimationFrame(open);
@@ -71,6 +75,7 @@ onBeforeUnmount(() => {
   max-height: none;
   margin: 0;
   border: 0;
+  outline: none;
   overflow: auto;
 }
 .game-view-status.is-cover:not([open]) {
