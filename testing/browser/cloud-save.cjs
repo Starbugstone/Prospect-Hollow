@@ -11,6 +11,7 @@ const {
   pageErrors,
   preparePage,
 } = require('./helpers.cjs');
+const { request } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 
 // The cloud-restore journey: the same two devices, then Save history instead of the rest.
 const RESTORE = process.env.PH_CLOUD_RESTORE === '1';
@@ -111,6 +112,12 @@ async function until(what, read, timeout = 90000) {
       );
     const page = await context.newPage();
     const errors = pageErrors(page, { consoleErrors: false });
+    // `asked` also holds requests that never get an answer.
+    const asked = [];
+    page.on('request', (sent) => {
+      const { pathname } = new URL(sent.url());
+      if (pathname.startsWith('/api/')) asked.push(`${sent.method()} ${pathname}`);
+    });
     const api = [];
     page.on('response', (response) => {
       const { pathname } = new URL(response.url());
@@ -118,16 +125,17 @@ async function until(what, read, timeout = 90000) {
       api.push(`${response.request().method()} ${pathname} ${response.status()}`);
       if (response.status() >= 500) problems.push(`${name}: ${api.at(-1)}`);
     });
-    devices.push({ name, context, page, errors, api });
+    devices.push({ name, context, page, errors, asked, api });
     return devices.at(-1);
   }
   // The town as the server returns it to this device's own session.
   const account = async ({ page }) => {
     const response = await page.request.get(`${ORIGIN}/api/v1/account`);
-    return response.ok() ? response.json() : null;
+    assert.equal(response.status(), 200, 'The device is signed in');
+    return response.json();
   };
   const cloudTown = async (owner) => {
-    const [town] = (await account(owner))?.towns ?? [];
+    const [town] = (await account(owner)).towns;
     assert.ok(town, 'The account must own a town');
     return (await owner.page.request.get(`${ORIGIN}/api/v1/towns/${town.townId}`)).json();
   };
@@ -173,7 +181,7 @@ async function until(what, read, timeout = 90000) {
     await phone.page.goto(`${ORIGIN}/play`);
     await play(phone, 1);
     await closeTownPanel(phone.page);
-    assert.deepEqual(phone.api, [], 'Signed-out play must not call the API');
+    assert.deepEqual(phone.asked, [], 'Signed-out play must not call the API');
     const link = await requestLink(phone);
     await phone.page.goto(link);
     await phone.page.getByRole('heading', { name: 'Finish signing in' }).waitFor();
@@ -220,12 +228,18 @@ async function until(what, read, timeout = 90000) {
     await laptop.page.screenshot({ path: `${OUTPUT}/laptop-reloaded.png` });
 
     if (RESTORE) {
-      console.log('Laptop: restore the earlier save; the phone follows after a reload');
+      console.log(
+        'Laptop: restore the earlier save; it plays on from it, and so does the phone after a reload',
+      );
       await manage(laptop, 'Save history');
       await laptop.page.getByRole('button', { name: 'Restore', exact: true }).last().click();
       await laptop.page.getByRole('button', { name: 'Restore this save', exact: true }).click();
       revisions.restored = (await cloudWell(laptop, 0)).revision;
       assert.ok(revisions.restored > built.revision, 'A restore is a new revision');
+      await closeAccount(laptop);
+      await saved(laptop);
+      await play(laptop, 1);
+      await closeTownPanel(laptop.page);
       await phone.page.reload();
       await saved(phone);
       await until('the phone to load the restored save', async () => {
@@ -288,16 +302,22 @@ async function until(what, read, timeout = 90000) {
       await tablet.page.locator('.save-pill-town', { hasText: TOWN }).waitFor();
       await tablet.page.reload();
       await play(tablet, 0);
-      assert.deepEqual(tablet.api, [], 'Loading a backup signed out must stay local');
+      assert.deepEqual(tablet.asked, [], 'Loading a backup signed out must stay local');
 
       console.log('Phone: sign out');
+      // The browser drops its cookie; whoever kept a copy must be signed out as well.
+      const kept = await request.newContext({ storageState: await phone.context.storageState() });
+      const keptSession = async () => (await kept.get(`${ORIGIN}/api/v1/account`)).status();
+      assert.equal(await keptSession(), 200, 'The copied session works before the sign-out');
       await (await townMenu(phone)).getByRole('button', { name: /^My towns/ }).click();
       await phone.page.getByRole('button', { name: 'Mayor’s Office', exact: true }).click();
       await phone.page.getByRole('tab', { name: 'Devices', exact: true }).click();
       await phone.page.getByRole('button', { name: 'Sign out', exact: true }).click();
       await phone.page.getByRole('heading', { name: 'Create an account / Sign in' }).waitFor();
-      assert.equal(await account(phone), null, 'Signing out ends the server session');
-      assert.ok(await account(laptop), 'Signing out one device keeps the other');
+      assert.equal(await keptSession(), 401, 'Signing out ends the server session');
+      await kept.dispose();
+      // Signing out one device keeps the other.
+      await account(laptop);
     }
 
     for (const { name, errors } of devices) problems.push(...errors.map((e) => `${name}: ${e}`));

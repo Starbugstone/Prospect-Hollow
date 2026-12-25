@@ -26,8 +26,8 @@ the map says that it needs 3D graphics; the script reads progress from Build and
    Turn sharing off: the visitor's reload says **This town is no longer shared.**
 5. Tablet, signed out: Settings refuses an unrelated JSON file, then loads the backup
    with **Replace and continue**. The well survives a reload without any API request.
-6. Phone: sign out in **Mayor’s Office** → **Devices**. The server ends that session and
-   keeps the laptop's.
+6. Phone: sign out in **Mayor’s Office** → **Devices**. A copy of the phone's
+   cookie, which worked before, now gets 401; the laptop stays signed in.
 
 Uncaught page errors and any API reply of 500 or above fail the check.
 

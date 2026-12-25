@@ -26,6 +26,6 @@ search, reshuffle, matches, victory and save are the game's own. The script stop
 are played. Step 4 must then fail waiting for the next move.
 
 Evidence: `puzzle.log`, `artifacts/puzzle-recovery/` (`replay.log`, `replayed-log.json`,
-`reshuffle.png`, `victory.png`, `result.json`).
+`other-seed-log.json`, `reshuffle.png`, `victory.png`, `result.json`).
 This covers one early board, not later mechanics. `testing/chapter-progression.test.js`
 covers the unlimited-move rule through the campaign.

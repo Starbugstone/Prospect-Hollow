@@ -16,8 +16,8 @@ const OUTPUT = 'output/playwright/puzzle-recovery';
 // Bounds this automation only; the game itself has no move or time limit.
 const DIAGNOSTIC_TURNS = 200;
 
-function replay(log) {
-  const path = `${process.cwd()}/${OUTPUT}/replayed-log.json`;
+function replay(log, name) {
+  const path = `${process.cwd()}/${OUTPUT}/${name}.json`;
   fs.writeFileSync(path, JSON.stringify(log));
   return spawnSync(
     process.execPath,
@@ -119,12 +119,12 @@ function replay(log) {
     await controls.getByRole('button', { name: 'Resume', exact: true }).click();
     assert.equal(log.level, 1);
     assert.equal(log.actions.filter(({ type }) => type === 'swap').length, 3);
-    const replayed = replay(log);
+    const replayed = replay(log, 'replayed-log');
     fs.writeFileSync(`${OUTPUT}/replay.log`, replayed.stdout + replayed.stderr);
     assert.equal(replayed.status, 0, 'The copied log replays to the same board');
     assert.match(replayed.stdout, /1 passed/);
     assert.notEqual(
-      replay({ ...log, seed: (log.seed + 1) % 2 ** 32 }).status,
+      replay({ ...log, seed: (log.seed + 1) % 2 ** 32 }, 'other-seed-log').status,
       0,
       'A log with another seed must not pass as a replay',
     );

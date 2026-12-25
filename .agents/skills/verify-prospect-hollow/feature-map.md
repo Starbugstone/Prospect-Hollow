@@ -81,8 +81,8 @@ under `output/verification/`.
 | Save history      | new, passed                            | `88f41f00` | `run-20261225-072412-7PO1oS` |
 | Public pages      | added to the runner, passed            | `88f41f00` | `run-20261225-072412-7PO1oS` |
 
-- Save history first failed on `e8fda1a1` (`run-20261225-050951-PAb8IA`) with the defect
-  that PR #111 fixes.
+- Save history failed from its first run, on `e49c7e2c` (`run-20261224-194121-tamPAm`), then on
+  `351e3460` (`run-20261225-040957-5Ic2kV`) and `e8fda1a1`, with the defect that PR #111 fixes.
 - Eras first failed on `e49c7e2c` (`run-20261224-194121-tamPAm`) with the railway error that
   PR #105 fixes.
 - Injected failures: dropped uploads failed Cloud saves at the level 1 well

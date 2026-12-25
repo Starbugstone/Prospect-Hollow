@@ -69,6 +69,7 @@ const OUTPUT = 'output/playwright/era-progression';
       console.log(
         `Drag ${moment}: camera ${before.free ? 'free' : 'held'}, moved ${moved.toFixed(1)}`,
       );
+      if (!before.free) errors.push(`A scene still holds the camera ${moment}`);
       if (moved < 1) errors.push(`Dragging does not turn the camera ${moment}`);
     };
     await page.goto(`${testOrigin()}/play`);

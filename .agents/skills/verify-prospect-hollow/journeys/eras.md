@@ -18,8 +18,8 @@ a finished Frontier town with 60 wins and one hammer through the game's save imp
 
 Before the era, after each opening and after the reload, the script waits until no scene
 holds the camera, drags a free part of the map and expects the camera to move. It logs
-each result and reports a fixed camera at the end, together with page and console errors
-and their stacks, so one run shows every effect.
+each result and reports a fixed camera, or one still held after 30 seconds, at the end,
+together with page and console errors and their stacks, so one run shows every effect.
 
 The first live runs of this journey found the railway opening reading `null.traverse`,
 because the scene started before the town had its new layout (fixed by PR #105).

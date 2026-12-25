@@ -107,7 +107,7 @@ start() {
 run_journeys() {
   local requested="${1:-all}" failed=0 name script status
   local -a browser_options
-  printf '%s\n' all "${JOURNEYS[@]}" | grep -Fxq -- "$requested" || die "Unknown journey: $requested"
+  printf '%s\n' all "${JOURNEYS[@]}" | grep -Fx -- "$requested" >/dev/null || die "Unknown journey: $requested"
   doctor >"$PH_RUN/doctor.log" 2>&1 || { cat "$PH_RUN/doctor.log"; return 1; }
   printf 'journey\tstatus\n' >"$PH_RUN/results.tsv"
   for name in "${JOURNEYS[@]}"; do

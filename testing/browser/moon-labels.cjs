@@ -90,6 +90,10 @@ window.getMoon=()=>app._instance.subTree.component.setupState;
             id: el.dataset.moonLot,
             box: el.getBoundingClientRect().toJSON(),
             name: el.querySelector('.plot-name')?.textContent.trim(),
+            // A quiet "+" pin keeps its name in the page, hidden.
+            named: el
+              .querySelector('.plot-name')
+              ?.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
           })),
         );
         assert.equal(
@@ -99,7 +103,7 @@ window.getMoon=()=>app._instance.subTree.component.setupState;
         );
         assert.ok(layout.length > 0, 'The map shows important names');
         assert.ok(
-          layout.every((lot) => lot.name),
+          layout.every((lot) => lot.name && lot.named),
           'Every visible label shows its name',
         );
         assert.ok(layout.length <= (await page.evaluate(() => window.expectedCount)));
