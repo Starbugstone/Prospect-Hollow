@@ -4,7 +4,8 @@
 **Command:** `bash scripts/verify-gameplay.sh run "$RUN" valley`.
 **Implementation:** `testing/browser/valley-persistence.cjs`.
 
-1. Open `/play` in a fresh English browser context, with real software WebGL.
+1. Open `/play` in a fresh English browser context, with software WebGL enabled. The
+   check does not assert the renderer; confirm a 3D town in the screenshots.
 2. Click `.town-tab-build`. The `.town-build-next` panel offers **Play level 1**.
    Return to Village, open the town-name menu and close it with Escape, then reopen Build.
 3. Click **Build for free**. The campaign's well level becomes 1; coins and next
