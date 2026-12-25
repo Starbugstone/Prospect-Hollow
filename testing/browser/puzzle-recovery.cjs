@@ -173,7 +173,8 @@ function replay(log) {
     assert.ok(current.moves > 150, `Completed at move ${current.moves}`);
     const results = page.locator('dialog[open].arcade-victory');
     await results.waitFor();
-    if (await results.locator('.arcade-skip').count()) await results.locator('.arcade-skip').click();
+    if (await results.locator('.arcade-skip').count())
+      await results.locator('.arcade-skip').click();
     await results.getByRole('heading', { name: 'YOU DID IT!' }).waitFor();
     await page.screenshot({ path: `${OUTPUT}/victory.png` });
     await results.locator('.result-village, .result-next').last().click();

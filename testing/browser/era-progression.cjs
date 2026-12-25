@@ -120,7 +120,10 @@ const OUTPUT = 'output/playwright/era-progression';
 
     console.log('Railway: build the station with a hammer and watch it open');
     await page.locator('.town-tab-build').click();
-    await page.getByRole('button', { name: /^Railway station/ }).first().click();
+    await page
+      .getByRole('button', { name: /^Railway station/ })
+      .first()
+      .click();
     const railway = page.getByRole('dialog', { name: 'The railway comes to Prospect Hollow' });
     await railway.waitFor();
     assert.equal((await town()).railway, 'pending');
@@ -136,7 +139,8 @@ const OUTPUT = 'output/playwright/era-progression';
     await closeTownPanel(page);
     const turnsAfterRailway = await dragTurnsCamera();
     await page.screenshot({ path: `${OUTPUT}/after-railway.png` });
-    if (!turnsAfterRailway) errors.push('Dragging does not turn the camera after the railway opens');
+    if (!turnsAfterRailway)
+      errors.push('Dragging does not turn the camera after the railway opens');
 
     await page.reload();
     await page.locator('.town-tab-build').click();

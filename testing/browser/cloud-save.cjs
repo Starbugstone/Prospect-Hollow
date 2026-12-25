@@ -81,7 +81,7 @@ async function openMailbox() {
   };
 }
 async function until(what, read, timeout = 90000) {
-  for (const deadline = Date.now() + timeout; Date.now() < deadline; ) {
+  for (const deadline = Date.now() + timeout; Date.now() < deadline;) {
     const value = await read();
     if (value) return value;
     await new Promise((resolve) => setTimeout(resolve, 250));
@@ -141,7 +141,9 @@ async function until(what, read, timeout = 90000) {
     return page.getByRole('dialog', { name: 'Town & saves', exact: true });
   };
   const requestLink = async (owner) => {
-    await (await townMenu(owner))
+    await (
+      await townMenu(owner)
+    )
       .getByRole('button', { name: 'Save online · Sign in', exact: true })
       .click();
     await owner.page.getByLabel('Email address', { exact: true }).fill(EMAIL);
@@ -156,8 +158,7 @@ async function until(what, read, timeout = 90000) {
   };
   const closeAccount = ({ page }) =>
     page.getByRole('button', { name: 'Close account settings', exact: true }).click();
-  const freeBuild = ({ page }) =>
-    page.getByRole('button', { name: 'Build for free', exact: true });
+  const freeBuild = ({ page }) => page.getByRole('button', { name: 'Build for free', exact: true });
   const play = async (owner, builds) => {
     await openNextStep(owner.page, 1);
     assert.equal(await freeBuild(owner).count(), builds, `${owner.name}: free well offered`);
