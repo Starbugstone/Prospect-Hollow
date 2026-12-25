@@ -33,7 +33,9 @@
       <div
         class="victory-stars"
         role="img"
-        :aria-label="t('{count} stars earned', { count: earnedStars })"
+        :aria-label="
+          t(earnedStars === 1 ? '1 star earned' : '{count} stars earned', { count: earnedStars })
+        "
       >
         <span
           v-for="i in 3"
@@ -166,7 +168,7 @@
           <div v-for="reward in rewards" :key="reward.id" class="earned">
             <b>✦</b
             ><span
-              ><strong>{{ t(CHEST_TEXTS[reward.source].result) }}</strong
+              ><strong>{{ t((CHEST_TEXTS[reward.source] ?? CHEST_TEXTS.score).result) }}</strong
               ><small>{{ goalText(reward.source) }}</small></span
             ><span class="goal-check">✓</span>
           </div>
@@ -258,8 +260,12 @@ const villageFirst = computed(() =>
 );
 const claimReward = (index, reward) => emit('claimed', { index, reward });
 const dialog = ref(null),
-  chestIndex = ref(0),
-  showingChest = ref(props.rewards.length > 0);
+  // A puzzle won in another window arrives with its chests opened or already claimed.
+  unopened = props.rewards.findIndex(({ id }) =>
+    campaign.pendingChests.some((chest) => chest.id === id),
+  ),
+  chestIndex = ref(Math.max(0, unopened)),
+  showingChest = ref(unopened >= 0);
 onMounted(() => {
   dialog.value.showModal();
   focusAction();

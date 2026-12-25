@@ -146,6 +146,9 @@ const defaults = () => ({
   builderHammers: 0,
   chestsWithoutBuilderHammer: 0,
   pendingChests: [],
+  // Session only, never saved: what the chests claimed while loading this town really gave, by
+  // chest id. A puzzle won in another window shows it (restoreHandoff).
+  recoveredChests: {},
   shopStock: [],
   shopVisit: 0,
   seenObstacles: [],
@@ -317,7 +320,7 @@ const load = (loaded = localProfile.load(), persistRecovered = true, opening = [
       const savedId = chest.items?.[0]?.id;
       const drop = pendingChestReward(savedId === 'hammer' ? 'tnt' : savedId, chest);
       if (drop) {
-        grantReward(state, drop);
+        state.recoveredChests[chestId(chest)] = grantReward(state, drop);
         state.integrity = plainIntegrity(
           appendIntegrityAction(state.integrity, 'chest-claim', {
             chestId: chestId(chest),
@@ -649,6 +652,8 @@ export const useCampaignStore = defineStore('campaign', {
         next.heldAcknowledgements = this.heldAcknowledgements;
         next.heldTown = this.heldTown;
       }
+      if (next.loadedTown === this.loadedTown)
+        next.recoveredChests = { ...this.recoveredChests, ...next.recoveredChests };
       this.$patch((state) => {
         for (const [key, value] of Object.entries(next)) {
           // Journals are immutable transport state; don't stringify historical receipts.
