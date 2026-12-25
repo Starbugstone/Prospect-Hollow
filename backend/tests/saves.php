@@ -535,6 +535,27 @@ try {
         )['profile']['town']['coins'] === 777,
         'metadata does not conflict with offline progress',
     );
+    // Two devices with the same town open: one makes it private, the other renames it from
+    // its older copy. Sending only the changed detail keeps the first choice, both ways.
+    $detail = fn(array $change) => callApi(
+        'PATCH',
+        'towns/' . $id . '/settings',
+        ['baseRevision' => 10] + $change,
+        $a,
+    );
+    status(422, $detail([]), 'settings need a change');
+    status(422, $detail(['isPublic' => null]), 'sharing is a yes or a no');
+    status(200, $detail(['isPublic' => false]), 'make private');
+    $renamed = status(200, $detail(['name' => 'Quiet Austin']), 'rename from an older copy');
+    check(!$renamed['isPublic'], 'a rename leaves a private town private');
+    status(
+        404,
+        callApi('GET', 'villages/' . $publicId, null, $b),
+        'renamed private town is hidden',
+    );
+    $shared = status(200, $detail(['isPublic' => true]), 'share again');
+    check($shared['name'] === 'Quiet Austin', 'sharing keeps the newer name');
+    status(200, $detail(['name' => 'New Austin']), 'restore the name');
     // Share-link visits: saloon collection remains independent of live visitor presence.
     $shared = status(
         200,
@@ -1053,6 +1074,26 @@ try {
                         $townId,
                     ]) === 0,
             $flowName . ': no step of the restore or the next sync is corrected or refused',
+        );
+        // A save from before the journal has none: the answer brings the one its receipt names.
+        $unsealed = $upload($older);
+        unset($unsealed->integrity);
+        $sealed = status(
+            200,
+            callApi(
+                'PUT',
+                'towns/' . $townId . '/resolve',
+                ['baseRevision' => 6, 'uploadId' => uuid(), 'profile' => $unsealed],
+                $landmarked,
+            ),
+            $flowName . ': restore of a save without a journal',
+        );
+        $journal = $sealed['profile']['integrity'];
+        check(
+            $journal['epoch'] === $sealed['integrity']['epoch'] &&
+                $journal['baseSequence'] === $sealed['integrity']['ackSequence'] &&
+                $journal['actions'] === [],
+            $flowName . ': the restored save carries the journal of its receipt',
         );
     }
     // A save from before the game moved to schema 5 stays restorable from cloud history

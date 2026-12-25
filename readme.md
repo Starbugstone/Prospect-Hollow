@@ -62,7 +62,7 @@ All local checks run in Docker. Use this prefix for `npm run verify`, individual
 docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD":/app -w /app node:24-bookworm-slim npm run verify
 ```
 
-`verify` runs formatting, ESLint and knip, generated-footprint checks, regression tests and a production build with chunk budgets. Level simulations are separate: run `npm run test:levels` with the same Docker prefix after changing levels, star targets, scoring or bonuses. Board animation, gravity and shape changes also require the [board motion check](docs/deep-mine-levels.md#board-motion-check). See [contributor rules](AGENTS.md) for backend checks, permanent gameplay contracts and the settlement map rules every map shares.
+`verify` runs formatting, ESLint and knip, generated-footprint checks, regression tests and a production build with chunk budgets. While iterating, `npm run test:quick` skips the slowest test files; `npm test` and CI run them all. Level simulations are separate: run `npm run test:levels` with the same Docker prefix after changing levels, star targets, scoring or bonuses. Board animation, gravity and shape changes also require the [board motion check](docs/deep-mine-levels.md#board-motion-check). See [contributor rules](AGENTS.md) for backend checks, permanent gameplay contracts and the settlement map rules every map shares.
 
 The [scripts index](scripts/README.md) describes asset generation, balance measurement, browser reviews and hosting tools. Reproducible screenshots, review exports and local demo saves belong in ignored `output/`; see [workspace maintenance](docs/workspace-maintenance.md).
 

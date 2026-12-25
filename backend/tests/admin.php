@@ -1,6 +1,8 @@
 <?php
 require __DIR__ . '/support.php';
-use App\{AdminAuth, AdminController, AdminService, ApiError, Totp};
+use App\{AdminAuth, AdminController, AdminService, ApiError, Database, Totp};
+use Doctrine\DBAL\{Configuration, Driver};
+use Doctrine\DBAL\Driver\Middleware\{AbstractConnectionMiddleware, AbstractDriverMiddleware};
 use Symfony\Component\HttpFoundation\Request;
 $admins = new AdminAuth($db, $auth);
 $adminApi = new AdminController($auth, $admins, new AdminService($db, $admins, $saves, $public));
@@ -42,6 +44,76 @@ function adminCall(
         'data' => json_decode($response->getContent(), true),
         'response' => $response,
     ];
+}
+// Runs `$action` once, just before the first statement starting with `$sql`: another admin's
+// request landing between this one's checks and its lock.
+final class Interruption implements Driver\Middleware
+{
+    public function __construct(private string $sql, private ?Closure $action) {}
+    public function meet(string $sql): void
+    {
+        if ($this->action && str_starts_with($sql, $this->sql)) {
+            [$action, $this->action] = [$this->action, null];
+            $action();
+        }
+    }
+    public function wrap(Driver $driver): Driver
+    {
+        return new class ($driver, $this) extends AbstractDriverMiddleware {
+            public function __construct(Driver $driver, private Interruption $interruption)
+            {
+                parent::__construct($driver);
+            }
+            public function connect(array $params): Driver\Connection
+            {
+                return new class (parent::connect($params), $this->interruption) extends
+                    AbstractConnectionMiddleware
+                {
+                    public function __construct(
+                        Driver\Connection $connection,
+                        private Interruption $interruption,
+                    ) {
+                        parent::__construct($connection);
+                    }
+                    public function prepare(string $sql): Driver\Statement
+                    {
+                        $this->interruption->meet($sql);
+                        return parent::prepare($sql);
+                    }
+                    public function query(string $sql): Driver\Result
+                    {
+                        $this->interruption->meet($sql);
+                        return parent::query($sql);
+                    }
+                };
+            }
+        };
+    }
+}
+function interruptedCall(string $sql, Closure $action, array $call): array
+{
+    global $adminApi, $auth, $saves, $public;
+    $usual = $adminApi;
+    // Requests made by the interruption are others: they use their own connection.
+    $meanwhile = function () use ($usual, $action) {
+        global $adminApi;
+        $adminApi = $usual;
+        $action();
+    };
+    $database = new Database(
+        (new Configuration())->setMiddlewares([new Interruption($sql, $meanwhile)]),
+    );
+    $admins = new AdminAuth($database, $auth);
+    $adminApi = new AdminController(
+        $auth,
+        $admins,
+        new AdminService($database, $admins, $saves, $public),
+    );
+    try {
+        return adminCall(...$call);
+    } finally {
+        $adminApi = $usual;
+    }
 }
 function adminLogin(string $username, string $password): array
 {
@@ -242,12 +314,11 @@ try {
         adminCall('POST', 'login/authenticator', ['code' => wrongCode($secret)], $s),
         'wrong enrollment code',
     );
+    $enrolled = code($secret);
     check(
-        status(
-            200,
-            adminCall('POST', 'login/authenticator', ['code' => code($secret)], $s),
-            'enroll',
-        )['stage'] === 'full',
+        status(200, adminCall('POST', 'login/authenticator', ['code' => $enrolled], $s), 'enroll')[
+            'stage'
+        ] === 'full',
         'enrolled',
     );
     $me = status(200, adminCall('GET', 'me', null, $s), 'me');
@@ -297,7 +368,7 @@ try {
     status(401, adminCall('GET', 'me', null, $s), 'logged out');
     $s = adminLogin($first['username'], $password);
     check($s['stage'] === 'totp', 'code required');
-    status(422, adminCall('POST', 'login/code', ['code' => code($secret)], $s), 'replayed code');
+    status(422, adminCall('POST', 'login/code', ['code' => $enrolled], $s), 'replayed code');
     status(422, adminCall('POST', 'login/code', ['code' => wrongCode($secret)], $s), 'wrong code');
     check(
         status(
@@ -1643,6 +1714,241 @@ try {
         $out = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
         return [proc_close($process), $out];
     };
+    // Another admin resets or deletes an account between a request's checks and its lock.
+    // Its own address keeps the sign-in limit for the other checks.
+    $ip = '10.' . random_int(0, 255) . '.' . random_int(0, 255) . '.' . random_int(1, 254);
+    $raced = newAdmin('raced-');
+    $racedId = $adminIds[array_key_last($adminIds)];
+    $pending = adminLogin($raced['username'], $raced['password']);
+    $reset = null;
+    status(
+        401,
+        interruptedCall(
+            'SELECT * FROM admins WHERE id=? FOR UPDATE',
+            function () use (&$reset, $admins, $racedId) {
+                $reset = $admins->resetPassword(AdminAuth::SERVER, $racedId);
+            },
+            ['POST', 'password', ['password' => 'overwrites the reset password'], $pending],
+        ),
+        'password change after a reset',
+    );
+    check(
+        adminLogin($raced['username'], $reset['password'])['stage'] === 'change',
+        'the reset password still signs in',
+    );
+    // The same for a sign-in that had already checked the old password.
+    $signingIn = newAdmin('signing-in-');
+    $signingInId = $adminIds[array_key_last($adminIds)];
+    status(
+        401,
+        interruptedCall(
+            'SELECT * FROM admins WHERE id=? FOR UPDATE',
+            fn() => $admins->resetPassword(AdminAuth::SERVER, $signingInId),
+            ['POST', 'login', $signingIn],
+        ),
+        'sign-in with the password from before a reset',
+    );
+    check(
+        !$db
+            ->get()
+            ->fetchOne('SELECT COUNT(*) FROM admin_sessions WHERE admin_id=?', [$signingInId]),
+        'a reset leaves no session of the old password',
+    );
+    check(
+        (int) $db
+            ->get()
+            ->fetchOne(
+                "SELECT COUNT(*) FROM admin_audit WHERE action='sign_in_failed' AND admin=?",
+                [$signingIn['username']],
+            ) === 1,
+        'a sign-in refused by a reset is logged once',
+    );
+    // An ended session can neither read nor create the authenticator secret, nor use a code.
+    $ip = '10.' . random_int(0, 255) . '.' . random_int(0, 255) . '.' . random_int(1, 254);
+    $enrolling = newAdmin('enrolling-');
+    $enrollingId = $adminIds[array_key_last($adminIds)];
+    $lastChosen = '';
+    $enrollSession = function (string $password) use ($enrolling, &$lastChosen): array {
+        $session = adminLogin($enrolling['username'], $password);
+        $lastChosen = bin2hex(random_bytes(12));
+        status(
+            200,
+            adminCall('POST', 'password', ['password' => $lastChosen], $session),
+            'choose a password before enrolling',
+        );
+        return $session;
+    };
+    $authenticator = fn() => $db
+        ->get()
+        ->fetchAssociative('SELECT totp_secret,totp_enabled FROM admins WHERE id=?', [
+            $enrollingId,
+        ]);
+    $session = $enrollSession($enrolling['password']);
+    status(
+        401,
+        interruptedCall(
+            'SELECT * FROM admins WHERE id=? FOR UPDATE',
+            fn() => $admins->resetAuthenticator(AdminAuth::SERVER, $enrollingId),
+            ['GET', 'login/authenticator', null, $session],
+        ),
+        'enrollment after a reset',
+    );
+    check($authenticator()['totp_secret'] === null, 'a reset leaves no secret of the old session');
+    $session = $enrollSession($admins->resetPassword(AdminAuth::SERVER, $enrollingId)['password']);
+    $secret = status(200, adminCall('GET', 'login/authenticator', null, $session), 'enrollment')[
+        'secret'
+    ];
+    status(
+        401,
+        interruptedCall(
+            'SELECT * FROM admins WHERE id=? FOR UPDATE',
+            fn() => $admins->resetPassword(AdminAuth::SERVER, $enrollingId),
+            ['POST', 'login/authenticator', ['code' => code($secret)], $session],
+        ),
+        'enrollment code after a reset',
+    );
+    check(!$authenticator()['totp_enabled'], 'an ended session cannot enroll its authenticator');
+    check($authenticator()['totp_secret'] === null, 'a password reset forgets an unused secret');
+    // Of two sessions that wait to enroll, the one left behind cannot read the secret in use.
+    $password = $admins->resetPassword(AdminAuth::SERVER, $enrollingId)['password'];
+    $session = $enrollSession($password);
+    $waiting = adminLogin($enrolling['username'], $lastChosen);
+    check($waiting['stage'] === 'enroll', 'a second session waits to enroll');
+    $secret = status(200, adminCall('GET', 'login/authenticator', null, $session), 'enrollment')[
+        'secret'
+    ];
+    $enabled = fn(int $value) => $db
+        ->get()
+        ->update('admins', ['totp_enabled' => $value], ['id' => $enrollingId]);
+    $enabled(1);
+    status(
+        401,
+        adminCall('GET', 'login/authenticator', null, $waiting),
+        'the secret in use is never shown again',
+    );
+    $enabled(0);
+    // Two wrong codes at once count as two.
+    status(
+        422,
+        interruptedCall(
+            'SELECT * FROM admins WHERE id=? FOR UPDATE',
+            fn() => status(
+                422,
+                adminCall('POST', 'login/authenticator', ['code' => wrongCode($secret)], $session),
+                'first of two wrong codes',
+            ),
+            ['POST', 'login/authenticator', ['code' => wrongCode($secret)], $session],
+        ),
+        'second of two wrong codes',
+    );
+    check(
+        (int) $db
+            ->get()
+            ->fetchOne('SELECT MAX(attempts) FROM admin_sessions WHERE admin_id=?', [
+                $enrollingId,
+            ]) === 2,
+        'two wrong codes at once count as two',
+    );
+    status(
+        200,
+        adminCall('POST', 'login/authenticator', ['code' => code($secret)], $session),
+        'enroll one of two sessions',
+    );
+    status(401, adminCall('GET', 'login/authenticator', null, $waiting), 'the session left behind');
+    $admins->resetPassword(AdminAuth::SERVER, $enrollingId);
+    check(
+        $authenticator()['totp_secret'] !== null && $authenticator()['totp_enabled'],
+        'a password reset keeps the authenticator in use',
+    );
+    // The first required change was sent twice: the second one cannot replace the password.
+    $twice = newAdmin('twice-');
+    $session = adminLogin($twice['username'], $twice['password']);
+    $first = 'the first password that was sent';
+    status(
+        403,
+        interruptedCall(
+            'SELECT * FROM admins WHERE id=? FOR UPDATE',
+            fn() => status(
+                200,
+                adminCall('POST', 'password', ['password' => $first], $session),
+                'first of two changes',
+            ),
+            ['POST', 'password', ['password' => 'the second password that was sent'], $session],
+        ),
+        'second of two changes',
+    );
+    check(
+        adminLogin($twice['username'], $first)['stage'] === 'enroll',
+        'the first of two changes keeps its password',
+    );
+    [, $remover] = fullAdmin('remover-', 'correct horse battery staple');
+    $removerId = $adminIds[array_key_last($adminIds)];
+    $gone = newAdmin('gone-');
+    $goneId = $adminIds[array_key_last($adminIds)];
+    status(
+        404,
+        interruptedCall(
+            'UPDATE admins SET password_hash',
+            fn() => $admins->delete(AdminAuth::SERVER, $goneId),
+            ['POST', "admins/$goneId/reset-password", (object) [], $remover],
+        ),
+        'password reset after a deletion',
+    );
+    check(
+        !$db
+            ->get()
+            ->fetchOne(
+                "SELECT id FROM admin_audit WHERE action='admin_password_reset' AND target=?",
+                [$gone['username']],
+            ),
+        'a reset of a deleted admin is not logged',
+    );
+    $gone = newAdmin('gone-');
+    $goneId = $adminIds[array_key_last($adminIds)];
+    status(
+        404,
+        interruptedCall(
+            'SELECT id FROM admins WHERE id=? FOR UPDATE',
+            fn() => $admins->delete(AdminAuth::SERVER, $goneId),
+            ['POST', "admins/$goneId/reset-authenticator", (object) [], $remover],
+        ),
+        'authenticator reset after a deletion',
+    );
+    check(
+        !$db
+            ->get()
+            ->fetchOne(
+                "SELECT id FROM admin_audit WHERE action='admin_authenticator_reset' AND target=?",
+                [$gone['username']],
+            ),
+        'an authenticator reset of a deleted admin is not logged',
+    );
+    // Even when that leaves one admin, the missing one is what the answer is about.
+    foreach (array_diff(array_filter($adminIds), [$removerId, $racedId]) as $id) {
+        $db->get()->delete('admins', ['id' => $id]);
+    }
+    check(
+        (int) $db->get()->fetchOne('SELECT COUNT(*) FROM admins') === 2,
+        'this check needs a database without other admins',
+    );
+    status(
+        404,
+        interruptedCall(
+            'SELECT id FROM admins ORDER BY id FOR UPDATE',
+            fn() => $admins->delete(AdminAuth::SERVER, $racedId),
+            ['DELETE', 'admins/' . $racedId, (object) [], $remover],
+        ),
+        'deletion after a deletion',
+    );
+    check(
+        (int) $db
+            ->get()
+            ->fetchOne(
+                "SELECT COUNT(*) FROM admin_audit WHERE action='admin_deleted' AND target=?",
+                [$raced['username']],
+            ) === 1,
+        'one deletion is logged once',
+    );
     $name = 'cli-' . bin2hex(random_bytes(3));
     [$exit, $out] = $cli('create', $name);
     $adminIds[] = $db->get()->fetchOne('SELECT id FROM admins WHERE username=?', [$name]);

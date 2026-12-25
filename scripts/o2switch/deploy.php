@@ -158,7 +158,9 @@ class HostingDeployer
                     ) . "\n";
                     break;
                 case 'enable':
-                    file_put_contents("$root/state/enabled", "enabled\n");
+                    if (file_put_contents("$root/state/enabled", "enabled\n") === false) {
+                        throw new RuntimeException('Cannot enable automatic polling.');
+                    }
                     echo "Automatic polling enabled.\n";
                     break;
                 case 'disable':
@@ -848,8 +850,10 @@ class HostingDeployer
     private function disable(): void
     {
         $path = $this->config['root'] . '/state/enabled';
-        if (is_file($path)) {
-            unlink($path);
+        if (is_file($path) && !unlink($path)) {
+            throw new RuntimeException(
+                "Cannot disable automatic polling: $path could not be removed. Polling is still on.",
+            );
         }
     }
 

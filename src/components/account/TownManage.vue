@@ -5,10 +5,7 @@
     </p>
     <section ref="details" class="account-section">
       <h2>{{ t('Name') }}</h2>
-      <form
-        class="account-inline"
-        @submit.prevent="act(() => saveSettings(editName, meta.isPublic))"
-      >
+      <form class="account-inline" @submit.prevent="act(() => saveSettings({ name: editName }))">
         <input
           v-model="editName"
           :aria-label="t('Town name')"
@@ -33,7 +30,7 @@
           role="switch"
           :checked="meta.isPublic"
           :disabled="busy || locked"
-          @change="act(() => saveSettings(meta.name, $event.target.checked))"
+          @change="act(() => saveSettings({ isPublic: $event.target.checked }))"
         />
       </label>
       <p v-if="meta.isPublic && meta.publicId" class="account-share">
@@ -111,6 +108,9 @@
           </div>
         </li>
       </ul>
+      <p v-if="restoreError" ref="refusal" class="account-message" role="alert">
+        {{ t(restoreError) }}
+      </p>
       <p v-if="loadingHistory" class="account-hint">{{ t('Loading saves…') }}</p>
       <p v-else-if="!historyLoaded">
         <button :disabled="busy" @click="act(loadHistory)">{{ t('Load earlier saves') }}</button>
@@ -187,7 +187,7 @@
   </div>
 </template>
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import {
   cloud,
   refreshAccount,
@@ -218,6 +218,8 @@ const campaign = useCampaignStore(),
   loadingHistory = ref(false),
   historyLoaded = ref(false),
   choice = ref(null),
+  restoreError = ref(''),
+  refusal = ref(null),
   copied = ref(false),
   details = ref(null),
   historySection = ref(null),
@@ -238,14 +240,15 @@ watch(
   },
   { immediate: true },
 );
-// Metadata changes run in the same per-town queue as uploads and resolutions.
-function saveSettings(name, isPublic) {
+// Metadata changes run in the same per-town queue as uploads and resolutions. Only the
+// changed detail is sent: this device's copy of the other one may be out of date.
+function saveSettings(change) {
   const local = props.active;
   return townAction(local.meta.id, async () => {
     if (locked.value) throw new Error('Sync or resolve this town before changing its details.');
     const town = await request(
       `towns/${local.meta.id}/settings`,
-      { baseRevision: local.meta.baseRevision, name, isPublic },
+      { baseRevision: local.meta.baseRevision, ...change },
       'PATCH',
     );
     townStorage.mutate(local.meta.id, cloud.account.id, (r) => {
@@ -269,7 +272,17 @@ async function loadHistory() {
   }
 }
 async function restoreHistory() {
-  await restoreSave(meta.value.id, choice.value.profile);
+  const { id, sequence, baseRevision } = meta.value;
+  restoreError.value = '';
+  try {
+    await restoreSave(id, choice.value.profile, { sequence, baseRevision });
+  } catch (error) {
+    // The panel's own message is above the visible part of a phone by now.
+    restoreError.value = error.message;
+    await nextTick();
+    refusal.value?.scrollIntoView({ block: 'nearest' });
+    return;
+  }
   choice.value = null;
   await loadHistory();
 }

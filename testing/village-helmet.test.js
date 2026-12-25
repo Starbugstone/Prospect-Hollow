@@ -168,7 +168,9 @@ it('announces failed claims and lets the player retry', async () => {
   await visit();
   fetch.mockRejectedValueOnce(new Error('Network unavailable.'));
   await state.findHidden({ find: 'helmet', ...origin });
-  expect(state.visitNotice.value.message).toBe('Network unavailable.');
+  expect(state.visitNotice.value.message).toBe(
+    'The server could not be reached. Check your connection and try again.',
+  );
   expect(state.findBurst.value).toBeNull();
   await state.findHidden({ find: 'helmet', ...origin });
   expect(state.finds.helmet.note.kind).toBe('found');

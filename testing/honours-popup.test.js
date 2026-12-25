@@ -81,6 +81,14 @@ describe('Honour notice batching', () => {
     expect(honourNotice(fresh(['stars-bronze'])).entries[0].from).toBe(null);
   });
 
+  it('announces a rank skipped on the way up without a promotion past the metal held', () => {
+    const held = award(fresh(['fusion-bronze', 'fusion-gold'], { announced: true }), [
+      'fusion-silver',
+    ]);
+    const { entries } = honourNotice(held);
+    expect(entries.map(({ id, from }) => [id, from])).toEqual([['fusion-silver', null]]);
+  });
+
   it('marks a batch containing legacy backfill as one recorded summary', () => {
     const honours = fresh(['stars-bronze', 'score-silver', 'quartermaster-gold'], {
       at: null,

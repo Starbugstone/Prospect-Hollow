@@ -89,7 +89,7 @@ final class SaveService
         $coins = $town->coins ?? 0;
         $buildings = is_object($town->buildings ?? null) ? get_object_vars($town->buildings) : [];
         // The owner's own Town Honours for the town card: earned IDs and the showcase order.
-        $honours = (new Honours())->sanitize($save->honours ?? null);
+        $honours = Honours::load()->sanitize($save->honours ?? null);
         return [
             'era' => is_string($town->era ?? null) ? $town->era : '',
             ...$town->personalisation->crest ?? null
@@ -175,7 +175,7 @@ final class SaveService
         if ($write) {
             $this->auth->limit('save:' . $session['player_id'], 120, 60);
         }
-        return Database::retryOnDeadlock($db, function () use ($db, $session, $operation) {
+        return $db->transactional(function () use ($db, $session, $operation) {
             $account = $db->fetchAssociative('SELECT * FROM players WHERE id=? FOR UPDATE', [
                 $session['player_id'],
             ]);
@@ -538,19 +538,25 @@ final class SaveService
                     'cloud' => $this->view($row),
                 ]);
             }
-            if (!is_string($body['name'] ?? null) || !is_bool($body['isPublic'] ?? null)) {
+            // The revision only follows gameplay, so a device can hold an old name or sharing
+            // choice at the current one. A field it leaves out keeps the town's own value.
+            ['name' => $wanted, 'isPublic' => $public] = $body + [
+                'name' => $row['name'],
+                'isPublic' => (bool) $row['listed'],
+            ];
+            if (count($body) < 2 || !is_string($wanted) || !is_bool($public)) {
                 throw new ApiError(422, 'Choose a name and sharing preference.');
             }
-            [$name, $normalized] = $this->nameAvailable($db, $a['id'], $id, $body['name']);
-            if ($body['isPublic']) {
+            [$name, $normalized] = $this->nameAvailable($db, $a['id'], $id, $wanted);
+            if ($public) {
                 $this->public->moderate($name);
             }
             // Metadata is independent of gameplay: keep its revision and upload receipt.
             $changes = [
                 'name' => $name,
                 'normalized_name' => $normalized,
-                'listed' => (int) $body['isPublic'],
-                'appearance' => $body['isPublic']
+                'listed' => (int) $public,
+                'appearance' => $public
                     ? $this->public->projection(
                         json_decode($row['profile']),
                         $name,

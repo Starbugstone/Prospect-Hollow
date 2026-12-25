@@ -21,6 +21,7 @@ import { addEraStreetscape, addPowerGrid, pavedTown } from './TownEvolution';
 import { addRailroad } from './TownEraActivity';
 import { TownActors } from './TownActors';
 import { Group } from 'three';
+import { shownLanguage } from '../../i18n';
 
 // Plain geometry roots a layout change can build ahead (see `TownScenery.prepare`).
 const PREPARED_ROOTS = new Set(['roads', 'power', 'lights']);
@@ -67,7 +68,11 @@ export class TownScenery {
         () => buildPersonalAreas(view, town),
       ],
       // Only the displayed badge matters, not every other honour the town holds.
-      ['mine-plaque', JSON.stringify(plaqueDefinition(town)), () => buildMinePlaque(view, town)],
+      [
+        'mine-plaque',
+        JSON.stringify([shownLanguage(), plaqueDefinition(town)]),
+        () => buildMinePlaque(view, town),
+      ],
       [
         'mine-hillside',
         !!railEdges(town).length,

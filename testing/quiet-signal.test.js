@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { Box3, Group } from 'three';
 import { createSSRApp, h } from 'vue';
 import { renderToString } from 'vue/server-renderer';
@@ -240,8 +240,7 @@ describe('The Far Rim: new ground, opened by the era', () => {
     // Recorded from the Moon as it stood before the district was added (New Hollow
     // Rising). Set WRITE_MOON_SNAPSHOT only for a deliberate change to the crater itself.
     const file = new URL('./fixtures/moon-crater-snapshot.json', import.meta.url);
-    if (process.env.WRITE_MOON_SNAPSHOT || !existsSync(file))
-      writeFileSync(file, `${JSON.stringify(snapshot)}\n`);
+    if (process.env.WRITE_MOON_SNAPSHOT) writeFileSync(file, `${JSON.stringify(snapshot)}\n`);
     expect(snapshot).toEqual(JSON.parse(readFileSync(file, 'utf8')));
   });
 
