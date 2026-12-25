@@ -17,7 +17,7 @@ export class TownPresentation {
   constructor(d, definition) {
     this.d = d;
     this.definition = definition;
-    beginEventCamera(d, definition.id);
+    beginEventCamera(d, definition);
     this.effect = new renderers[definition.id](d, definition);
   }
   static supports(id) {

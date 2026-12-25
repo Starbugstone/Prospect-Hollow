@@ -93,11 +93,14 @@ describe('live visit lifecycle', () => {
     v.presence.stop();
   });
 
-  it('backs off connection failures and stops when a town is no longer public', async () => {
+  it.each([
+    [404, 'a town is no longer public'],
+    [409, 'another player is signed in'],
+  ])('backs off connection failures and stops on a %s: %s', async (status) => {
     const send = vi
       .fn()
       .mockRejectedValueOnce(new Error('offline'))
-      .mockRejectedValueOnce(Object.assign(new Error('gone'), { status: 404 }));
+      .mockRejectedValueOnce(Object.assign(new Error('refused'), { status }));
     const v = visit({ send });
     v.presence.start();
     await vi.advanceTimersByTimeAsync(VISITOR_HEARTBEAT_MS);

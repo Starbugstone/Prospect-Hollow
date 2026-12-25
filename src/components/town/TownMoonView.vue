@@ -600,8 +600,11 @@ let pendingFocus = null;
 const recovery = useGraphicsRecovery({
   scene: () => scene,
   release: () => {
-    scene?.dispose();
+    const lost = scene;
     scene = null;
+    // The name of a tapped settler goes with the scene that drew it.
+    emit('villager-label', null);
+    return lost;
   },
   restart: () => start(),
   fail: (error) => {
@@ -612,8 +615,7 @@ const recovery = useGraphicsRecovery({
     unavailable.value = true;
     // Let a render in progress unwind before releasing its resources.
     nextTick(() => {
-      scene?.dispose();
-      scene = null;
+      recovery.drop();
       if (focused) backButton.value?.focus({ preventScroll: true });
     });
     if (props.presentation) {
@@ -644,7 +646,8 @@ async function start() {
       onFind: (tap) => emit('find', tap),
       onFindZoom: (find) => emit('find-zoom', find),
       onVillagerLabel: (label) => emit('villager-label', label),
-      onUnavailable: (error, contextLost) => !disposed && recovery.recover(error, contextLost),
+      onUnavailable: (error, contextLost) =>
+        disposed || unavailable.value || recovery.recover(error, contextLost),
       // A shared town is only a view: VIP guests visit the owner's own game.
       vipsHidden: props.readOnly,
     });
@@ -702,8 +705,7 @@ onBeforeUnmount(() => {
   disposed = true;
   labelObserver?.disconnect();
   document.removeEventListener('visibilitychange', updateMotion);
-  scene?.dispose();
-  scene = null;
+  recovery.drop();
 });
 // Explicit navigation (a Build row) to a lot, remembered until the scene has loaded.
 function focusPlace(id) {

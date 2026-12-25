@@ -93,6 +93,14 @@ final class Auth
         if (!$session) {
             throw new ApiError(401, 'Please sign in again.');
         }
+        // A page about one account names it: another tab may have signed in to a different
+        // one since. Requests that name none, as from older apps, act on the session.
+        $account = $r->headers->get('X-Account-Id');
+        if ($account !== null && !hash_equals($session['player_id'], $account)) {
+            throw new ApiError(409, 'The account changed. Sign in again.', [
+                'code' => 'account_changed',
+            ]);
+        }
         if (
             $mutation &&
             !hash_equals($session['csrf_hash'], $this->hash($r->headers->get('X-CSRF-Token', '')))
