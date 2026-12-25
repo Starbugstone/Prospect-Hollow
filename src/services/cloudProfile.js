@@ -53,8 +53,8 @@ export async function request(
     throw new Error('Sign in again to resume cloud saving. Your town stays playable offline.');
   if (!cloud.account && !authentication) throw new Error('Sign in to use cloud features.');
   const owner = account ?? (authentication ? null : cloud.account.id);
-  if (owner && (cloud.account?.id !== owner || townStorage.auth().account?.id !== owner))
-    throw accountChanged();
+  leaveIfReplaced(owner);
+  if (owner && cloud.account?.id !== owner) throw accountChanged();
   if (native && !base.startsWith('https://'))
     throw new Error('Cloud saving needs an HTTPS server configured for this app.');
   // The stored generation fences replies after another tab changes the account. A public
@@ -77,8 +77,12 @@ export async function request(
   const townId = path.match(/^towns\/([^/]+)/)?.[1] ?? (path === 'towns' ? body?.townId : null);
   if (!authentication) await waitForSyncIdle();
   const serialized = body === undefined ? undefined : await backgroundJson.stringify(body);
-  if (generation !== epoch || storedGeneration !== storedAuth())
+  const checkAccount = () => {
+    if (generation === epoch && storedGeneration === storedAuth()) return;
+    leaveIfReplaced(owner);
     throw new Error('The account changed while this request was in progress.');
+  };
+  checkAccount();
   // Relative API bases resolve against the page, including when fetch executes
   // from an assets-directory worker or a Capacitor document origin.
   const endpoint = `${base}/${path}`;
@@ -123,8 +127,7 @@ export async function request(
           : 'Cloud saving failed. Your local progress is kept.',
     };
   });
-  if (generation !== epoch || storedGeneration !== storedAuth())
-    throw new Error('The account changed while this request was in progress.');
+  checkAccount();
   if (
     townId &&
     (data.townId ?? data.cloud?.townId) &&
@@ -212,8 +215,9 @@ export const tapSaloon = (id) =>
 // Direct share links do not initialize account sync. The visit profile supplies CSRF;
 // the server checks the session and that `townId` belongs to the finder.
 // A hidden find (`helmet`, ...) made in a shared town, for one of the visitor's own towns.
-export const tapHiddenFind = (id, find, townId) =>
-  request(`villages/${encodeURIComponent(id)}/${find}`, { townId }, 'POST', true);
+// `account` is the open account that town was loaded for; a share link has none.
+export const tapHiddenFind = (id, find, townId, account) =>
+  request(`villages/${encodeURIComponent(id)}/${find}`, { townId }, 'POST', true, account);
 export function refreshAccount() {
   const generation = townStorage.auth().generation;
   if (accountRefresh?.generation === generation) return accountRefresh.promise;
@@ -260,6 +264,11 @@ function findAgain({ id, owner }, towns) {
     }),
   ).catch(() => {});
 }
+// Opening a town that is marked missing asks the account again whether it has the town.
+export async function recheckMissingTown() {
+  if (cloud.account && !cloud.sessionExpired && townStorage.activeMeta()?.missing)
+    await refreshAfterChange(askedBySession());
+}
 export async function syncNow({ pull = true, retryRejected = false } = {}) {
   if (!cloud.account || cloud.sessionExpired || cloud.busy || !service) return;
   await waitForSyncIdle();
@@ -299,9 +308,19 @@ export async function confirmLogin(link) {
   const result = await request('auth/confirm', { token, native }, 'POST', true);
   epoch++;
   bearer = result.token ?? '';
+  if (cloud.account?.id !== result.account.id) cloud.towns = [];
   cloud.account = result.account;
   cloud.sessionExpired = false;
-  townStorage.account(result.account, true);
+  try {
+    townStorage.account(result.account, true);
+  } catch (cause) {
+    // Every request compares this tab's account with the stored one, so none would be sent.
+    leaveAccount();
+    throw new Error(
+      'This device could not keep you signed in. Free some storage space, then ask for a new sign-in link.',
+      { cause },
+    );
+  }
   sessionGeneration = townStorage.auth().generation;
   await refreshAccount();
   await syncNow();
@@ -316,10 +335,17 @@ function leaveAccount() {
   cloud.status = 'local';
   cloud.storageVersion++;
 }
+// Another tab signed out or in to a different account, which this tab may not have heard: it
+// stops showing `owner`. The session it last followed stays, so it still follows the new one.
+function leaveIfReplaced(owner) {
+  if (owner && cloud.account?.id === owner && townStorage.auth().account?.id !== owner)
+    leaveAccount();
+}
 // The player signed out or deleted the account: every tab leaves it.
 export function disconnect() {
   leaveAccount();
   townStorage.logout();
+  sessionGeneration = townStorage.auth().generation;
 }
 export async function logout(account, all = false) {
   // Revocation must succeed before claiming the server session is signed out.

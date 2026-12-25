@@ -23,7 +23,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { loadVisitorProfile, joinVillage, leaveVillage } from '../../services/visitorApi';
 import { createVisitorPresence, visitorBrowserToken } from '../../services/visitorPresence';
-import { activeTownId, ACCOUNT_KEY } from '../../services/townStorage';
+import { activeTownId, ACCOUNT_KEY, townStorage } from '../../services/townStorage';
 import { cloud } from '../../services/cloudProfile';
 import { visitorLabel } from '../../data/liveVisitors';
 import { t } from '../../i18n';
@@ -46,9 +46,19 @@ const identity = computed(() =>
     ? {}
     : { name: profile.value?.displayName ?? '', townName: townName.value },
 );
+// The open account the profile was loaded for (none on a share link), and the session stored
+// for every tab at that time.
+let account, session;
+const storedSession = () => {
+  try {
+    return townStorage.auth().generation;
+  } catch {
+    return undefined; // Without readable storage there is no other tab's sign-in to notice.
+  }
+};
 watch(
   () => [ownTown.value, townId.value, townName.value],
-  ([own, id, name]) => emit('town', own ? { own } : id ? { townId: id, name } : null),
+  ([own, id, name]) => emit('town', own ? { own } : id ? { townId: id, name, account } : null),
   { immediate: true },
 );
 const browserToken = visitorBrowserToken();
@@ -64,7 +74,7 @@ async function start() {
   const id = props.villageId,
     sourceTown = townId.value;
   presence = createVisitorPresence({
-    send: (visit) => joinVillage(id, { ...visit, browserToken, townId: sourceTown }),
+    send: (visit) => joinVillage(id, { ...visit, browserToken, townId: sourceTown }, account),
     leave: (visit) => leaveVillage(id, visit),
     changed(active, result) {
       emit('presence', active ? (result?.visitId ?? null) : null);
@@ -82,6 +92,12 @@ async function initialize() {
   presence?.stop();
   loading.value = true;
   error.value = '';
+  // Another player may be signed in by now: nothing of the previous one stays.
+  profile.value = null;
+  towns.value = [];
+  townId.value = null;
+  account = cloud.account?.id;
+  session = storedSession();
   try {
     const result = await loadVisitorProfile();
     if (disposed || generation !== current) return;
@@ -99,7 +115,11 @@ async function initialize() {
   }
   start();
 }
-const resume = () => presence?.resume();
+// Another tab's sign-in may have been missed, and a share link has no game that looks for it.
+function resume() {
+  if (!document.hidden && session !== storedSession()) initialize();
+  else presence?.resume();
+}
 const leave = () => presence?.suspend();
 watch(
   townId,
@@ -109,7 +129,8 @@ watch(
   { flush: 'sync' },
 );
 const accountChanged = (event) => {
-  if (event.key === ACCOUNT_KEY || event.key === null) initialize();
+  if ((event.key === ACCOUNT_KEY || event.key === null) && session !== storedSession())
+    initialize();
 };
 watch(() => [props.villageId, cloud.account?.id, cloud.sessionExpired], initialize);
 onMounted(() => {

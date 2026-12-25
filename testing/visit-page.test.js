@@ -4,9 +4,15 @@ import VisitPresence from '../src/components/community/VisitPresence.vue';
 import PublicProfile from '../src/components/account/PublicProfile.vue';
 import VillageVisit from '../src/components/community/VillageVisit.vue';
 import { cloud } from '../src/services/cloudProfile';
-import { SAVE_KEY, townStorage } from '../src/services/townStorage';
+import { ACCOUNT_KEY, SAVE_KEY, townStorage } from '../src/services/townStorage';
 import { createTown } from '../src/data/town';
-import { clientComponent, mountComponent, nodeText, settle } from './helpers/componentMount';
+import {
+  clientComponent,
+  findNode,
+  mountComponent,
+  nodeText,
+  settle,
+} from './helpers/componentMount';
 import { find, sfc } from './helpers/componentFragments';
 
 // The share-link page, as a first-time visitor opens it: no save on this device, maybe no
@@ -46,13 +52,11 @@ beforeEach(() => {
     removeItem: (key) => values.delete(key),
   });
   vi.stubGlobal('sessionStorage', { getItem: () => null, setItem() {}, removeItem() {} });
-  vi.stubGlobal('document', {
-    hidden: false,
-    body: { style: {} },
-    addEventListener() {},
-    removeEventListener() {},
-  });
-  vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {}, dispatchEvent() {} });
+  vi.stubGlobal(
+    'document',
+    Object.assign(new EventTarget(), { hidden: false, body: { style: {} } }),
+  );
+  vi.stubGlobal('window', new EventTarget());
   cloud.account = null;
   cloud.sessionExpired = false;
   cloud.csrf = '';
@@ -112,6 +116,54 @@ describe('a first-time visitor on a share link', () => {
     cloud.account = { id: 'alice' };
     const { root } = await mount(PublicProfile, PROFILE, { account: 'alice' });
     await vi.waitFor(() => expect(nodeText(root)).toContain('Mayor of Silver Creek'));
+  });
+});
+
+describe('another tab signs in during a visit', () => {
+  const news = {
+    'its storage event': () =>
+      window.dispatchEvent(Object.assign(new Event('storage'), { key: ACCOUNT_KEY })),
+    'a return to this tab': () => document.dispatchEvent(new Event('visibilitychange')),
+  };
+  const orders = Object.keys(news);
+  it.each([orders, orders.toReversed()])(
+    'forgets the first player, whose towns must not show under the next: %s, then %s',
+    async (...order) => {
+      townStorage.account({ id: 'alice' }, true);
+      visitor = { profile: { displayName: 'Alice', visitingTownId: null }, towns: [home] };
+      const { root, emitted } = await mount(VisitPresence, PRESENCE, { villageId: 'shared-town' });
+      expect(emitted.at(-1)).toMatchObject({ townId: home.townId });
+      expect(nodeText(root)).toContain('Alice');
+      townStorage.account({ id: 'bob' }, true);
+      const answer = fetch.getMockImplementation();
+      fetch.mockImplementation(async () => ({ ok: false, status: 503, json: async () => ({}) }));
+      const joined = presenceCalls().length;
+      news[order[0]]();
+      await settle();
+      expect(emitted.at(-1)).toBeNull();
+      expect(nodeText(root)).not.toContain('Alice');
+      expect(presenceCalls()).toHaveLength(joined);
+      // The other news brings nothing new, so it asks for nothing.
+      const asked = fetch.mock.calls.length;
+      news[order[1]]();
+      await settle();
+      expect(fetch.mock.calls).toHaveLength(asked);
+      // The next player's towns come with "Try again".
+      fetch.mockImplementation(answer);
+      visitor = { profile: { displayName: 'Bob' }, towns: [{ ...home, townId: 'bobs-town' }] };
+      findNode(root, (node) => node.type === 'button').props.onClick();
+      await vi.waitFor(() => expect(emitted.at(-1)).toMatchObject({ townId: 'bobs-town' }));
+      expect(nodeText(root)).toContain('Bob');
+    },
+  );
+
+  it('names the account whose profile it loaded, inside the game', async () => {
+    townStorage.account({ id: 'alice' }, true);
+    cloud.account = { id: 'alice' };
+    visitor = { profile: { displayName: 'Alice', visitingTownId: null }, towns: [home] };
+    const { emitted } = await mount(VisitPresence, PRESENCE, { villageId: 'shared-town' });
+    expect(presenceCalls()[0][1].headers).toMatchObject({ 'X-Account-Id': 'alice' });
+    expect(emitted.at(-1)).toMatchObject({ townId: home.townId, account: 'alice' });
   });
 });
 

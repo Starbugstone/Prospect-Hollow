@@ -224,3 +224,26 @@ it('keeps progress made while a town is attached, though the device was full the
   expect(townStorage.active().profile.town.buildings.well).toBe(1);
   await vi.waitFor(() => expect(campaign.town.buildings.well).toBe(1));
 });
+
+it('saves a town marked missing again when it is opened and the account has it', async () => {
+  const { townKey, TOWN_CHANGED } = await import('../src/services/townStorage');
+  const other = { ...cloudTown, townId: '22222222-2222-4222-8222-222222222222', name: 'Other' };
+  const open = async ({ townId }) => {
+    townStorage.select(townId, account.id);
+    window.dispatchEvent(new Event(TOWN_CHANGED));
+    await vi.waitFor(() =>
+      expect(shell.ready.value && shell.loadedKey).toBe(townKey(townId, account.id)),
+    );
+  };
+  const { townCoordinator } = await import('../src/services/townCoordinator');
+  const store = (id, write) => townCoordinator.run(townKey(id, account.id), async () => write());
+  await store(other.townId, () => townStorage.remember(other, account.id));
+  await open(other);
+  await store(cloudTown.townId, () =>
+    townStorage.mutate(cloudTown.townId, account.id, (entry) => {
+      entry.meta.missing = true;
+    }),
+  );
+  await open(cloudTown);
+  await vi.waitFor(() => expect(townStorage.activeMeta().missing).toBe(false));
+});

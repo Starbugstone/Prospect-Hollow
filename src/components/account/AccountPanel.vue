@@ -47,10 +47,16 @@
         </p>
         <AccountSignIn :login-link="loginLink" />
       </template>
-      <TownManage v-else-if="view === 'manage'" :active="active" :focus="focus" />
+      <!-- What a view holds, such as a half-filled form, is never carried to another account. -->
+      <TownManage
+        v-else-if="view === 'manage'"
+        :key="cloud.account.id"
+        :active="active"
+        :focus="focus"
+      />
       <MayorOffice v-else-if="view === 'account'" :key="cloud.account.id" @towns="view = 'towns'" />
-      <TownSlots v-else :writable="writable" @manage="manage" />
-      <DeviceCopies v-if="cloud.account" />
+      <TownSlots v-else :key="cloud.account.id" :writable="writable" @manage="manage" />
+      <DeviceCopies v-if="cloud.account" :key="cloud.account.id" />
     </div>
   </dialog>
 </template>
@@ -91,6 +97,15 @@ const { message, act } = provideAccountContext({
   recovery: () => emit('recovery'),
   signedIn: () => emit('signed-in'),
 });
+// At once: whatever ends or replaces an account may still say why.
+watch(
+  () => cloud.account?.id,
+  () => {
+    message.value = '';
+    cloud.error = '';
+  },
+  { flush: 'sync' },
+);
 const requestedView = ref('towns'),
   focus = ref('');
 const active = computed(() => {
@@ -140,9 +155,8 @@ if (props.section === 'office') view.value = 'account';
 else if (props.section && props.section !== 'community') manage(props.section);
 // An email change link proves the new address, on this device or any other.
 async function confirmEmail(token) {
-  let email;
   try {
-    ({ email } = await confirmEmailChange(token));
+    await confirmEmailChange(token);
   } catch (error) {
     // Permanent link rejections should appear once. Offline, busy and server
     // failures retain the token so opening the panel later can retry.
@@ -150,7 +164,7 @@ async function confirmEmail(token) {
     throw error;
   }
   emit('email-link-used');
-  message.value = t('Your account now uses {email}.', { email });
+  message.value = 'The account’s new email address is confirmed.';
   if (cloud.account && !cloud.sessionExpired) await refreshAccount();
 }
 watch(

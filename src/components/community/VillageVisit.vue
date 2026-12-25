@@ -433,7 +433,7 @@ async function findHidden({ find: id, x, y }) {
   state.busy = true;
   try {
     const town = homeTown.value;
-    const { readyAt } = await tapHiddenFind(props.village.villageId, id, town.townId);
+    const { readyAt } = await tapHiddenFind(props.village.villageId, id, town.townId, town.account);
     state.readyAt = state.townReadyAt = readyAt * 1000;
     state.note = { kind: 'found', town: town.name };
     findBurst.value = {

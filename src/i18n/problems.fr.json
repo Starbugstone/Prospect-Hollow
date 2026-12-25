@@ -73,6 +73,7 @@
   "Cloud saving failed. Your local progress is kept.": "La sauvegarde en ligne a échoué. Votre progression locale est conservée.",
   "Cloud save unavailable. Your local progress is safe.": "Sauvegarde en ligne indisponible. Votre progression locale est en sécurité.",
   "The account changed. Sign in again.": "Le compte a changé. Reconnectez-vous.",
+  "This device could not keep you signed in. Free some storage space, then ask for a new sign-in link.": "Cet appareil n’a pas pu conserver votre connexion. Libérez de l’espace de stockage, puis demandez un nouveau lien de connexion.",
   "Sign in to save this town.": "Connectez-vous pour sauvegarder cette ville.",
   "This town is already attached to an account.": "Cette ville est déjà associée à un compte.",
   "Sign in to use account town slots.": "Connectez-vous pour utiliser les emplacements de ville de votre compte.",

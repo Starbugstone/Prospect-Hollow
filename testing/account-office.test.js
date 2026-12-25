@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AccountPanel from '../src/components/account/AccountPanel.vue';
-import { cloud, configureSync, refreshAccount } from '../src/services/cloudProfile';
+import { cloud, configureSync, missedSession, refreshAccount } from '../src/services/cloudProfile';
 import { townStorage } from '../src/services/townStorage';
 import {
   clientComponent,
@@ -134,17 +134,33 @@ describe.each(Object.entries(actions))('%s in the Mayor’s Office', (_, [reques
     expect(sent).toEqual([`${request} on account-a`]);
   });
   it('sends nothing when another account signed in and this tab missed it', async () => {
-    await press('Devices');
-    signInElsewhere('account-b');
-    // Opening the profile reads from the server, whose reply would carry B's CSRF token.
-    await press('Profile');
-    await vi.waitFor(() => expect(nodeText(root)).not.toContain('Loading…'));
     await open();
+    signInElsewhere('account-b');
     await act();
     expect(sent).toEqual([]);
+    expect(nodeText(root)).toContain('Sign-in form');
     expect(nodeText(root)).toContain('The account changed. Sign in again.');
     expect(townStorage.auth().account.id).toBe('account-b');
+    // It can still follow the other tab.
+    expect(missedSession()).toBe(true);
+    configureSync({});
+    await vi.waitFor(() => expect(nodeText(root)).toContain('Mayor account-b'));
   });
+});
+
+it('closes when another account signs in while the server answers', async () => {
+  await press('Devices');
+  const answer = fetch.getMockImplementation();
+  fetch.mockImplementationOnce(async (...call) => {
+    signInElsewhere('account-b');
+    return answer(...call);
+  });
+  // Opening the profile reads from the server, whose reply carries B's CSRF token.
+  await press('Profile');
+  await vi.waitFor(() => expect(nodeText(root)).toContain('Sign-in form'));
+  expect(cloud.csrf).toBe('');
+  expect(townStorage.auth().account.id).toBe('account-b');
+  expect(missedSession()).toBe(true);
 });
 
 it('shows a new Office when this tab follows the other account', async () => {
@@ -170,8 +186,10 @@ it('saves no public profile, email or download for another account', async () =>
     () => requestEmailChange('account-a', 'new@example.test'),
     () => loadDataSummary('account-a'),
     () => downloadAccountData('account-a'),
-  ])
+  ]) {
+    cloud.account = { id: 'account-a' };
     await expect(act()).rejects.toThrow('The account changed');
+  }
   expect(fetch).not.toHaveBeenCalled();
 });
 

@@ -970,7 +970,7 @@ const progress = (coins) =>
   });
 
 it('keeps a town and its waiting upload when the session is another account’s', async () => {
-  const { id, account, sent } = await openAs('account-b');
+  const { id, account, sent, server } = await openAs('account-b');
   const { syncNow } = await import('../src/services/cloudProfile');
   townStorage.select(id, account.id);
   progress(8);
@@ -995,6 +995,15 @@ it('keeps a town and its waiting upload when the session is another account’s'
     expect(cloud.account).toBeNull();
   }
   expect(sent).toEqual([]);
+  // The first account signs in again: exactly that upload goes out.
+  server.session = account.id;
+  townStorage.account(account, true);
+  configureSync({});
+  cloud.csrf = 'csrf-a';
+  expect(await syncNow({ pull: false })).toBe(true);
+  expect(sent).toEqual([`PUT towns/${id} on ${account.id}`]);
+  expect(JSON.parse(fetch.mock.lastCall[1].body)).toEqual(pending.body);
+  expect(townStorage.get(id, account.id).meta).toMatchObject({ pending: null, dirty: false });
 });
 
 it.each(['attachLocal', 'createAccountTown'])(
@@ -1048,11 +1057,77 @@ it('drops a reply that was on its way when another tab signed in', async () => {
     return { ...reply, json: async () => ({ entries: [], csrf: 'csrf-b' }) };
   });
   await expect(favouriteVillages()).rejects.toThrow('The account changed');
-  expect(cloud.csrf).toBe('csrf-a');
-  // Nor does this tab send anything more for the account it still shows.
+  // Nor does this tab show or send anything more for the account it had.
+  expect(cloud.csrf).toBe('');
+  expect(cloud.account).toBeNull();
   fetch.mockClear();
-  await expect(favouriteVillages()).rejects.toThrow('The account changed');
+  await expect(favouriteVillages()).rejects.toThrow('Sign in');
   expect(fetch).not.toHaveBeenCalled();
+});
+
+it('stays in its account when only the session of that account was renewed', async () => {
+  const { account } = await openAs();
+  const answer = fetch.getMockImplementation();
+  fetch.mockImplementationOnce(async (...call) => {
+    townStorage.account(account, true);
+    return answer(...call);
+  });
+  await expect(request('account')).rejects.toThrow('The account changed');
+  expect(cloud.account.id).toBe(account.id);
+});
+
+it('has not missed its own sign-out', async () => {
+  await openAs();
+  const { missedSession } = await import('../src/services/cloudProfile');
+  disconnect();
+  expect(missedSession()).toBe(false);
+});
+
+it.each(['a full device', 'a lost connection'])(
+  'keeps nothing of the last account when another one signs in on %s',
+  async (trouble) => {
+    const { server } = await openAs();
+    const { confirmLogin } = await import('../src/services/cloudProfile');
+    // The first account's session had expired, with its towns still listed.
+    townStorage.expireSession();
+    configureSync({});
+    cloud.towns = [{ townId: 'of-account-a' }];
+    server.session = 'account-b';
+    fetch.mockImplementationOnce(async () => {
+      const reply = { account: { id: 'account-b' }, csrf: 'csrf-b' };
+      if (trouble === 'a full device')
+        localStorage.setItem = () => {
+          throw new DOMException('Storage is full', 'QuotaExceededError');
+        };
+      else fetch.mockRejectedValue(new TypeError('Failed to fetch'));
+      return { ok: true, status: 200, json: async () => reply };
+    });
+    const signIn = confirmLogin('token');
+    if (trouble === 'a full device') {
+      await expect(signIn).rejects.toThrow('This device could not keep you signed in.');
+      // The sign-in form shows again; a page that stayed could not send anything.
+      expect(cloud.account).toBeNull();
+      expect(cloud.csrf).toBe('');
+    } else {
+      await expect(signIn).rejects.toThrow('could not be reached');
+      expect(cloud.account.id).toBe('account-b');
+    }
+    expect(cloud.towns).toEqual([]);
+  },
+);
+
+it('names the open account in a visit and in what the visitor finds', async () => {
+  const { sent } = await openAs('account-b');
+  const { tapHiddenFind } = await import('../src/services/cloudProfile');
+  const { joinVillage } = await import('../src/services/visitorApi');
+  for (const act of [
+    () => joinVillage('shared', { townId: 'home' }, 'account-a'),
+    () => tapHiddenFind('shared', 'helmet', 'home', 'account-a'),
+  ]) {
+    configureSync({});
+    await expect(act()).rejects.toMatchObject({ status: 409 });
+  }
+  expect(sent).toEqual([]);
 });
 
 it('saves a town marked missing again once the account lists it', async () => {

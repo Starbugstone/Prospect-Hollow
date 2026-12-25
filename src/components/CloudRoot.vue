@@ -186,6 +186,7 @@ import {
   configureSync,
   missedSession,
   refreshAccount,
+  recheckMissingTown,
   syncNow,
   cacheTown,
   updateSaveStatus,
@@ -392,7 +393,10 @@ function activate({ takeOver = false } = {}) {
         syncTownParam();
         // The renderer gets the first boot/switch frames before cloud work starts.
         deferSync();
-        if (cloud.account && canSync()) void syncNow();
+        if (cloud.account && canSync()) {
+          void syncNow();
+          recheckMissingTown().catch(() => {});
+        }
       } catch (error) {
         notice.value = error.message;
         if (takeOver) {

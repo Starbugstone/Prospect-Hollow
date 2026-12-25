@@ -198,3 +198,12 @@ it('reports a visitor who has left in the dismissible map notice', async () => {
   await vi.advanceTimersByTimeAsync(6000);
   expect(state.visitNotice.value).toBeNull();
 });
+
+it('names the account whose town receives the find', async () => {
+  const state = await visit();
+  townStorage.account({ id: 'alice' }, true);
+  cloud.account = { id: 'alice' };
+  state.homeTown.value = { ...home, account: 'alice' };
+  await state.findHidden({ find: 'helmet', ...origin });
+  expect(fetch.mock.lastCall[1].headers).toMatchObject({ 'X-Account-Id': 'alice' });
+});
