@@ -71,7 +71,11 @@
             ></span
           >
           <strong>{{ t(raidPhase) }}</strong>
-          <TownDefenseStatus class="raid-visual-status" :town="town" @select="inspectBuilding" />
+          <TownDefenseStatus
+            class="raid-visual-status"
+            :town="eventTown"
+            @select="inspectBuilding"
+          />
           <p>
             {{
               t(
@@ -86,7 +90,10 @@
           <p v-if="playingRaid.bellRung" class="town-bell-feedback">
             {{ t('Bell rung · remaining loss: {coins} coins', { coins: playingRaid.loss }) }}
           </p>
-          <div v-if="readyRaidDefenses.length || canRingTownBell(town)" class="town-raid-defenses">
+          <div
+            v-if="readyRaidDefenses.length || canRingTownBell(eventTown)"
+            class="town-raid-defenses"
+          >
             <button
               v-for="id in readyRaidDefenses"
               :key="id"
@@ -95,7 +102,7 @@
             >
               {{ t('Finish {building}', { building: t(BUILDING_BY_ID[id].shortName) }) }}
             </button>
-            <button v-if="canRingTownBell(town)" class="town-secondary" @click="ringBell">
+            <button v-if="canRingTownBell(eventTown)" class="town-secondary" @click="ringBell">
               <TownIcon name="bell" />{{ t('Ring town bell · halve the loss') }}
             </button>
           </div>
@@ -392,7 +399,7 @@
         </p>
         <TownNextStep
           class="town-build-next"
-          :town="town"
+          :town="eventTown"
           :hammers="campaign.builderHammers"
           @select="selectBuilding"
           @inspect="inspectBuilding"
@@ -582,7 +589,7 @@
         v-else
         :key="selected"
         :id="selected"
-        :town="town"
+        :town="eventTown"
         :hammers="campaign.builderHammers"
         :bonus-limit="campaign.bonusLimit"
         :powers="campaign.powers"
@@ -936,7 +943,7 @@ const needChips = computed(() => campaign.needChips.filter((chip) => chip.map));
 const incomeRate = computed(() => saloonIncomeRate(town.value));
 const activeProjects = computed(() => Object.values(town.value.projects));
 const goal = computed(() => campaign.townGoal);
-const gate = computed(() => eraGate(town.value));
+const gate = computed(() => eraGate(eventTown.value));
 const directoryPlots = computed(() =>
   availableParcels(town.value, campaign.builderHammers, campaign.openOffers),
 );
@@ -1098,7 +1105,7 @@ const sceneTown = computed(() => {
   ];
   let preview = personalCommands.value.reduce(
     (value, command) => personaliseTown(value, command, CREST_EMBLEM_IDS, earned) ?? value,
-    town.value,
+    eventTown.value,
   );
   // A design being considered for an open monument site stands there before it is bought.
   const site = monumentPreview.value;
@@ -1453,7 +1460,7 @@ const { playRaidCue } = useTownAudio(() => ({
   // Village panels pause the diorama, but its music and ambience keep playing.
   paused: !props.active || paused.value || eraPlaying.value || settlement.value !== HOME_SETTLEMENT,
 }));
-const event = computed(() => town.value.events[BANDIT_EVENT]);
+const event = computed(() => eventTown.value.events[BANDIT_EVENT]);
 const readyRaidDefenses = computed(() =>
   activeRaid.value && !event.value?.seen
     ? (civicIncident(eventKind(event.value)) ? ['fireStation'] : ['sheriff', 'bank']).filter((id) =>
@@ -1611,7 +1618,7 @@ async function selectBuilding(id, locate = true) {
     beginEra();
     return;
   }
-  if (id === 'square' && canRingTownBell(town.value)) {
+  if (id === 'square' && canRingTownBell(eventTown.value)) {
     ringBell();
     return;
   }
@@ -1779,7 +1786,8 @@ function useHammer(stage, keepDirectory = false) {
 function finishRaid() {
   if (!activeRaid.value) return;
   const id = activeRaid.value.id;
-  if (!event.value?.seen && !campaign.markRaidSeen(id)) return;
+  if (!event.value?.seen) campaign.markRaidSeen(id);
+  if (!event.value?.seen) return;
   const receipt = { ...event.value };
   if (receipt.outcome === 'protected' || receipt.loss > 0) raidNotice.value = receipt;
   if (receipt.bounty) game.audioManager?.playArcadeCue?.('jackpot');

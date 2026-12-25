@@ -492,6 +492,7 @@ export const useCampaignStore = defineStore('campaign', {
     },
     advanceEra(expectedEra) {
       if (this.activeRun) return false;
+      if (!this.settleHeld()) return false;
       const at = Date.now();
       const next = advanceEra(this.town, expectedEra);
       return (
@@ -549,11 +550,18 @@ export const useCampaignStore = defineStore('campaign', {
     // Saves a saved event's acknowledgement. One that cannot be saved is held for the
     // session, so its cinematic or dialog closes while the receipt stays pending until the
     // next save that works stores it (save).
-    acknowledge(key, changes) {
-      if (this.commit(changes)) return true;
+    acknowledge(key, changes, receipt = null) {
+      if (this.commit(changes, receipt)) return true;
       if (!this.heldAcknowledgements.includes(key)) this.heldAcknowledgements.push(key);
       this.heldTown = this.loadedTown;
       return false;
+    },
+    // What the player already dismissed is settled before a change that would read or alter
+    // it, such as a sheriff's office finished after its raid was closed. False while saving
+    // still fails: that change must wait too.
+    settleHeld() {
+      if (this.heldAcknowledgements.length) this.save();
+      return !this.heldAcknowledgements.length;
     },
     canPlay(id, mode = 'normal') {
       return (
@@ -576,19 +584,22 @@ export const useCampaignStore = defineStore('campaign', {
       const profile = this.profile();
       if (added.length) profile.honours = honours;
       // Acknowledgements held after a failed save are stored with the next save that works.
-      const held = this.heldAcknowledgements;
+      // A held raid also pays, so it is settled by its own transaction once saving works.
+      const incident = this.town.events[BANDIT_EVENT];
+      const raid = acknowledgementKey.raid(incident);
+      const raidHeld = this.heldAcknowledgements.includes(raid);
+      const held = this.heldAcknowledgements.filter((key) => key !== raid);
       if (held.length) profile.town = presentedTown(profile.town, held);
       const saved = localProfile.save(profile, (integrity) => {
         this.integrity = plainIntegrity(integrity);
       });
       if (saved && added.length) this.honours = honours;
-      if (saved && held.length) {
-        this.town = presentedTown(this.town, held);
-        this.heldAcknowledgements = [];
-      }
+      if (saved && held.length) this.town = presentedTown(this.town, held);
+      if (saved && this.heldAcknowledgements.length) this.heldAcknowledgements = [];
       this.saveWarning = saved
         ? ''
         : 'Your progress is not saving. Keep this page open to continue.';
+      if (saved && raidHeld) this.markRaidSeen(incident.id);
       return saved;
     },
     exportSave() {
@@ -1012,6 +1023,7 @@ export const useCampaignStore = defineStore('campaign', {
       return true;
     },
     finishConstruction(id, expectedStage) {
+      if (!this.settleHeld()) return false;
       const at = Date.now();
       const next = finishConstruction(this.town, id, expectedStage);
       return (
@@ -1034,6 +1046,7 @@ export const useCampaignStore = defineStore('campaign', {
     },
     useBuilderHammer(id, expectedStage) {
       if (this.builderHammers < 1) return false;
+      if (!this.settleHeld()) return false;
       const at = Date.now();
       const next = buildWithHammer(this.town, id, expectedStage);
       return (
@@ -1092,6 +1105,7 @@ export const useCampaignStore = defineStore('campaign', {
       return hammers;
     },
     resolveBandits() {
+      if (!this.settleHeld()) return false;
       const at = Date.now();
       this.accrueSaloonIncome(at);
       const previous = this.town;
@@ -1113,6 +1127,7 @@ export const useCampaignStore = defineStore('campaign', {
       );
     },
     ringTownBell(raidId) {
+      if (!this.settleHeld()) return false;
       const at = Date.now();
       const next = ringTownBell(this.town, raidId);
       return !!next && this.commit({ town: next }, { kind: 'raid-bell', data: { raidId, at } });
@@ -1124,7 +1139,8 @@ export const useCampaignStore = defineStore('campaign', {
       const town = this.town;
       const bounty = Math.min(raidBounty(event), Number.MAX_SAFE_INTEGER - town.coins);
       // Town Guardian counts each incident the town came through completely, in any era.
-      return this.commit(
+      return this.acknowledge(
+        acknowledgementKey.raid(event),
         {
           town: {
             ...town,

@@ -679,7 +679,9 @@
                             {
                               'type': 'object',
                               'additionalProperties': false,
-                              'required': ['baseRevision', 'name', 'isPublic'],
+                              'description': 'Send only the details that change. A detail left out keeps the value the server has.',
+                              'required': ['baseRevision'],
+                              'minProperties': 2,
                               'properties':
                                 {
                                   'baseRevision': { 'type': 'integer' },
@@ -1338,7 +1340,7 @@
             {
               'type': 'object',
               'additionalProperties': false,
-              'required': ['displayName'],
+              'description': 'An update changes only the properties it sends.',
               'properties':
                 {
                   'displayName':
@@ -1356,7 +1358,7 @@
                   'anonymousVisits':
                     {
                       'type': 'boolean',
-                      'description': 'Private visits: guestbooks show neither the public name nor the home town, but the visit still counts for the host and the visitor’s travels. Omitted keeps the stored choice.',
+                      'description': 'Private visits: guestbooks show neither the public name nor the home town, but the visit still counts for the host and the visitor’s travels.',
                     },
                 },
             },

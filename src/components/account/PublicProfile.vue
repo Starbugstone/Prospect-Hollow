@@ -8,6 +8,7 @@
         {{ t('Public name') }}
         <input
           v-model="name"
+          :disabled="saving"
           maxlength="24"
           autocomplete="nickname"
           :placeholder="t('Your mayor name')"
@@ -16,7 +17,7 @@
       <small>{{ t('Optional. Use a nickname, not an email address.') }}</small>
       <label v-if="towns.length" class="account-field">
         {{ t('Visiting as') }}
-        <select v-model="townId">
+        <select v-model="townId" :disabled="saving">
           <option :value="null">{{ t('Use my current town') }}</option>
           <option v-for="town in towns" :key="town.townId" :value="town.townId">
             {{ town.name }}
@@ -32,7 +33,7 @@
             )
           }}</small>
         </span>
-        <input v-model="anonymous" type="checkbox" role="switch" />
+        <input v-model="anonymous" type="checkbox" role="switch" :disabled="saving" />
       </label>
       <p class="public-profile-preview" :aria-label="t('Visitor name preview')">
         <strong>{{ visitorName(preview) }}</strong>
@@ -63,6 +64,8 @@ const loading = ref(true),
   saving = ref(false),
   message = ref('');
 let disposed = false;
+// Choices whose last save got no answer: the server may hold either value, so they are sent again.
+const unsure = new Set();
 // A private visit shows as a plain visitor, exactly as other mayors will see it.
 const preview = computed(() =>
   anonymous.value ? {} : { name: name.value.trim(), townName: previewTown.value },
@@ -72,17 +75,25 @@ const previewTown = computed(
     (towns.value.find((town) => town.townId === (townId.value || activeTownId())) ?? towns.value[0])
       ?.name,
 );
+function show(stored) {
+  unsure.clear();
+  profile.value = stored && {
+    displayName: stored.displayName ?? '',
+    visitingTownId: stored.visitingTownId ?? null,
+    anonymousVisits: stored.anonymousVisits ?? false,
+  };
+  name.value = profile.value?.displayName ?? '';
+  townId.value = profile.value?.visitingTownId ?? null;
+  anonymous.value = profile.value?.anonymousVisits ?? false;
+}
 async function load() {
   loading.value = true;
   message.value = '';
   try {
     const result = await loadPublicProfile(props.account);
     if (disposed) return;
-    profile.value = result.profile;
     towns.value = result.towns;
-    name.value = result.profile?.displayName ?? '';
-    townId.value = result.profile?.visitingTownId ?? null;
-    anonymous.value = result.profile?.anonymousVisits ?? false;
+    show(result.profile);
   } catch (error) {
     if (!disposed) message.value = error.message;
   } finally {
@@ -93,17 +104,23 @@ async function save() {
   if (saving.value) return;
   saving.value = true;
   message.value = '';
+  // Sent only when changed here: another device may have changed a choice since it loaded.
+  const choices = {
+    displayName: name.value.trim(),
+    visitingTownId: townId.value,
+    anonymousVisits: anonymous.value,
+  };
+  const changed = Object.entries(choices).filter(
+    ([key, value]) => unsure.has(key) || value !== profile.value[key],
+  );
   try {
-    const result = await savePublicProfile(props.account, {
-      displayName: name.value.trim(),
-      visitingTownId: townId.value,
-      anonymousVisits: anonymous.value,
-    });
+    const result = await savePublicProfile(props.account, Object.fromEntries(changed));
     if (disposed) return;
-    profile.value = result.profile;
-    name.value = result.profile.displayName;
+    show(result.profile);
     message.value = 'Public profile saved.';
   } catch (error) {
+    // A refusal stored nothing.
+    if (!error.status || error.status >= 500) for (const [key] of changed) unsure.add(key);
     if (!disposed) message.value = error.message;
   } finally {
     if (!disposed) saving.value = false;
