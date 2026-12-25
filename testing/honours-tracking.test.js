@@ -252,6 +252,7 @@ describe('The town handoff', () => {
     const next = gameStore();
     next.restoreHandoff(townStorage.handoff());
     townStorage.handoff(null);
+    next.awaitingBoard = false; // As once its renderer has shown the board.
     return next;
   }
 
