@@ -186,7 +186,7 @@
           t(
             rewards.length
               ? 'Your rewards are saved. Return to the village to see what’s new.'
-              : 'Visit the museum to replay completed levels and improve your score.',
+              : 'Replay completed puzzles for better scores, stars, and chests. Each completion advances your construction.',
           )
         }}
       </p>

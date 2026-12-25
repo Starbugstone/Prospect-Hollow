@@ -6,6 +6,8 @@ import { useGameStore } from '../src/stores/gameStore';
 import { useCampaignStore, freshProfile, SAVE_KEY } from '../src/stores/campaignStore';
 import { useInventoryStore } from '../src/stores/inventoryStore';
 import { LEVEL_COUNT, scoreChestEarned } from '../src/data/campaign';
+import { campaignCompletion } from '../src/data/campaignCompletion';
+import { CLIENT_BUILD } from '../src/services/saveIntegrity';
 import { localProfile } from '../src/services/localProfile';
 import { townStorage } from '../src/services/townStorage';
 import { createSyncService, storedInFull } from '../src/services/syncService';
@@ -366,6 +368,10 @@ it('opens normal replays before the museum is affordable, never continuous play'
   expect(game.startLevel(1, 'continuous')).toBe(false);
   expect(campaign.nextContinuousLevel()).toBeNull();
   expect(game.startLevel(1)).toBe(true);
+  expect(campaign.integrity.actions.at(-1)).toMatchObject({
+    kind: 'run-start',
+    data: { clientBuild: CLIENT_BUILD },
+  });
 });
 
 it('finishes the paid museum after reload with exactly one ordinary replay payout', () => {
@@ -405,6 +411,13 @@ it('finishes the paid museum after reload with exactly one ordinary replay payou
 it('keeps replays closed with a new level left, even if it is temporarily locked', () => {
   const campaign = completedCampaign();
   delete campaign.records[LEVEL_COUNT];
+  expect(campaignCompletion(campaign.records, LEVEL_COUNT - 1).unplayed).toBe(0);
+  expect(campaign.newLevelsLeft).toBe(true);
+  expect(campaign.canPlay(1)).toBe(false);
+  campaign.town.buildings.museum = 1;
+  expect(campaign.canPlay(1)).toBe(true);
+  expect(campaign.canPlay(LEVEL_COUNT)).toBe(true);
+  campaign.town.buildings.museum = 0;
   campaign.records[LEVEL_COUNT + 1] = { stars: 1, score: 1 };
   campaign.town.coins = 100000;
   expect(campaign.upgradeBuilding('museum', 0)).toBe(true);

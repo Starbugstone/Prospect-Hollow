@@ -63,7 +63,7 @@ import { finishedRewardProjects } from '../game/town/TownProjects';
 
 import { activeTownId, townStorage } from '../services/townStorage';
 import { localProfile, SAVE_KEY } from '../services/localProfile';
-import { createIntegrity, appendIntegrityAction } from '../services/saveIntegrity';
+import { CLIENT_BUILD, createIntegrity, appendIntegrityAction } from '../services/saveIntegrity';
 import { createSaveFile, parseSaveFile } from '../services/saveTransfer';
 import {
   bonusCapacity,
@@ -383,7 +383,10 @@ export const useCampaignStore = defineStore('campaign', {
         state.town.forge.charge >= 1 &&
         state.powers.find((power) => power.id === 'tnt').quantity < bonusCapacity(state.town) &&
         !collectionCooldownRemaining(state.town, 'blacksmith', now),
-    canReplay: (state) => state.town.buildings.museum > 0,
+    hasMuseum: (state) => state.town.buildings.museum > 0,
+    canReplay() {
+      return this.hasMuseum || !this.newLevelsLeft;
+    },
     unfinishedContinuousLevels() {
       const gemCap =
         MOONSTONE_ECONOMY.continuousGemsPerPuzzle * MOONSTONE_ECONOMY.continuousPuzzlesPerLevel;
@@ -406,17 +409,14 @@ export const useCampaignStore = defineStore('campaign', {
       for (let id = 1; id <= LEVEL_COUNT; id++) if (!state.records[id]) return id;
       return LEVEL_COUNT;
     },
-    nextMiningLevel(state) {
-      if (!state.records[this.nextLevel]) return this.nextLevel;
-      if (this.canReplay) {
-        for (let id = 1; id <= LEVEL_COUNT; id++) if (state.records[id].stars < 3) return id;
-      }
-      return null;
+    nextMiningLevel() {
+      if (this.newLevelsLeft) return this.nextLevel;
+      return this.completion.replayIds[0] ?? null;
     },
     completedCount: (state) => Object.keys(state.records).length,
     // False once every level is done: the mine then sends players to replays.
     newLevelsLeft() {
-      return this.completedCount < LEVEL_COUNT;
+      return this.completion.unplayed > 0;
     },
     completion: (state) => campaignCompletion(state.records),
     // What the village derives from the town's offers, computed once per town state and
@@ -568,7 +568,7 @@ export const useCampaignStore = defineStore('campaign', {
     canPlay(id, mode = 'normal') {
       return (
         this.isUnlocked(id) &&
-        (mode === 'continuous' ? this.canReplay : !this.records[id] || this.canReplay)
+        (mode === 'continuous' ? this.hasMuseum : !this.records[id] || this.canReplay)
       );
     },
     isUnlocked(id) {
@@ -695,6 +695,10 @@ export const useCampaignStore = defineStore('campaign', {
       this.continuousRun =
         mode === 'continuous' ? { runId: this.issuedRun, id, credited: 0 } : null;
       this.recordAction('run-start', {
+        // An offline replay can be uploaded by a later build with more levels.
+        ...(CLIENT_BUILD && mode === 'normal' && this.records[id] && !this.hasMuseum
+          ? { clientBuild: CLIENT_BUILD }
+          : {}),
         runId: this.issuedRun,
         mode,
         levelId: id,
@@ -710,8 +714,7 @@ export const useCampaignStore = defineStore('campaign', {
       const at = Date.now();
       const run = this.continuousRun;
       if (
-        !this.canReplay ||
-        !this.isUnlocked(id) ||
+        !this.canPlay(id, 'continuous') ||
         !run ||
         run.runId !== runId ||
         run.id !== id ||
