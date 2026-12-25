@@ -69,16 +69,16 @@ under `output/verification/`.
 | Journey           | Result                                 | Commit     | Run                          |
 | ----------------- | -------------------------------------- | ---------- | ---------------------------- |
 | Valley            | changed (notes), passed                | `e8fda1a1` | `run-20261225-050951-PAb8IA` |
-| Puzzle            | new, passed                            | `88f41f00` | `run-20261225-072412-7PO1oS` |
+| Puzzle            | new, passed                            | `42967618` | `run-20261225-102555-22a3c8` |
 | Mine              | changed (notes), passed: 120 scenarios | `68e65716` | `run-20261225-060652-PjG8qr` |
 | Continuous replay | changed (notes), passed                | `e8fda1a1` | `run-20261225-050951-PAb8IA` |
-| Eras              | new, passed                            | `351e3460` | `run-20261225-040957-5Ic2kV` |
+| Eras              | new, passed                            | `42967618` | `run-20261225-102555-22a3c8` |
 | Moon input        | changed (checks), passed               | `e8fda1a1` | `run-20261225-050951-PAb8IA` |
-| Moon labels       | changed (checks), passed               | `351e3460` | `run-20261225-040957-5Ic2kV` |
+| Moon labels       | changed (checks), passed               | `42967618` | `run-20261225-102555-22a3c8` |
 | Moonstones        | changed (notes), passed                | `351e3460` | `run-20261225-040957-5Ic2kV` |
 | Cinematics        | changed (notes), passed: 48 shots      | `68e65716` | `run-20261225-060652-PjG8qr` |
-| Cloud saves       | new, passed                            | `68e65716` | `run-20261225-060652-PjG8qr` |
-| Save history      | new, passed                            | `88f41f00` | `run-20261225-072412-7PO1oS` |
+| Cloud saves       | new, passed                            | `42967618` | `run-20261225-102555-22a3c8` |
+| Save history      | new, passed                            | `42967618` | `run-20261225-102555-22a3c8` |
 | Public pages      | added to the runner, passed            | `88f41f00` | `run-20261225-072412-7PO1oS` |
 
 - Save history failed from its first run, on `e49c7e2c` (`run-20261224-194121-tamPAm`), then on
@@ -87,7 +87,12 @@ under `output/verification/`.
   PR #105 fixes.
 - Injected failures: dropped uploads failed Cloud saves at the level 1 well
   (`run-20261225-055737-GKHU3F`), and the move cap failed Puzzle at the next move
-  (`run-20261225-071842-NgPT6W`). An earlier cap allowed one more move and did not fail when that move won.
+  (`run-20261225-071842-NgPT6W`). An earlier cap allowed one more move and did not fail
+  when that move won.
+- The review of PR #120 made five checks stricter, so those journeys ran again on `42967618`.
+  There, three more injected failures stopped at their own check: a sign-out that only
+  clears the browser's cookie and a blocked request while signed out (Cloud saves), and
+  names hidden on the map (Moon labels).
 - Repaired checks: Moon input and labels tested for elements the game no longer has.
   They now reject any list or dialog over the map; Moon input also taps a parcel with
   names off. The first new cloud journeys shared one account, so the second always failed;
