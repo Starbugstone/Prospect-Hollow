@@ -39,35 +39,47 @@ export const MAP_OVERLAY_ELEMENTS = ['details', 'summary', 'ul', 'ol', 'select',
 const MAP_OVERLAY_MESSAGE =
   'Map overlays hold only labels and action buttons. Put lists, dropdowns and letters in the Build, Story or More tabs.';
 // The same elements behind a component, so both lists below name what is allowed. A <component>
-// becomes one of these tags or components. The loading notice takes these attributes, and not
-// `cover`, which makes it a dialog. Out of reach: h() and asyncGameView(…, { cover: true }) in a
-// script, which only App.vue uses, outside the maps.
+// or a <TransitionGroup> becomes one of these tags or components. The loading notice takes these
+// attributes, and not `cover`, which makes it a dialog. This stops ordinary mistakes, not
+// deliberate evasion. Out of reach: h() and asyncGameView(…, { cover: true }) in a script, the
+// notice imported under another name, and v-html on other elements.
 const TAGS = 'button|div|img|p|section|span';
 const COMPONENTS = 'settlementMap|TownIcon';
 const NOTICE_PROPS = 'class|failed|inert|key|label|ref|style';
 const CONDITIONS = 'if|else-if|else|show';
+const listed = (names) => names.replaceAll('|', ', ');
+const CHOICE_MESSAGE = `Over a map, a component may only become ${listed(TAGS)}, ${listed(COMPONENTS)} (TAGS and COMPONENTS in eslint.config.js).`;
+const NOTICE_MESSAGE = `Over a map, the loading notice only takes ${listed(NOTICE_PROPS)} and v-${listed(CONDITIONS).replaceAll(', ', ', v-')}. With cover it is a dialog.`;
 const attributes = (tag) => `VElement[name=/^${tag}$/] > VStartTag > VAttribute`;
 const bound = (names) => `[key.name.name="bind"][key.argument.name=/^(${names})$/]`;
 const NOTICE = attributes('game-?view-?status');
 const COMPONENT = attributes('component');
-const IS = `${COMPONENT}[directive=true]${bound('is')} > VExpressionContainer >`;
-const ALLOWED = `Literal[value=/^(${TAGS})$/], Identifier[name=/^(${COMPONENTS})$/]`;
+const GROUP = attributes('transition-?group');
+const IS = `:matches(${COMPONENT}${bound('is')}, ${GROUP}${bound('tag')}) > VExpressionContainer >`;
+const ALLOWED = `Literal[value=/^(${TAGS})$/i], Identifier[name=/^(${COMPONENTS})$/]`;
 // The one choice GameViewStatus makes for its own root, and only there.
 const NOTICE_ROOT =
   'ConditionalExpression[test.name="cover"][consequent.value="dialog"][alternate.value="section"]';
+const restrict = (message, selectors) => selectors.map((selector) => ({ selector, message }));
 const hiddenOverlays = (choice, ...more) => [
   'error',
-  ...[
+  ...restrict(MAP_OVERLAY_MESSAGE, [
     `VElement[rawName=/[A-Z]/][name=/^(${MAP_OVERLAY_ELEMENTS.join('|')})$/]`,
+  ]),
+  ...restrict(NOTICE_MESSAGE, [
     `${NOTICE}[directive=false]:not([key.name=/^(${NOTICE_PROPS})$/])`,
     `${NOTICE}[directive=true]:not([key.name.name=/^(${CONDITIONS})$/], ${bound(NOTICE_PROPS)}, ${bound('cover')}[value.expression.value=false])`,
-    `${COMPONENT}[directive=false][key.name="is"]:not([value.value=/^(${TAGS})$/])`,
+  ]),
+  ...restrict(CHOICE_MESSAGE, [
+    `:matches(${COMPONENT}[key.name="is"], ${GROUP}[key.name="tag"]):not([value.value=/^(${TAGS})$/i])`,
+    // Vue makes any element with is="vue:…" that component.
+    'VElement:not([name="component"]) > VStartTag > VAttribute[key.name="is"][value.value=/^vue:/]',
     `${COMPONENT}[directive=true]:not([key.name.name=/^(${CONDITIONS}|for|on)$/], [key.name.name="bind"][key.argument.type="VIdentifier"])`,
     `${IS} :not(${ALLOWED}, ConditionalExpression)`,
     `${IS} ${choice} > .consequent:not(${ALLOWED})`,
     `${IS} ${choice} > .alternate:not(${ALLOWED})`,
     ...more,
-  ].map((selector) => ({ selector, message: MAP_OVERLAY_MESSAGE })),
+  ]),
 ];
 
 // Correctness rules only; Prettier owns formatting.
@@ -173,7 +185,7 @@ export default [
     rules: {
       'vue/no-restricted-syntax': hiddenOverlays(
         `ConditionalExpression:not(${NOTICE_ROOT})`,
-        `VElement VElement ${IS} ${NOTICE_ROOT}`,
+        `VElement VElement VElement ${IS} ${NOTICE_ROOT}`,
         'VElement[name="component"] ~ VElement[name="component"]',
       ),
     },
