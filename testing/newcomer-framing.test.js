@@ -26,13 +26,14 @@ const PHONES = [
 const BUBBLE = 156,
   NAME = 22;
 
-function shownLabels(town, coachPlot, width, height, coachBubble) {
+function shownLabels(town, coachPlot, width, height, coachBubble, hud) {
   let labels;
   const aspect = width / height;
   const d = {
     town,
     coachPlot,
     coachBubble,
+    hud,
     overview: true,
     availablePlots: new Set([coachPlot]),
     canvas: { clientWidth: width, clientHeight: height },
@@ -81,10 +82,8 @@ it.each(PHONES)('shows the building Ada asks for above her bubble at %s × %s', 
   expect(steps).toEqual(['well', 'farm', 'home', 'saloon']);
 });
 
-// Phones on their side and short maps, where the whole first village does not fit.
+// Short maps, where the whole first village does not fit.
 it.each([
-  [844, 310],
-  [667, 310],
   [320, 395],
   [375, 453],
   [390, 487],
@@ -126,6 +125,7 @@ it.each([
 it.each([
   [844, 209],
   [844, 310],
+  [667, 310],
   [667, 230],
   [568, 209],
   [568, 255],
@@ -143,6 +143,43 @@ it.each([
     expect(y, `${plot} is on the map`).toBeLessThan(height - 22);
     town.buildings[plot] = 1;
   }
+});
+
+// Newer phones have a wider notch, which the bubble stands beside. The tutorial ends in the
+// first era; later towns put other places near the bubble's edge.
+it.each([
+  [852, 282, 'broadcast', 'bridge'],
+  [852, 306, 'tomorrow', 'riverPort'],
+  [932, 294, 'motor-age', 'well'],
+  [932, 312, 'broadcast', 'stable'],
+])('counts a 59 px notch beside her bubble at %s × %s (%s, %s)', (width, height, era, plot) => {
+  const town = { ...createTown(), era };
+  const left = (hud) => {
+    const label = shownLabels(town, plot, width, height, undefined, hud)[plot];
+    expect(label.visible).toBe(true);
+    // The room the camera keeps for any name, 56 px to either side.
+    return (label.x * width) / 100 - 56;
+  };
+  const bubble = Math.min(width * 0.46, 380);
+  expect(left({ left: 59, right: 59 })).toBeGreaterThanOrEqual(59 + bubble - 0.5);
+  // Without a notch, or with an older phone's, the view is the one it was.
+  const before = left(undefined);
+  expect(before).toBeLessThan(59 + bubble - 0.5);
+  for (const side of [12, 47]) expect(left({ left: side, right: side })).toBe(before);
+});
+
+// The first village does not fit beside the bubble here, so the well stands in the middle of the
+// room left free: a notch on one side moves it by half of what it takes beyond the 48 px kept.
+it.each([
+  [59, 12, 5.5],
+  [12, 59, -5.5],
+  [59, 59, 0],
+  [47, 12, 0],
+  [12, 47, 0],
+])('gives a notch of %s px left and %s px right its own side', (left, right, moved) => {
+  const at = (hud) =>
+    (shownLabels(createTown(), 'well', 852, 282, undefined, hud).well.x * 852) / 100;
+  expect(at({ left, right }) - at(undefined)).toBeCloseTo(moved, 1);
 });
 
 function overviewOf(town, coachPlot) {

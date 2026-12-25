@@ -437,12 +437,15 @@ it('resumes a kept puzzle in the game, and only once the player enters from the 
 
 // "Play here instead": this window gives the town up, and the other one opens it.
 const giveUp = () => shell.prepareHandoff(townStorage.selectedKey(), () => {});
+const earnIncome = () => {
+  Object.assign(campaign.town.buildings, { well: 1, farm: 1, home: 1, saloon: 1 });
+  campaign.town.income = { ...campaign.town.income, stored: 0, at: Date.now() - 6 * 3600000 };
+};
 it.each([
   ['resumes it', '/play'],
   ['lets it wait', '/'],
 ])('hands a waiting puzzle to another window, which %s at %s', async (_, path) => {
-  Object.assign(campaign.town.buildings, { well: 1, farm: 1, home: 1, saloon: 1 });
-  campaign.town.income = { ...campaign.town.income, stored: 0, at: Date.now() - 6 * 3600000 };
+  earnIncome();
   keepPuzzle();
   const puzzle = townStorage.handoff();
   expect(puzzle.rules).toBeTruthy();
@@ -464,6 +467,31 @@ it.each([
   expect(townStorage.handoff()).toBeNull();
 });
 
+it.each(['the player resumes it here', 'a second attempt hands it over'])(
+  'keeps a waiting puzzle when the town cannot be saved for another window: %s',
+  async (then) => {
+    earnIncome();
+    keepPuzzle();
+    const puzzle = townStorage.handoff();
+    await reopen('/');
+    full = true;
+    const refusal = await giveUp().catch((error) => error);
+    full = false;
+    expect(townStorage.handoff()).toEqual(puzzle);
+    expect(shell).toMatchObject({ ready: { value: true }, handingOver: { value: false } });
+    expect(refusal?.message).toContain('Your progress could not be saved.');
+    if (then === 'the player resumes it here') expect(shell.resumePuzzle()).toBe(true);
+    else {
+      await giveUp();
+      expect(shell.ready.value).toBe(false);
+      expect(townStorage.handoff()).toEqual(puzzle);
+      await reopen('/play');
+    }
+    expect(game).toMatchObject({ sessionActive: true, moves: 7, boardRules: puzzle.rules });
+    expect(townStorage.handoff()).toBeNull();
+  },
+);
+
 it('clears an old transfer when no puzzle waits, also after a town that had one', async () => {
   keepPuzzle();
   const old = townStorage.handoff();
@@ -483,6 +511,7 @@ it('clears an old transfer when no puzzle waits, also after a town that had one'
     campaign.readOnly = true;
   };
   await reopen('/');
+  campaign.reloadLocal = reload;
   expect(campaign.readOnly).toBe(true);
   expect(shell.resumePuzzle()).toBe(false);
   expect(game.sessionActive).toBe(false);
