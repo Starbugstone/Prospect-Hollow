@@ -114,6 +114,11 @@ export function restoreHandoff(store, snapshot) {
   reserveGemIds(state.board);
   const session = store.sessionVersion + 1;
   const restored = jsonCopy(Object.fromEntries(HANDOFF_FIELDS.map((key) => [key, state[key]])));
+  // Opening this window claimed the chests left unopened in the other one.
+  for (const chest of restored.levelRewards) {
+    const given = campaign.recoveredChests[chest.id];
+    if (given) chest.items = [{ ...given }];
+  }
   store.$patch((target) =>
     Object.assign(target, {
       ...restored,

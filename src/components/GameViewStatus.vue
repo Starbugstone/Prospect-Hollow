@@ -22,7 +22,7 @@
         )
       }}
     </p>
-    <button v-if="failed" @click="reload">{{ t('Reload the game') }}</button>
+    <button v-if="failed || slow" @click="reload">{{ t('Reload the game') }}</button>
   </component>
 </template>
 <script setup>
@@ -38,7 +38,10 @@ const reload = () => location.reload();
 // As a modal dialog the notice takes the focus, and nothing under it can be reached. It opens
 // with the next frame, so a view that is already here replaces it without moving the focus.
 const view = ref(null);
-let frame;
+// Nothing else can be reached then, so a slow download offers the reload while it goes on.
+const RELOAD_AFTER = 25000;
+const slow = ref(false);
+let frame, timer;
 const open = () => {
   if (!view.value || view.value.open) return;
   view.value.showModal();
@@ -46,10 +49,14 @@ const open = () => {
   if (!props.failed) view.value.focus();
 };
 onMounted(() => {
-  if (props.cover) frame = requestAnimationFrame(open);
+  if (!props.cover) return;
+  frame = requestAnimationFrame(open);
+  timer = setTimeout(() => (slow.value = true), RELOAD_AFTER);
 });
 onBeforeUnmount(() => {
-  if (props.cover) cancelAnimationFrame(frame);
+  if (!props.cover) return;
+  cancelAnimationFrame(frame);
+  clearTimeout(timer);
 });
 </script>
 <style>
