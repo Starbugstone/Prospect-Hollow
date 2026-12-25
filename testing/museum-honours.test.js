@@ -51,6 +51,7 @@ beforeEach(() => {
   pinia = createPinia();
   setActivePinia(pinia);
   campaign = useCampaignStore();
+  campaign.town.buildings.museum = 1;
   campaign.records = structuredClone(RECORDS);
 });
 afterEach(() => {

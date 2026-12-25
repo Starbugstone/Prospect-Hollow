@@ -1,5 +1,23 @@
 # Economy balance
 
+## Replays after the last campaign level
+
+When every normal level has a record, **Play again** on the village bar opens the
+level picker even before the museum is bought or finished. A win pays the usual
+mining coins and chests once, advances construction and keeps the best score,
+stars and time. Finish a ready museum in Build as usual. Continuous play still
+requires a finished museum. When new levels arrive, the museum requirement for
+normal replays returns until those levels are complete.
+
+The save rules exporter remembers campaign lengths in the same history as level
+targets. An accepted replay can finish across an update. For offline starts, the
+server checks the build recorded at the start, falling back to the upload build.
+With current or unknown rules, every current level must be complete. A different
+rules digest allows a replay once every level through an earlier campaign end is
+complete, even if another device has played some newer levels. A false build
+claim could open ordinary replays as early as the first recorded campaign end.
+It cannot cover gaps before that end, change rewards or unlock continuous play.
+
 ## Release 1.3.0 rerun: 606 levels and 17 eras (2026-11-20)
 
 **Verdict: the new content plays and completes in every measured pattern, and after the 60

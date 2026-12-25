@@ -4673,5 +4673,8 @@
         "speedTargetMs": 143000
       }
     ]
-  }
+  },
+  "campaignEnds": [
+    606
+  ]
 }

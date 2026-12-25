@@ -4,11 +4,11 @@ import VisitPresence from '../src/components/community/VisitPresence.vue';
 import PublicProfile from '../src/components/account/PublicProfile.vue';
 import VillageVisit from '../src/components/community/VillageVisit.vue';
 import { cloud } from '../src/services/cloudProfile';
-import { SAVE_KEY } from '../src/services/townStorage';
+import { ACCOUNT_KEY, SAVE_KEY, townStorage } from '../src/services/townStorage';
 import { createTown } from '../src/data/town';
 import {
-  findNode,
   clientComponent,
+  findNode,
   mountComponent,
   nodeText,
   settle,
@@ -52,13 +52,11 @@ beforeEach(() => {
     removeItem: (key) => values.delete(key),
   });
   vi.stubGlobal('sessionStorage', { getItem: () => null, setItem() {}, removeItem() {} });
-  vi.stubGlobal('document', {
-    hidden: false,
-    body: { style: {} },
-    addEventListener() {},
-    removeEventListener() {},
-  });
-  vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {}, dispatchEvent() {} });
+  vi.stubGlobal(
+    'document',
+    Object.assign(new EventTarget(), { hidden: false, body: { style: {} } }),
+  );
+  vi.stubGlobal('window', new EventTarget());
   cloud.account = null;
   cloud.sessionExpired = false;
   cloud.csrf = '';
@@ -114,10 +112,118 @@ describe('a first-time visitor on a share link', () => {
 
   it('previews the public profile of a signed-in mayor whose town is not on this device', async () => {
     visitor = { profile: { displayName: 'Alice', visitingTownId: null }, towns: [home] };
-    const { root } = await mount(PublicProfile, PROFILE);
-    expect(nodeText(root)).toContain('Mayor of Silver Creek');
+    townStorage.account({ id: 'alice' }, true);
+    cloud.account = { id: 'alice' };
+    const { root } = await mount(PublicProfile, PROFILE, { account: 'alice' });
+    await vi.waitFor(() => expect(nodeText(root)).toContain('Mayor of Silver Creek'));
+  });
+});
+
+describe('another tab signs in during a visit', () => {
+  const news = {
+    'its storage event': () =>
+      window.dispatchEvent(Object.assign(new Event('storage'), { key: ACCOUNT_KEY })),
+    'a return to this tab': () => document.dispatchEvent(new Event('visibilitychange')),
+  };
+  const orders = Object.keys(news);
+  it('takes the first player’s thanks out of the visit', async () => {
+    townStorage.account({ id: 'alice' }, true);
+    visitor = { profile: { displayName: 'Alice', visitingTownId: null }, towns: [home] };
+    const players = [];
+    await mount(VisitPresence, PRESENCE, {
+      villageId: 'shared-town',
+      onPlayer: () => players.push(1),
+    });
+    expect(players).toHaveLength(0);
+    townStorage.account({ id: 'bob' }, true);
+    news['a return to this tab']();
+    await settle();
+    expect(players).toHaveLength(1);
+    // The page passes it on to the visit, which forgets them.
+    expect(sfc(VISIT).template.content).toContain('@player="forgetPlayer"');
   });
 
+  // A share link names no account, so its token is refused; an open game names one.
+  it.each([
+    [403, null],
+    [409, 'account_changed'],
+  ])(
+    'takes them out as well when only the server knows of the next player: %s',
+    async (status, code) => {
+      townStorage.account({ id: 'alice' }, true);
+      visitor = { profile: { displayName: 'Alice', visitingTownId: null }, towns: [home] };
+      const players = [];
+      const answer = fetch.getMockImplementation();
+      let refusing = true;
+      fetch.mockImplementation(async (url, options) => {
+        if (!refusing || !url.endsWith('/presence') || options.method !== 'POST')
+          return answer(url, options);
+        visitor = { profile: { displayName: 'Bob' }, towns: [{ ...home, townId: 'bobs-town' }] };
+        return { ok: false, status, json: async () => ({ code }) };
+      });
+      const { root, emitted } = await mount(VisitPresence, PRESENCE, {
+        villageId: 'shared-town',
+        onPlayer: () => players.push(1),
+      });
+      await vi.waitFor(() => expect(emitted.at(-1)).toMatchObject({ townId: 'bobs-town' }));
+      expect(players).toHaveLength(1);
+      // A server that goes on refusing is asked once more, not for ever.
+      await vi.waitFor(() => expect(nodeText(root)).toContain('Live visit unavailable.'));
+      await settle();
+      expect(presenceCalls()).toHaveLength(2);
+      expect(nodeText(root)).not.toContain('Alice');
+      refusing = false;
+      findNode(root, (node) => node.type === 'button').props.onClick();
+      await vi.waitFor(() => expect(nodeText(root)).toContain('You appear as Bob'));
+    },
+  );
+
+  it.each([orders, orders.toReversed()])(
+    'forgets the first player, whose towns must not show under the next: %s, then %s',
+    async (...order) => {
+      townStorage.account({ id: 'alice' }, true);
+      visitor = { profile: { displayName: 'Alice', visitingTownId: null }, towns: [home] };
+      const { root, emitted } = await mount(VisitPresence, PRESENCE, { villageId: 'shared-town' });
+      expect(emitted.at(-1)).toMatchObject({ townId: home.townId });
+      expect(nodeText(root)).toContain('Alice');
+      townStorage.account({ id: 'bob' }, true);
+      const answer = fetch.getMockImplementation();
+      fetch.mockImplementation(async () => ({ ok: false, status: 503, json: async () => ({}) }));
+      const joined = presenceCalls().length;
+      news[order[0]]();
+      await settle();
+      expect(emitted.at(-1)).toBeNull();
+      expect(nodeText(root)).not.toContain('Alice');
+      expect(presenceCalls()).toHaveLength(joined);
+      // The other news brings nothing new, so it asks for nothing.
+      const asked = fetch.mock.calls.length;
+      news[order[1]]();
+      await settle();
+      expect(fetch.mock.calls).toHaveLength(asked);
+      // The next player's towns come with "Try again".
+      fetch.mockImplementation(answer);
+      visitor = { profile: { displayName: 'Bob' }, towns: [{ ...home, townId: 'bobs-town' }] };
+      findNode(root, (node) => node.type === 'button').props.onClick();
+      await vi.waitFor(() => expect(emitted.at(-1)).toMatchObject({ townId: 'bobs-town' }));
+      expect(nodeText(root)).toContain('Bob');
+    },
+  );
+
+  it('names the account whose profile it loaded, inside the game', async () => {
+    townStorage.account({ id: 'alice' }, true);
+    cloud.account = { id: 'alice' };
+    visitor = { profile: { displayName: 'Alice', visitingTownId: null }, towns: [home] };
+    const { emitted } = await mount(VisitPresence, PRESENCE, { villageId: 'shared-town' });
+    expect(presenceCalls()[0][1].headers).toMatchObject({ 'X-Account-Id': 'alice' });
+    expect(emitted.at(-1)).toMatchObject({ townId: home.townId, account: 'alice' });
+  });
+});
+
+describe('the public profile in the Mayor’s Office', () => {
+  beforeEach(() => {
+    townStorage.account({ id: 'alice' }, true);
+    cloud.account = { id: 'alice' };
+  });
   it('sends only the choices changed here', async () => {
     visitor = {
       profile: { displayName: 'Alice', visitingTownId: home.townId, anonymousVisits: false },
@@ -125,8 +231,8 @@ describe('a first-time visitor on a share link', () => {
     };
     let state;
     const Profile = clientComponent(PublicProfile, PROFILE, '<p></p>', (setup) => (state = setup));
-    mounted.push(mountComponent(Profile).unmount);
-    await settle();
+    mounted.push(mountComponent(Profile, { account: 'alice' }).unmount);
+    await vi.waitFor(() => expect(state.loading.value).toBe(false));
     const sent = () => JSON.parse(fetch.mock.calls.at(-1)[1].body);
     // Another device cleared the name and turned private visits on after this page loaded.
     visitor = { profile: { displayName: '', anonymousVisits: true, visitingTownId: null } };
@@ -150,8 +256,8 @@ describe('a first-time visitor on a share link', () => {
     };
     let state;
     const Profile = clientComponent(PublicProfile, PROFILE, '<p></p>', (setup) => (state = setup));
-    mounted.push(mountComponent(Profile).unmount);
-    await settle();
+    mounted.push(mountComponent(Profile, { account: 'alice' }).unmount);
+    await vi.waitFor(() => expect(state.loading.value).toBe(false));
     const sent = () => JSON.parse(fetch.mock.calls.at(-1)[1].body);
     state.anonymous.value = false;
     fetch.mockRejectedValueOnce(new TypeError('Failed to fetch'));
@@ -179,24 +285,24 @@ describe('a first-time visitor on a share link', () => {
     await state.save();
     expect(sent()).toEqual({ displayName: 'Alina' });
   });
-});
 
-it('takes no other choice while the public profile is being saved', async () => {
-  visitor = { profile: { displayName: 'Alice', visitingTownId: null }, towns: [home] };
-  const { root } = await mount(PublicProfile, PROFILE);
-  const disabled = () =>
-    [(n) => n.type === 'input', (n) => n.props.role === 'switch'].map(
-      (match) => !!findNode(root, match).props.disabled,
-    );
-  expect(disabled()).toEqual([false, false]);
-  let answer;
-  fetch.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
-  findNode(root, (n) => n.type === 'form').props.onSubmit({ preventDefault() {} });
-  await settle();
-  expect(disabled()).toEqual([true, true]);
-  await vi.waitFor(() => expect(answer).toBeDefined());
-  answer({ ok: true, json: async () => visitor });
-  await vi.waitFor(() => expect(disabled()).toEqual([false, false]));
+  it('takes no other choice while the public profile is being saved', async () => {
+    visitor = { profile: { displayName: 'Alice', visitingTownId: null }, towns: [home] };
+    const { root } = await mount(PublicProfile, PROFILE, { account: 'alice' });
+    const disabled = () =>
+      [(n) => n.type === 'input', (n) => n.props.role === 'switch'].map(
+        (match) => !!findNode(root, match).props.disabled,
+      );
+    await vi.waitFor(() => expect(disabled()).toEqual([false, false]));
+    let answer;
+    fetch.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    findNode(root, (n) => n.type === 'form').props.onSubmit({ preventDefault() {} });
+    await settle();
+    expect(disabled()).toEqual([true, true]);
+    await vi.waitFor(() => expect(answer).toBeDefined());
+    answer({ ok: true, json: async () => visitor });
+    await vi.waitFor(() => expect(disabled()).toEqual([false, false]));
+  });
 });
 
 describe('a private visit', () => {

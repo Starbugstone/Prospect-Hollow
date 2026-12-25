@@ -5,6 +5,8 @@ import { jsonCopy } from './jsonCopy';
 import { backgroundJson, yieldToBrowser } from './backgroundJson';
 import { waitForSyncIdle } from './syncIdle';
 import { SAVE_SCHEMA_VERSION } from '../data/saveFormat';
+// Names the session that expired, in the same length: a full device can still store it.
+export const expiredGeneration = (generation) => `~${generation.slice(1)}`;
 export const SAVE_KEY = 'crystal-cascade-profile-v3';
 export const TOWN_CHANGED = 'prospect-town-save-changed';
 const profileOf = ({ _cloud, ...profile }) => profile;
@@ -424,7 +426,15 @@ export function createTownStorage({
     expireSession() {
       const auth = this.auth();
       if (!auth.account || auth.expired) return;
-      write(ACCOUNT_KEY, { ...auth, expired: true, generation: crypto.randomUUID() });
+      write(ACCOUNT_KEY, {
+        ...auth,
+        expired: true,
+        generation: expiredGeneration(auth.generation),
+      });
+    },
+    // Somebody was signed in whose session could not be stored: other tabs notice this much.
+    renewSession() {
+      write(ACCOUNT_KEY, { ...this.auth(), generation: crypto.randomUUID() });
     },
     forget(id, owner) {
       const key = townKey(id, owner);
