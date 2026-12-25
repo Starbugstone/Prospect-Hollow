@@ -383,6 +383,10 @@ final class AdminAuth
         $s = $this->session($r, false, ['enroll']);
         $secret = $this->database->get()->transactional(function ($db) use ($s) {
             $admin = $this->lockSession($db, $s, ['enroll']);
+            // The secret in use is never shown again.
+            if ($admin['totp_enabled']) {
+                throw new ApiError(401, 'Please sign in.');
+            }
             if ($admin['totp_secret']) {
                 return $this->unseal($admin['totp_secret']);
             }

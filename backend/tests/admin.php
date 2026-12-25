@@ -1817,6 +1817,16 @@ try {
     $secret = status(200, adminCall('GET', 'login/authenticator', null, $session), 'enrollment')[
         'secret'
     ];
+    $enabled = fn(int $value) => $db
+        ->get()
+        ->update('admins', ['totp_enabled' => $value], ['id' => $enrollingId]);
+    $enabled(1);
+    status(
+        401,
+        adminCall('GET', 'login/authenticator', null, $waiting),
+        'the secret in use is never shown again',
+    );
+    $enabled(0);
     // Two wrong codes at once count as two.
     status(
         422,
