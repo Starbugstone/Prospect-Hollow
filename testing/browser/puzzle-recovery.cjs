@@ -164,7 +164,7 @@ function replay(log) {
       game.playClock.elapsed = game.speedTargetMs + 3600000;
       if (!capped) return;
       const resolveSwap = game.resolveSwap.bind(game);
-      game.resolveSwap = (...swap) => game.moves < 151 && resolveSwap(...swap);
+      game.resolveSwap = (...swap) => game.moves < 150 && resolveSwap(...swap);
     }, process.env.PH_PUZZLE_INJECT_MOVE_CAP === '1');
     let current = await state();
     for (let turn = 0; turn < DIAGNOSTIC_TURNS && !current.cleared; turn++)
