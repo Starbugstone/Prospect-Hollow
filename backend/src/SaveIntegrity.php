@@ -11,6 +11,7 @@ namespace App;
 final class SaveIntegrity
 {
     private array $rules;
+    private ?string $uploadBuild = null;
     // The town being replayed: a hidden-find receipt is only valid for its own town.
     private string $townId = '';
     // The replayed state a rejected or corrected upload was compared with, for the admin sync log.
@@ -896,14 +897,18 @@ final class SaveIntegrity
     public static function clientBuild(mixed $profile): ?string
     {
         $build = $profile instanceof \stdClass ? $profile->integrity->clientBuild ?? null : null;
+        return self::validBuild($build);
+    }
+    private static function validBuild(mixed $build): ?string
+    {
         return is_string($build) && preg_match('/^[0-9A-Za-z._-]{1,32}\+[a-f0-9]{8,31}$/D', $build)
             ? $build
             : null;
     }
     /** Whether a client build replays with this server's save rules; null when unknown. */
-    public static function sameRules(?string $build): ?bool
+    public static function sameRules(?string $build, ?string $digest = null): ?bool
     {
-        $digest = self::catalog()['contentDigest'] ?? null;
+        $digest ??= self::catalog()['contentDigest'] ?? null;
         if ($build === null || !is_string($digest)) {
             return null;
         }
@@ -1242,26 +1247,39 @@ final class SaveIntegrity
         ?int $previousServerAt = null,
         ?MoneyBudget $budget = null,
     ): object {
+        // A previous server may have sealed a continuous start without a museum.
+        if (
+            ($context['run']['mode'] ?? null) === 'continuous' &&
+            !$this->canPlayContinuous($incoming, $context['run']['levelId'] ?? null)
+        ) {
+            unset($context['run']);
+        }
         // Enrollment may happen during an offline puzzle, and a testing upload during a run.
         foreach ($journal['actions'] as $action) {
             $data = $action['data'];
             if (
                 $action['kind'] === 'run-start' &&
                 self::integer($data['runId'] ?? null, 1) &&
-                in_array($data['mode'] ?? null, ['normal', 'continuous'], true)
+                (($data['mode'] ?? null) === 'normal' ||
+                    (($data['mode'] ?? null) === 'continuous' &&
+                        $this->canPlayContinuous($incoming, $data['levelId'] ?? null)))
             ) {
                 $context['run'] = [
                     'runId' => $data['runId'],
                     'mode' => $data['mode'],
                     'levelId' => $data['levelId'] ?? null,
                     'credited' => 0,
+                    'replay' =>
+                        $data['mode'] === 'normal' &&
+                        self::integer($data['levelId'] ?? null, 1) &&
+                        isset($incoming['records'][$data['levelId']]) &&
+                        $this->canReplay($incoming, $data['clientBuild'] ?? null),
                 ];
             } elseif (
                 $action['kind'] === 'continuous' &&
-                isset($context['run']) &&
+                ($context['run']['mode'] ?? null) === 'continuous' &&
                 $context['run']['runId'] === ($data['runId'] ?? null) &&
-                self::integer($data['levelId'] ?? null, 1) &&
-                isset($this->rules['levels'][$data['levelId']]) &&
+                $context['run']['levelId'] === ($data['levelId'] ?? null) &&
                 self::integer($data['jewels'] ?? null)
             ) {
                 if (($data['moonstoneVersion'] ?? null) === 2) {
@@ -1393,6 +1411,7 @@ final class SaveIntegrity
     ): object {
         $this->validate($profile);
         $this->townId = $townId;
+        $this->uploadBuild = self::clientBuild($profile);
         $incoming = self::arrayOf($profile);
         $journal = $this->journal($incoming['integrity'] ?? null);
         $old = $previous ? self::arrayOf($previous) : null;
@@ -1715,8 +1734,7 @@ final class SaveIntegrity
             } elseif (
                 !isset($state['continuousRecords'][$level]) &&
                 $record['coins'] === 0 &&
-                $state['town']['buildings']['museum'] &&
-                $this->unlocked($state, (int) $level)
+                $this->canPlayContinuous($state, (int) $level)
             ) {
                 $state['continuousRecords'][$level] = array_diff_key($record, [
                     'moonstoneGems' => true,
@@ -1933,6 +1951,7 @@ final class SaveIntegrity
     ): object {
         $this->validate($profile);
         $this->townId = $townId;
+        $this->uploadBuild = self::clientBuild($profile);
         $incoming = self::arrayOf($profile);
         $journal = $this->journal($incoming['integrity'] ?? null);
         $anchor = $this->journal(self::arrayOf($previous)['integrity'] ?? null);
@@ -2268,6 +2287,32 @@ final class SaveIntegrity
         }
         return true;
     }
+    private function canPlayContinuous(array $state, mixed $level): bool
+    {
+        return ($state['town']['buildings']['museum'] ?? 0) &&
+            self::integer($level, 1) &&
+            $this->unlocked($state, $level);
+    }
+    private function canReplay(array $state, mixed $startBuild = null): bool
+    {
+        if ($state['town']['buildings']['museum'] ?? 0) {
+            return true;
+        }
+        $end = $this->rules['levelCount'];
+        $build = self::validBuild($startBuild) ?? $this->uploadBuild;
+        if (self::sameRules($build, $this->rules['contentDigest']) === false) {
+            // Each shipped campaign contains the earlier ones. A different build
+            // may have finished the first even if another device played on.
+            // A forged stamp can only open ordinary replays after that full prefix.
+            $end = min([$end, ...$this->rules['campaignEnds'] ?? []]);
+        }
+        for ($id = 1; $id <= $end; $id++) {
+            if (!isset($state['records'][$id])) {
+                return false;
+            }
+        }
+        return true;
+    }
     private function chapter(array $records): int
     {
         $chapter = 0;
@@ -2400,20 +2445,17 @@ final class SaveIntegrity
                 if (
                     $run !== $s['issuedRun'] + 1 ||
                     !in_array($mode, ['normal', 'continuous'], true) ||
-                    ($mode === 'continuous' &&
-                        (!self::integer($level, 1) ||
-                            !$this->unlocked($s, $level) ||
-                            !$s['town']['buildings']['museum']))
+                    ($mode === 'continuous' && !$this->canPlayContinuous($s, $level))
                 ) {
                     self::mismatch('run-start');
                 }
                 if (
+                    $mode === 'normal' &&
                     $level !== null &&
                     (!self::integer($level, 1) ||
                         !$this->unlocked($s, $level) ||
-                        ($mode === 'normal' &&
-                            isset($s['records'][$level]) &&
-                            !$s['town']['buildings']['museum']))
+                        (isset($s['records'][$level]) &&
+                            !$this->canReplay($s, $d['clientBuild'] ?? null)))
                 ) {
                     self::mismatch('run-start.levelId');
                 }
@@ -2426,6 +2468,7 @@ final class SaveIntegrity
                     'mode' => $mode,
                     'levelId' => $level,
                     'credited' => 0,
+                    'replay' => $mode === 'normal' && isset($s['records'][$level]),
                 ];
                 break;
             case 'victory':
@@ -2439,7 +2482,7 @@ final class SaveIntegrity
                     $run['runId'] !== ($d['runId'] ?? null) ||
                     $run['mode'] !== 'continuous' ||
                     $run['levelId'] !== $level ||
-                    !$this->unlocked($s, $level)
+                    !$this->canPlayContinuous($s, $level)
                 ) {
                     self::mismatch('continuous');
                 }
@@ -2801,7 +2844,13 @@ final class SaveIntegrity
         if ($active && $active['levelId'] !== null && $active['levelId'] !== $level) {
             self::mismatch('victory.levelId');
         }
-        if (isset($s['records'][$level]) && !$s['town']['buildings']['museum']) {
+        // A matching replay already admitted at start can finish across a release.
+        // Legacy victories without a level-specific start must qualify here.
+        if (
+            isset($s['records'][$level]) &&
+            !($active['replay'] ?? false) &&
+            !$this->canReplay($s)
+        ) {
             self::mismatch('victory.replay');
         }
         $definition = $this->rules['levels'][$level];
