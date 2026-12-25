@@ -189,7 +189,7 @@ it('follows a new sign-in to the same account, whose session replaced this tabâ€
 });
 
 // Whoever opened a sign-in link may put it away, and someone else may use this browser next.
-it.each(['Not now', 'another sign-in'])(
+it.each(['Not now', 'another sign-in', 'another player came and went'])(
   'never offers the next player the sign-in link of the last: %s',
   async (reason) => {
     const { findNode, nodeText } = await import('./helpers/componentMount');
@@ -208,10 +208,12 @@ it.each(['Not now', 'another sign-in'])(
     } else {
       account = { id: 'account-b' };
       townStorage.account(account, true);
-      await comeBack();
-      expect(nodeText(root)).not.toContain('You opened a sign-in link.');
+      // A tab that slept sees only the end of it.
+      if (reason === 'another sign-in') await comeBack();
       townStorage.logout();
       await comeBack();
+      expect(nodeText(root)).not.toContain('You opened a sign-in link.');
+      expect(nodeText(root)).toContain('Email me a sign-in link');
     }
     shell.accountOpen.value = false;
     await settle();
@@ -220,6 +222,17 @@ it.each(['Not now', 'another sign-in'])(
     expect(nodeText(root)).toContain('Email me a sign-in link');
   },
 );
+
+it('keeps the sign-in link of a player whose own session ended in another tab', async () => {
+  const { nodeText } = await import('./helpers/componentMount');
+  location.hash = '#login=link-of-the-same-player';
+  window.dispatchEvent(new Event('hashchange'));
+  location.hash = '';
+  townStorage.expireSession();
+  await comeBack();
+  expect(shell.cloud.sessionExpired).toBe(true);
+  await vi.waitFor(() => expect(nodeText(root)).toContain('You opened a sign-in link.'));
+});
 
 it('stays out of an account it had to leave until another sign-in is stored', async () => {
   const { cloud } = shell;

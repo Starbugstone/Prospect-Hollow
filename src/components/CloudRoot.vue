@@ -530,9 +530,12 @@ function schedule() {
 }
 // Follow the account stored for every tab.
 function followStoredAccount() {
+  const last = cloud.account?.id,
+    missed = missedSession();
   configureTownSync();
-  // A link opened before another player signed in must not wait for that player's sign-out.
-  if (cloud.account && !cloud.sessionExpired) loginLink.value = '';
+  // A link opened before another player signed in here is not for the next one, also when that
+  // player has signed out again. It stays when only this player's own session ended.
+  if (missed && !(cloud.sessionExpired && cloud.account?.id === last)) loginLink.value = '';
   if (loadedKey !== townStorage.selectedKey()) activate();
   scheduler.schedule();
   if (cloud.account)

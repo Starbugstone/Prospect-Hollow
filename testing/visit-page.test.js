@@ -143,23 +143,40 @@ describe('another tab signs in during a visit', () => {
     expect(sfc(VISIT).template.content).toContain('@player="forgetPlayer"');
   });
 
-  it('takes them out as well when only the server knows of the next player', async () => {
-    townStorage.account({ id: 'alice' }, true);
-    visitor = { profile: { displayName: 'Alice', visitingTownId: null }, towns: [home] };
-    const players = [];
-    const answer = fetch.getMockImplementation();
-    let refused = false;
-    fetch.mockImplementation(async (url, options) => {
-      if (refused || !url.endsWith('/presence')) return answer(url, options);
-      refused = true;
-      return { ok: false, status: 409, json: async () => ({ code: 'account_changed' }) };
-    });
-    await mount(VisitPresence, PRESENCE, {
-      villageId: 'shared-town',
-      onPlayer: () => players.push(1),
-    });
-    await vi.waitFor(() => expect(players).toHaveLength(1));
-  });
+  // A share link names no account, so its token is refused; an open game names one.
+  it.each([
+    [403, null],
+    [409, 'account_changed'],
+  ])(
+    'takes them out as well when only the server knows of the next player: %s',
+    async (status, code) => {
+      townStorage.account({ id: 'alice' }, true);
+      visitor = { profile: { displayName: 'Alice', visitingTownId: null }, towns: [home] };
+      const players = [];
+      const answer = fetch.getMockImplementation();
+      let refusing = true;
+      fetch.mockImplementation(async (url, options) => {
+        if (!refusing || !url.endsWith('/presence') || options.method !== 'POST')
+          return answer(url, options);
+        visitor = { profile: { displayName: 'Bob' }, towns: [{ ...home, townId: 'bobs-town' }] };
+        return { ok: false, status, json: async () => ({ code }) };
+      });
+      const { root, emitted } = await mount(VisitPresence, PRESENCE, {
+        villageId: 'shared-town',
+        onPlayer: () => players.push(1),
+      });
+      await vi.waitFor(() => expect(emitted.at(-1)).toMatchObject({ townId: 'bobs-town' }));
+      expect(players).toHaveLength(1);
+      // A server that goes on refusing is asked once more, not for ever.
+      await vi.waitFor(() => expect(nodeText(root)).toContain('Live visit unavailable.'));
+      await settle();
+      expect(presenceCalls()).toHaveLength(2);
+      expect(nodeText(root)).not.toContain('Alice');
+      refusing = false;
+      findNode(root, (node) => node.type === 'button').props.onClick();
+      await vi.waitFor(() => expect(nodeText(root)).toContain('You appear as Bob'));
+    },
+  );
 
   it.each([orders, orders.toReversed()])(
     'forgets the first player, whose towns must not show under the next: %s, then %s',
