@@ -124,6 +124,13 @@ collection is the problem, and it needs that evidence first.
 production build. It limits game chunks, gives libraries separate ceilings, checks their
 startup loading, rejects static mesh-catalog imports and limits the gzipped first
 download. Raise a ceiling on purpose, with the new baseline in the performance log.
+The chest opening and results download with the board instead, before play starts; the prize
+pictures follow, and the board does not wait for them. After a connection lost during that
+download the mine asks for a reload. The gate also rejects a stylesheet that the board or
+the results share with another view loaded on demand: Vite counts a failed stylesheet as
+loaded the next time, so the second view would open without it.
+[testing/browser/results-with-board.cjs](../testing/browser/results-with-board.cjs) checks on
+a production build that a win then fetches no script, style, font or picture.
 
 Report the result, relevant checks actually run, and any verification limits.
 Follow the existing branch and delivery rules in AGENTS.md.
