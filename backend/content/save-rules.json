@@ -9,6 +9,9 @@
   ],
   "maxSafeInteger": 9007199254740991,
   "levelCount": 606,
+  "campaignEnds": [
+    606
+  ],
   "levelsPerChapter": 6,
   "eraBuildingLevels": 3,
   "maxConstructionRuns": 2,
@@ -61174,5 +61177,5 @@
       "seenGeneration": 9
     }
   },
-  "contentDigest": "462b485956556786f7906b5d67b62aae915e2da356cbc3bb0ce5f8bc594d112e"
+  "contentDigest": "6ac0bdf26448167eac96280024e478f4975d9aad71b62889bfd1a8a359e00386"
 }

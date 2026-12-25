@@ -964,6 +964,18 @@ integrityDenied(
     'save_integrity_mismatch',
     'a current build with a new level left must wait',
 );
+$gap = museumReplay($fixtures->fixtures[0], $end);
+foreach ([$gap->before, $gap->after] as $profile) {
+    unset($profile->records->{'2'});
+    $profile->records->{(string) ($end + 1)} = (object) ['stars' => 1, 'score' => 0];
+}
+$gap->after->integrity->clientBuild = $oldBuild;
+$gapAnchor = $extendedCampaign->accept($gap->before, null, $now);
+integrityDenied(
+    fn() => $extendedCampaign->accept($gap->after, $gapAnchor, $now),
+    'save_integrity_mismatch',
+    'the count alone cannot cover a gap before a previous campaign end',
+);
 $open = $validator->accept(integrityObject($start), $anchor, $now);
 $finish = $queued;
 array_shift($finish['integrity']['actions']);

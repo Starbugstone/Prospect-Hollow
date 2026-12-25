@@ -11,6 +11,7 @@ namespace App;
 final class SaveIntegrity
 {
     private array $rules;
+    private ?string $uploadBuild = null;
     // The town being replayed: a hidden-find receipt is only valid for its own town.
     private string $townId = '';
     // The replayed state a rejected or corrected upload was compared with, for the admin sync log.
@@ -896,14 +897,18 @@ final class SaveIntegrity
     public static function clientBuild(mixed $profile): ?string
     {
         $build = $profile instanceof \stdClass ? $profile->integrity->clientBuild ?? null : null;
+        return self::validBuild($build);
+    }
+    private static function validBuild(mixed $build): ?string
+    {
         return is_string($build) && preg_match('/^[0-9A-Za-z._-]{1,32}\+[a-f0-9]{8,31}$/D', $build)
             ? $build
             : null;
     }
     /** Whether a client build replays with this server's save rules; null when unknown. */
-    public static function sameRules(?string $build): ?bool
+    public static function sameRules(?string $build, ?string $digest = null): ?bool
     {
-        $digest = self::catalog()['contentDigest'] ?? null;
+        $digest ??= self::catalog()['contentDigest'] ?? null;
         if ($build === null || !is_string($digest)) {
             return null;
         }
@@ -1255,6 +1260,11 @@ final class SaveIntegrity
                     'mode' => $data['mode'],
                     'levelId' => $data['levelId'] ?? null,
                     'credited' => 0,
+                    'replay' =>
+                        $data['mode'] === 'normal' &&
+                        self::integer($data['levelId'] ?? null, 1) &&
+                        isset($incoming['records'][$data['levelId']]) &&
+                        $this->canReplay($incoming, $data['clientBuild'] ?? null),
                 ];
             } elseif (
                 $action['kind'] === 'continuous' &&
@@ -1393,6 +1403,7 @@ final class SaveIntegrity
     ): object {
         $this->validate($profile);
         $this->townId = $townId;
+        $this->uploadBuild = self::clientBuild($profile);
         $incoming = self::arrayOf($profile);
         $journal = $this->journal($incoming['integrity'] ?? null);
         $old = $previous ? self::arrayOf($previous) : null;
@@ -1933,6 +1944,7 @@ final class SaveIntegrity
     ): object {
         $this->validate($profile);
         $this->townId = $townId;
+        $this->uploadBuild = self::clientBuild($profile);
         $incoming = self::arrayOf($profile);
         $journal = $this->journal($incoming['integrity'] ?? null);
         $anchor = $this->journal(self::arrayOf($previous)['integrity'] ?? null);
@@ -2268,6 +2280,31 @@ final class SaveIntegrity
         }
         return true;
     }
+    private function canReplay(array $state, mixed $startBuild = null): bool
+    {
+        if ($state['town']['buildings']['museum']) {
+            return true;
+        }
+        $end = count($state['records']);
+        if ($end !== $this->rules['levelCount']) {
+            // An offline start can predate the build that queues the upload. A build
+            // stamp can be forged, so it only permits an ordinary replay at an exact
+            // earlier campaign end, never continuous play or any extra reward.
+            $build = self::validBuild($startBuild) ?? $this->uploadBuild;
+            if (
+                !in_array($end, $this->rules['campaignEnds'] ?? [], true) ||
+                self::sameRules($build, $this->rules['contentDigest']) !== false
+            ) {
+                return false;
+            }
+        }
+        for ($id = 1; $id <= $end; $id++) {
+            if (!isset($state['records'][$id])) {
+                return false;
+            }
+        }
+        return true;
+    }
     private function chapter(array $records): int
     {
         $chapter = 0;
@@ -2413,7 +2450,7 @@ final class SaveIntegrity
                         !$this->unlocked($s, $level) ||
                         ($mode === 'normal' &&
                             isset($s['records'][$level]) &&
-                            !$s['town']['buildings']['museum']))
+                            !$this->canReplay($s, $d['clientBuild'] ?? null)))
                 ) {
                     self::mismatch('run-start.levelId');
                 }
@@ -2426,6 +2463,7 @@ final class SaveIntegrity
                     'mode' => $mode,
                     'levelId' => $level,
                     'credited' => 0,
+                    'replay' => $mode === 'normal' && isset($s['records'][$level]),
                 ];
                 break;
             case 'victory':
@@ -2801,7 +2839,13 @@ final class SaveIntegrity
         if ($active && $active['levelId'] !== null && $active['levelId'] !== $level) {
             self::mismatch('victory.levelId');
         }
-        if (isset($s['records'][$level]) && !$s['town']['buildings']['museum']) {
+        // A matching replay already admitted at start can finish across a release.
+        // Legacy victories without a level-specific start must qualify here.
+        if (
+            isset($s['records'][$level]) &&
+            !($active['replay'] ?? false) &&
+            !$this->canReplay($s)
+        ) {
             self::mismatch('victory.replay');
         }
         $definition = $this->rules['levels'][$level];
