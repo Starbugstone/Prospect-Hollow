@@ -36,35 +36,17 @@
           {{ t('CHEST') }} {{ chestIndex + 1 }} / {{ totalChests }} · {{ t(reward.label) }}</span
         >
         <h2>
-          {{
-            t(
-              phase === 'opened'
-                ? 'JACKPOT!'
-                : reward.source === 'speed'
-                  ? 'A LITTLE EXTRA!'
-                  : reward.source === 'completion'
-                    ? 'YOU DID IT!'
-                    : 'HIGH SCORE!',
-            )
-          }}
+          {{ t(phase === 'opened' ? 'JACKPOT!' : texts.cheer) }}
         </h2>
         <p>
-          {{
-            t(
-              reward.source === 'speed'
-                ? 'A quick puzzle and an extra surprise.'
-                : reward.source === 'completion'
-                  ? 'Every finished puzzle deserves a little treasure.'
-                  : 'You crushed the target. Here’s your score chest.',
-            )
-          }}
+          {{ t(texts.reason) }}
         </p>
       </div>
       <div v-if="phase === 'closed' || phase === 'charging'" class="chest-center">
         <div class="chest-halo"></div>
         <button
           class="chest-trigger"
-          :aria-label="t('Open {value0} chest', { value0: t(reward.source) })"
+          :aria-label="t(texts.open)"
           :disabled="phase !== 'closed'"
           autofocus
           @click="open"
@@ -150,7 +132,7 @@
           <b>1</b
           ><span>
             {{ t('SURPRISE') }}
-            <small>{{ t(reward.source.toUpperCase()) }} {{ t('REWARD') }} </small></span
+            <small>{{ t(texts.reward) }}</small></span
           >
         </div>
       </div>
@@ -266,6 +248,7 @@ import {
   pendingChestReward,
   rewardUse,
 } from '../data/rewards';
+import { CHEST_TEXTS } from '../data/chestTexts';
 import GameIcon from './GameIcon.vue';
 import { useSettingsStore } from '../stores/settingsStore';
 import { useGameStore } from '../stores/gameStore';
@@ -276,6 +259,7 @@ const props = defineProps({
   totalChests: Number,
 });
 const emit = defineEmits(['continue', 'skip', 'claimed']);
+const texts = CHEST_TEXTS[props.reward.source];
 const settings = useSettingsStore();
 const game = useGameStore();
 const phase = ref('closed');

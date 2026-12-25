@@ -21,12 +21,12 @@
         {{ t('RUN COMPLETE ·') }}
         {{
           t(
-            rewards.length
-              ? t('{value0} {value1} EARNED', {
-                  value0: rewards.length,
-                  value1: t(rewards.length === 1 ? 'CHEST' : 'CHESTS'),
-                })
-              : 'KEEP THE CASCADE GOING',
+            rewards.length === 0
+              ? 'KEEP THE CASCADE GOING'
+              : rewards.length === 1
+                ? '1 CHEST EARNED'
+                : '{count} CHESTS EARNED',
+            { count: rewards.length },
           )
         }}</span
       >
@@ -166,15 +166,7 @@
           <div v-for="reward in rewards" :key="reward.id" class="earned">
             <b>✦</b
             ><span
-              ><strong>{{
-                t(
-                  reward.source === 'completion'
-                    ? 'Completion chest'
-                    : reward.source === 'score'
-                      ? 'SCORE CHEST'
-                      : 'SPEED CHEST',
-                )
-              }}</strong
+              ><strong>{{ t(CHEST_TEXTS[reward.source].result) }}</strong
               ><small>{{ goalText(reward.source) }}</small></span
             ><span class="goal-check">✓</span>
           </div>
@@ -217,6 +209,7 @@ import RewardChest from './RewardChest.vue';
 import CoinReward from './CoinReward.vue';
 import { chestCoinsEarned, rewardArt } from '../data/rewards';
 import { getStars, formatTime } from '../data/campaign';
+import { CHEST_TEXTS } from '../data/chestTexts';
 import StarRatingGuide from './StarRatingGuide.vue';
 const props = defineProps({
   levelId: { type: Number, default: 1 },
