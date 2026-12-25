@@ -1,14 +1,21 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
-import { h, ref } from 'vue';
+import { h } from 'vue';
+import App from '../src/App.vue';
 import TownScene from '../src/components/town/TownScene.vue';
 import { createTown } from '../src/data/town';
-import { prefetchBoard } from '../src/game/phaser/loadBoard';
-import { asyncGameView } from '../src/services/asyncGameView';
+import { loadBoard, loadVictory, prefetchBoard } from '../src/game/phaser/loadBoard';
+import { useCampaignStore } from '../src/stores/campaignStore';
+import { useGameStore } from '../src/stores/gameStore';
+import { find, sfc } from './helpers/componentFragments';
 import { clientComponent, findNode, mountComponent, settle } from './helpers/componentMount';
 
 const scene = vi.hoisted(() => ({ handlers: null }));
-vi.mock('../src/game/phaser/loadBoard', () => ({ prefetchBoard: vi.fn() }));
+vi.mock('../src/game/phaser/loadBoard', () => ({
+  loadBoard: vi.fn(),
+  loadVictory: vi.fn(),
+  prefetchBoard: vi.fn(),
+}));
 vi.mock('../src/game/town/TownDiorama', () => ({
   TownDiorama: function (_canvas, handlers) {
     scene.handlers = handlers;
@@ -34,7 +41,14 @@ beforeEach(() => {
     addEventListener() {},
     removeEventListener() {},
   });
-  vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {}, devicePixelRatio: 1 });
+  vi.stubGlobal('window', {
+    addEventListener() {},
+    removeEventListener() {},
+    scrollTo() {},
+    devicePixelRatio: 1,
+  });
+  vi.stubGlobal('location', { pathname: '/play' });
+  vi.stubGlobal('cancelAnimationFrame', () => {});
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -75,30 +89,77 @@ it.each([
   expect(prefetchBoard.mock.calls.length > 0).toBe(early);
 });
 
-// A puzzle can arrive from another window already won, before either download is in.
-it('shows one notice over the mine while the results of a won puzzle load', async () => {
-  const cleared = ref(true);
-  const never = () => new Promise(() => {});
-  const Board = asyncGameView(never, 'Loading your mine…', { hidden: () => cleared.value });
-  const Results = asyncGameView(never, 'Loading your mine…', { cover: true });
-  const mounted = mountComponent({
-    render: () => [h(Board), cleared.value ? h(Results) : null],
-  });
+const APP = 'src/App.vue';
+// The app's own mine, board and results, with its real state and handlers around them.
+function mine() {
+  const app = sfc(APP).template.ast;
+  const source = (match) => find(app, match).loc.source;
+  const template = [
+    source((node) => node.props?.some(({ value }) => value?.content === 'board-canvas-target')),
+    source((node) => node.tag === 'BoardHost'),
+    source((node) => node.tag === 'VictoryModal'),
+  ].join('');
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  const campaign = useCampaignStore();
+  campaign.records = { 1: { score: 100, stars: 1 } };
+  const mounted = mountComponent(clientComponent(App, APP, template), {}, { pinia });
   unmount = mounted.unmount;
-  const notices = () => {
+  const game = useGameStore();
+  game.setAudioManager(null);
+  const all = (match) => {
     const found = [];
-    findNode(mounted.root, (node) => {
-      if (node.type === 'section') found.push(String(node.props.class));
-      return false;
-    });
+    findNode(mounted.root, (node) => void (match(node) && found.push(node)));
     return found;
   };
-  // At once, not after the usual delay.
-  expect(notices()).toEqual([expect.stringContaining('is-cover')]);
+  return {
+    game,
+    notices: () => all(({ props }) => String(props.class).includes('game-view-status')),
+    view: (name) => all(({ props }) => props['data-view'] === name)[0],
+  };
+}
+const view = (name) => ({
+  emits: ['next'],
+  inheritAttrs: false,
+  setup:
+    (_, { emit }) =>
+    () =>
+      h('div', { 'data-view': name, onNext: () => emit('next') }),
+});
+
+it('shows one modal notice for a puzzle that arrives won, and gives the next one its board', async () => {
+  const frames = [];
+  vi.stubGlobal('requestAnimationFrame', (run) => frames.push(run));
+  let arrive;
+  loadVictory.mockReturnValue(new Promise((resolve) => (arrive = resolve)));
+  loadBoard.mockResolvedValue(view('board'));
+  const { game, notices, view: shown } = mine();
+  game.$patch({ sessionActive: true, levelCleared: true, currentLevelId: 1 });
+  await settle();
+  const [notice, ...others] = notices();
+  expect(others).toEqual([]);
+  expect(notice.type).toBe('dialog');
+  notice.showModal = vi.fn();
+  frames.forEach((run) => run());
+  expect(notice.showModal).toHaveBeenCalledOnce();
+  // Longer than the delay after which an ordinary notice shows.
   await new Promise((resolve) => setTimeout(resolve, 200));
   expect(notices()).toHaveLength(1);
-  // The next puzzle speaks for itself again.
-  cleared.value = false;
+  arrive(view('results'));
   await settle();
-  expect(notices()).toEqual([expect.not.stringContaining('is-cover')]);
+  expect(notices()).toEqual([]);
+  expect(loadBoard).not.toHaveBeenCalled();
+
+  shown('results').props.onNext();
+  await settle();
+  expect(game).toMatchObject({ currentLevelId: 2, levelCleared: false });
+  const board = shown('board');
+  expect(board).toBeTruthy();
+  // Winning keeps the board under the results; leaving the mine removes it.
+  game.levelCleared = true;
+  await settle();
+  expect(shown('board')).toBe(board);
+  game.exitLevel();
+  await settle();
+  expect(shown('board')).toBeFalsy();
 });

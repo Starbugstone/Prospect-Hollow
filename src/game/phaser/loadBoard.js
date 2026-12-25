@@ -1,8 +1,10 @@
 import { CHEST_DROPS, COIN_TIERS, rewardArt } from '../../data/rewards';
 
-// One download shared by everyone who asks. After a lost connection the next request tries
-// again, but a failed stylesheet lasts until the page is reloaded: Vite does not fetch it
-// twice and reports the second try as loaded, so the puzzle would open without its styles.
+// One download shared by everyone who asks. After a failed stylesheet it stays failed until
+// the page is reloaded: Vite does not fetch it twice and reports the second try as loaded, so
+// the puzzle would open without its styles. A lost connection normally breaks a stylesheet, so
+// it ends there too. A script that failed on its own is asked for again, although Chrome before
+// 155 refuses the second try. Whenever the download fails, the mine offers "Reload the game".
 const STYLES_FAILED = /unable to preload css/i;
 export function sharedLoader(importer) {
   let pending;

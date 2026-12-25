@@ -72,8 +72,8 @@ describe('opening the board', () => {
     expect(victory).toHaveBeenCalledOnce();
   });
 
-  it('stays closed without the results and tries again after a lost connection', async () => {
-    victory.mockRejectedValueOnce(new Error('offline'));
+  it('stays closed without the results, and asks again for a script that failed on its own', async () => {
+    victory.mockRejectedValueOnce(new TypeError('Failed to fetch dynamically imported module'));
     await expect(loader.loadBoard()).rejects.toThrow();
     expect(pictures).toEqual([]);
     expect((await loader.loadBoard()).default.board).toBe(true);

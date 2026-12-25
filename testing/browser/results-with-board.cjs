@@ -6,7 +6,8 @@
 // chest sound is missing. It follows the focus and the chapter gift's styles, and returns to
 // the village, where an honour earned in the puzzle must be announced.
 // It also blocks the results download while the village loads the board early. Once the
-// connection is back, the mine must open after a failed script and offer "Reload the game"
+// connection is back, the mine must open after a failed script, or offer the reload in a
+// browser that does not ask for a failed script twice; it must offer "Reload the game"
 // after a failed stylesheet; without a connection it offers the reload too. Last, a puzzle
 // that arrives from another window already won must show one notice until its results load.
 // A connection lost before the pictures arrive is not covered.
@@ -71,12 +72,16 @@ async function blocked(page, { name, block, locale, back, opens }) {
   await page.waitForTimeout(500);
   if (back) await page.unroute(block);
   await enterMine(page);
-  if (opens) {
-    await boardReady(page);
-    assert.equal(await page.locator('.game-view-status').count(), 0);
-    return { name, refused };
-  }
   const status = page.locator('.board-frame .game-view-status[role=alert]');
+  if (opens) {
+    // Chromium before 155 remembers the failed address and refuses the second try at once.
+    const reloads = status.waitFor({ timeout: 60000 }).then(() => true);
+    reloads.catch(() => {});
+    if (!(await Promise.race([boardReady(page).then(() => false), reloads]))) {
+      assert.equal(await page.locator('.game-view-status').count(), 0);
+      return { name, refused, second: 'opened' };
+    }
+  }
   await status.waitFor({ timeout: 30000 });
   const game = await page.evaluate(() => {
     const { renderer, moves, levelCleared } = window.stores().get('game');
@@ -91,7 +96,7 @@ async function blocked(page, { name, block, locale, back, opens }) {
   await page.waitForFunction(() => !document.querySelector('.game-view-status'));
   await enterMine(page);
   await boardReady(page);
-  return { name, refused };
+  return { name, refused, second: 'offered the reload' };
 }
 
 // Every computed style in the dialog, so two builds can be compared element by element.
@@ -286,13 +291,15 @@ async function arrivesWon(page, { name }) {
           seen.push(
             [...document.querySelectorAll('.game-view-status')].map((node) => {
               const { width, height } = node.getBoundingClientRect();
-              return width === innerWidth && height === innerHeight;
+              return width === innerWidth && height === innerHeight && node.matches(':modal');
             }),
           );
-          if (seen.length < 40) requestAnimationFrame(look);
+          if (seen.length < 40) afterFrame();
           else resolve(seen);
         };
-        requestAnimationFrame(look);
+        // Looks once each frame has been drawn.
+        const afterFrame = () => requestAnimationFrame(() => setTimeout(look));
+        afterFrame();
       }),
     snapshot,
   );
@@ -300,10 +307,34 @@ async function arrivesWon(page, { name }) {
     notices.every((covers) => covers.length === 1 && covers[0]),
     `${name}: ${JSON.stringify(notices)}`,
   );
+  // Neither Tab nor Escape reaches the mine under the notice.
+  for (const key of ['Tab', 'Tab', 'Escape', 'Escape', 'Tab']) {
+    await page.keyboard.press(key);
+    await page.waitForTimeout(50);
+    const place = await page.evaluate(() => {
+      const { activeElement } = document;
+      const inside = activeElement === document.body || !!activeElement.closest('dialog.is-cover');
+      return { inside, modal: !!document.querySelector('.game-view-status:modal') };
+    });
+    assert.deepEqual(place, { inside: true, modal: true }, `${name}: after ${key}`);
+  }
   await page.screenshot({ path: `${OUTPUT}/${name}.png` });
   release();
   await page.locator('dialog[open] .chest-trigger, dialog[open] #victory-title').first().waitFor();
   assert.equal(await page.locator('.game-view-status').count(), 0);
+  // The next puzzle still gets its board.
+  const skip = page.locator('.arcade-skip');
+  if (await skip.isVisible()) await skip.click();
+  await page.locator('#victory-title').waitFor();
+  await page.locator('.result-destinations button').first().click();
+  await page.waitForFunction(
+    (id) => {
+      const game = window.stores().get('game');
+      return game.currentLevelId === id && !game.levelCleared && game.renderer?.animator;
+    },
+    LEVEL + 1,
+    { timeout: 60000 },
+  );
   return { name };
 }
 
@@ -313,6 +344,8 @@ async function check(browser, entry) {
   try {
     context.setDefaultTimeout(30000);
     const profile = playedProfile(LEVEL);
+    // The guide to a new obstacle would open over the mine and its notice.
+    profile.seenObstacles = ['ice', 'double-ice', 'stone', 'reinforced', 'frozen', 'relic'];
     profile.town = { tourSeen: true, constructionTipSeen: true, coins: 100 };
     await context.addInitScript(preparePage, {});
     // Written once, so a reload finds the game's own save.

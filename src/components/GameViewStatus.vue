@@ -1,12 +1,17 @@
 <template>
-  <section
+  <component
+    :is="cover ? 'dialog' : 'section'"
+    ref="view"
     class="game-view-status"
     :class="{ 'is-cover': cover }"
-    :role="failed ? 'alert' : 'status'"
+    :role="cover ? (failed ? 'alertdialog' : 'dialog') : failed ? 'alert' : 'status'"
+    :aria-label="cover ? title : undefined"
     :aria-busy="!failed"
+    @cancel.prevent
+    @close="open"
   >
     <img src="/art/amethyst.svg" alt="" />
-    <h2>{{ t(failed ? 'This view could not load' : label) }}</h2>
+    <h2>{{ title }}</h2>
     <p>
       {{
         t(
@@ -17,16 +22,31 @@
       }}
     </p>
     <button v-if="failed" @click="reload">{{ t('Reload the game') }}</button>
-  </section>
+  </component>
 </template>
 <script setup>
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { t } from '../i18n';
-defineProps({
+const props = defineProps({
   label: { type: String, default: 'Loading your town…' },
   failed: Boolean,
   cover: Boolean,
 });
+const title = computed(() => t(props.failed ? 'This view could not load' : props.label));
 const reload = () => location.reload();
+// As a modal dialog the notice takes the focus, and nothing under it can be reached. It opens
+// with the next frame, so a view that is already here replaces it without moving the focus.
+const view = ref(null);
+let frame;
+const open = () => {
+  if (view.value && !view.value.open) view.value.showModal();
+};
+onMounted(() => {
+  if (props.cover) frame = requestAnimationFrame(open);
+});
+onBeforeUnmount(() => {
+  if (props.cover) cancelAnimationFrame(frame);
+});
 </script>
 <style>
 .game-view-status {
@@ -42,10 +62,19 @@ const reload = () => location.reload();
   background: #f6f1e6;
 }
 .game-view-status.is-cover {
+  box-sizing: border-box;
   position: fixed;
   inset: 0;
-  z-index: 110;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
   overflow: auto;
+}
+.game-view-status.is-cover:not([open]) {
+  display: none;
 }
 .game-view-status img {
   width: 2.7rem;
