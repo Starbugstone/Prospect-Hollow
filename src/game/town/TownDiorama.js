@@ -628,10 +628,8 @@ export class TownDiorama extends TownPrimitives {
     }
   }
   playRaid(event, onPhase, onComplete, onCue) {
-    const { raid } = this;
-    this.raid = null;
+    this.stopRaid();
     try {
-      raid?.dispose();
       beginEventCamera(this);
       const Incident = eventKind(event) === 'bandits' ? TownRaid : TownEraIncident;
       this.raid = new Incident(
@@ -672,10 +670,18 @@ export class TownDiorama extends TownPrimitives {
       cleanUp(() => raid.onPhase('The raid has passed'));
     }
   }
+  // The one way to take a raid off the map early. The villagers return and the raid is
+  // hidden first, so neither depends on a cleanup or a redraw that may fail as well.
   abandonRaid() {
     const { raid } = this;
     this.raid = null;
     cleanUp(
+      () => raid?.civilians?.forEach(([actor, visible]) => (actor.visible = visible)),
+      () => {
+        if (!raid) return;
+        raid.root.visible = false;
+        raid.root.removeFromParent();
+      },
       () => raid?.dispose(),
       () => restoreEventCamera(this),
       () => this.rebuildActors(),
@@ -683,16 +689,7 @@ export class TownDiorama extends TownPrimitives {
     );
   }
   stopRaid() {
-    const { raid } = this;
-    if (!raid) return;
-    this.raid = null;
-    try {
-      raid.dispose();
-    } finally {
-      restoreEventCamera(this);
-      this.rebuildActors();
-      this.render();
-    }
+    if (this.raid) this.abandonRaid();
   }
   setPresentation(definition) {
     const { presentation } = this;

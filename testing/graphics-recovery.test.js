@@ -20,8 +20,9 @@ function harness() {
   const recovery = useGraphicsRecovery({
     scene: () => scene,
     release: () => {
-      scene.dispose();
+      const lost = scene;
       scene = null;
+      return lost;
     },
     restart: () => {
       scene = make();
@@ -62,6 +63,20 @@ it('keeps the player’s own view when the context is lost during a scene', asyn
   expect(current().camera.position.toArray()).toEqual([10, 12, 30]);
   expect(current().controls.target.toArray()).toEqual([5, 0, -3]);
   expect(current().overview).toBe(false);
+});
+
+it('rebuilds even when the lost scene cannot be disposed', async () => {
+  const { recovery, made, fail, current } = harness();
+  const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  made[0].dispose.mockImplementation(() => {
+    throw new Error('No context');
+  });
+  await recovery.recover(new Error('lost'), true);
+  expect(recovery.recovering).toBe(false);
+  expect(current()).toBe(made[1]);
+  expect(fail).not.toHaveBeenCalled();
+  expect(warned).toHaveBeenCalledOnce();
+  warned.mockRestore();
 });
 
 it(`falls back after ${RECOVERY_ATTEMPTS} rebuilds, and at once for other failures`, async () => {

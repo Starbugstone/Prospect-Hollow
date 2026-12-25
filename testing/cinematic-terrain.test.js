@@ -15,18 +15,12 @@ import {
 import { moonHeight } from '../src/game/town/moon/MoonScene';
 import {
   beginEventCamera,
-  flyEventCamera,
   restoreEventCamera,
   updateEventCamera,
 } from '../src/game/town/TownEventCamera';
 
-// Pinned here: a scene has half a second to clear a view that starts inside a hill.
-const CLEAR_BY = 0.5;
-const LANDED = 1.4;
-// On its way the camera sees the point it looks at. That point sweeps over other ground, so
-// the ground below it, the monument's court, counts from the landing on.
-function clearance(eye, focus, height, time = LANDED) {
-  const base = time < LANDED ? focus.y : Math.min(focus.y, height(focus.x, focus.z) + 0.25);
+function clearance(eye, focus, height) {
+  const base = Math.min(focus.y, height(focus.x, focus.z) + 0.25);
   const steps = Math.ceil(Math.hypot(eye.x - focus.x, eye.z - focus.z) / 0.2);
   let minimum = Infinity;
   for (let n = 1; n <= steps; n++) {
@@ -84,46 +78,6 @@ describe('Cinematic subjects stay visible over settlement terrain', () => {
     }
   });
 
-  it('starts a scene during the flight back without a jump over a hill', () => {
-    // The flight back lets the player's low target pass under the hill at x = 0.
-    const height = (x, z) => 9 * Math.exp(-(x * x + z * z) / 60);
-    const d = {
-      camera: new PerspectiveCamera(45, 1.6, 0.1, 500),
-      controls: { target: new Vector3(-14, 0.7, 0), enabled: true },
-      terrainHeight: height,
-      elapsed: 0,
-    };
-    d.camera.position.set(-14, 14, 30);
-    beginEventCamera(d, { id: 'first' });
-    d.camera.position.set(14, 14, 30);
-    d.controls.target.set(14, 0.7, 0);
-    restoreEventCamera(d);
-    d.elapsed = 0.6;
-    updateEventCamera(d);
-    expect(d.controls.target.y).toBeLessThan(height(d.controls.target.x, 0));
-    beginEventCamera(d, { id: 'second' });
-    const eye = new Vector3(20, 18, -26),
-      focus = new Vector3(16, 2, -4);
-    let position = d.camera.position.clone(),
-      target = d.controls.target.clone();
-    // A frame of a 1.4 s flight over 60 m moves about 1 m at its fastest.
-    for (let n = 0; n <= 90; n++) {
-      flyEventCamera(d, eye, focus, n / 60);
-      const limit = n ? 1.6 : 1e-9;
-      expect(d.camera.position.distanceTo(position), `camera, frame ${n}`).toBeLessThan(limit);
-      expect(d.controls.target.distanceTo(target), `target, frame ${n}`).toBeLessThan(limit);
-      expect(
-        d.camera.position.y - height(d.camera.position.x, d.camera.position.z),
-      ).toBeGreaterThan(1.1);
-      if (n / 60 >= CLEAR_BY)
-        expect(clearance(d.camera.position, d.controls.target, height)).toBeGreaterThan(0);
-      position = d.camera.position.clone();
-      target = d.controls.target.clone();
-    }
-    expect(position.distanceTo(eye)).toBeLessThan(1e-9);
-    expect(target.distanceTo(focus)).toBeLessThan(1e-9);
-  });
-
   it.each(PERSONAL_AREAS.map((area) => [area.id, area]))(
     '%s keeps its monument court visible throughout portrait and landscape shots',
     (id, area) => {
@@ -168,13 +122,9 @@ describe('Cinematic subjects stay visible over settlement terrain', () => {
                   effect: { frame: (time) => shot.shot(time) },
                 });
                 let worst = { clearance: Infinity };
-                // It starts at the player's own view, which may look into a hill.
-                presentation.frame(0);
-                expect(d.camera.position.distanceTo(d.eventCamera.fromPosition)).toBeLessThan(1e-9);
-                expect(d.controls.target.distanceTo(d.eventCamera.fromTarget)).toBeLessThan(1e-9);
-                for (let time = CLEAR_BY; time <= definition.duration; time += 0.25) {
+                for (let time = 0; time <= definition.duration; time += 0.25) {
                   presentation.frame(time);
-                  const gap = clearance(d.camera.position, d.controls.target, height, time);
+                  const gap = clearance(d.camera.position, d.controls.target, height);
                   if (gap < worst.clearance) worst = { clearance: gap, time };
                 }
                 expect(

@@ -600,8 +600,9 @@ let pendingFocus = null;
 const recovery = useGraphicsRecovery({
   scene: () => scene,
   release: () => {
-    scene?.dispose();
+    const lost = scene;
     scene = null;
+    return lost;
   },
   restart: () => start(),
   fail: (error) => {
@@ -612,8 +613,7 @@ const recovery = useGraphicsRecovery({
     unavailable.value = true;
     // Let a render in progress unwind before releasing its resources.
     nextTick(() => {
-      scene?.dispose();
-      scene = null;
+      recovery.drop();
       if (focused) backButton.value?.focus({ preventScroll: true });
     });
     if (props.presentation) {
@@ -702,8 +702,7 @@ onBeforeUnmount(() => {
   disposed = true;
   labelObserver?.disconnect();
   document.removeEventListener('visibilitychange', updateMotion);
-  scene?.dispose();
-  scene = null;
+  recovery.drop();
 });
 // Explicit navigation (a Build row) to a lot, remembered until the scene has loaded.
 function focusPlace(id) {

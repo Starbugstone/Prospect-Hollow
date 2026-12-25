@@ -180,7 +180,7 @@ function trackDistance(x, z) {
 export function cameraTerrainHeight(x, z) {
   return mineHillsideHeight(x, z, PLOTS.mine[1], groundHeight(x, z));
 }
-export function cameraFloor(position, height) {
+function cameraFloor(position, height) {
   return (
     Math.max(
       ...[
@@ -229,19 +229,6 @@ export function keepCameraAboveTerrain(
   return true;
 }
 
-// How high a camera over `position` must be to see `target` past the ground between them.
-export function sightFloor(position, target, height) {
-  const steps = Math.ceil(Math.hypot(position.x - target.x, position.z - target.z) / 0.5);
-  let floor = cameraFloor(position, height);
-  for (let n = 1; n <= steps; n++) {
-    const t = n / steps;
-    const x = target.x + (position.x - target.x) * t;
-    const z = target.z + (position.z - target.z) * t;
-    floor = Math.max(floor, target.y + (height(x, z) + 0.15 - target.y) / t);
-  }
-  return floor;
-}
-
 // Scripted shots must show their subject's court as well as stay out of the ground.
 // Lift vertically so clearing a ridge cannot swing a shot into a different hillside.
 // Player orbiting deliberately keeps the less restrictive guard above.
@@ -251,8 +238,16 @@ export function clearCinematicTerrain(position, target, height = cameraTerrainHe
   const ground = height(target.x, target.z);
   // A transition's blended focus can itself pass through a hill.
   target.y = Math.max(target.y, ground + 0.5);
-  const base = { x: target.x, y: Math.min(target.y, ground + 0.25), z: target.z };
-  position.y = Math.max(position.y, sightFloor(position, base, height));
+  const base = Math.min(target.y, ground + 0.25);
+  const steps = Math.ceil(Math.hypot(position.x - target.x, position.z - target.z) / 0.5);
+  let floor = cameraFloor(position, height);
+  for (let n = 1; n <= steps; n++) {
+    const t = n / steps;
+    const x = target.x + (position.x - target.x) * t;
+    const z = target.z + (position.z - target.z) * t;
+    floor = Math.max(floor, base + (height(x, z) + 0.15 - base) / t);
+  }
+  position.y = Math.max(position.y, floor);
   return position.y !== before || target.y !== targetBefore;
 }
 

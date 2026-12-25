@@ -3,12 +3,7 @@ export { eventInsetRect } from './TownInset';
 import { PerspectiveCamera, Vector3, Vector4 } from 'three';
 import { eventKind } from '../../data/townEvents';
 import { PLOTS } from './TownLayout';
-import {
-  cameraTerrainHeight,
-  clearCinematicTerrain,
-  keepCameraAboveTerrain,
-} from './TownLandscape';
-import { FLIGHT_TIME, TownCameraLift } from './TownCameraLift';
+import { clearCinematicTerrain, keepCameraAboveTerrain } from './TownLandscape';
 import { smooth01 } from './TownMath';
 import { syncTownControls } from './TownControls';
 
@@ -125,31 +120,11 @@ export function beginEventCamera(d, scene = null) {
     previous: d.elapsed,
     focus: new Vector3(),
     destination: new Vector3(),
-    path: new Vector3(),
-    pathTarget: new Vector3(),
     lastPosition: d.camera.position.clone(),
     lastTarget: d.controls.target.clone(),
   };
   d.controls.enabled = false;
   if (d.upgradeGlow?.root) d.upgradeGlow.root.visible = false;
-}
-// One flight from where the camera is to a scene's shot, on every map. It starts at the
-// player's view, so the camera never jumps, and rises over the hills on its way.
-export function flyEventCamera(d, eye, focus, elapsed) {
-  const shot = d.eventCamera,
-    { position } = d.camera,
-    { target } = d.controls,
-    t = smooth01(Math.min(1, elapsed / FLIGHT_TIME));
-  shot.lift ??= new TownCameraLift(
-    shot.fromPosition,
-    shot.fromTarget,
-    eye,
-    focus,
-    d.terrainHeight ?? cameraTerrainHeight,
-  );
-  position.lerpVectors(shot.fromPosition, eye, t);
-  target.lerpVectors(shot.fromTarget, focus, t);
-  shot.lift.apply(position, target, elapsed);
 }
 // The one place that gives the camera back to the player. A raid, a presentation and an era
 // scene can overlap, so each clears itself first and only the last one out returns it.
@@ -199,27 +174,27 @@ export function updateEventCamera(d) {
       definition?.main === 'responders' || definition?.main === 'thieves' ? 17 : 23,
     );
     const focus = shot.focus.copy(shot.mainFrame.focus);
-    const eye = shot.destination.copy(focus).addScaledVector(direction, shot.mainFrame.distance);
-    if (elapsed >= FLIGHT_TIME && shot.lift) {
-      // The approach ends on a subject that moves on: follow it from where the flight led.
-      const alpha = 1 - Math.exp(-3 * Math.max(0, d.elapsed - shot.previous));
-      for (const [path, end] of [
-        [shot.path, eye],
-        [shot.pathTarget, focus],
-      ]) {
-        path.lerp(end, alpha);
-        // Finish the approach exactly so a held shot can reuse cached scenery.
-        if (path.distanceToSquared(end) < 1e-6) path.copy(end);
-      }
-      d.camera.position.copy(shot.path);
-      d.controls.target.copy(shot.pathTarget);
-      shot.lift.apply(d.camera.position, d.controls.target, elapsed);
-    } else {
-      flyEventCamera(d, eye, focus, elapsed);
-      const t = smooth01(Math.min(1, elapsed / FLIGHT_TIME));
-      shot.path.lerpVectors(shot.fromPosition, eye, t);
-      shot.pathTarget.lerpVectors(shot.fromTarget, focus, t);
+    const distance = shot.mainFrame.distance;
+    if (!shot.checkedFocus?.equals(focus) || shot.distance !== distance) {
+      shot.destination.copy(focus).addScaledVector(direction, distance);
+      clearCinematicTerrain(shot.destination, focus, d.terrainHeight);
+      (shot.checkedFocus ??= new Vector3()).copy(focus);
+      shot.distance = distance;
     }
+    const position = shot.destination;
+    if (elapsed < 1.4) {
+      const t = smooth01(Math.min(1, elapsed / 1.4));
+      d.camera.position.lerpVectors(shot.fromPosition, position, t);
+      d.controls.target.lerpVectors(shot.fromTarget, focus, t);
+    } else {
+      const alpha = 1 - Math.exp(-3 * Math.max(0, d.elapsed - shot.previous));
+      d.camera.position.lerp(position, alpha);
+      d.controls.target.lerp(focus, alpha);
+      // Finish the approach exactly so a held shot can reuse cached scenery.
+      if (d.camera.position.distanceToSquared(position) < 1e-6) d.camera.position.copy(position);
+      if (d.controls.target.distanceToSquared(focus) < 1e-6) d.controls.target.copy(focus);
+    }
+    clearCinematicTerrain(d.camera.position, d.controls.target, d.terrainHeight);
   }
   shot.previous = d.elapsed;
   if (!shot.lastPosition.equals(d.camera.position) || !shot.lastTarget.equals(d.controls.target)) {

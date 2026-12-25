@@ -778,9 +778,10 @@ function resetSceneState() {
 const recovery = useGraphicsRecovery({
   scene: () => scene,
   release: () => {
-    scene?.dispose();
-    scene = null;
     resetSceneState();
+    const lost = scene;
+    scene = null;
+    return lost;
   },
   restart: () => initialize(),
   fail: (error) => showUnavailable(error),
@@ -800,10 +801,7 @@ function showUnavailable(error) {
     emit('presentation-ready');
   }
   // Let an in-progress render finish unwinding before releasing its resources.
-  nextTick(() => {
-    scene?.dispose();
-    scene = null;
-  });
+  nextTick(recovery.drop);
   if (props.raid) emit('raid-phase', 'The raid has passed');
   console.warn('3D town unavailable.', error);
 }
@@ -1037,8 +1035,7 @@ onBeforeUnmount(() => {
   updateGeneration++;
   document.removeEventListener('visibilitychange', visibilityChanged);
   document.removeEventListener('pointerdown', warmAudio);
-  scene?.dispose();
-  scene = null;
+  recovery.drop();
 });
 </script>
 <style scoped>

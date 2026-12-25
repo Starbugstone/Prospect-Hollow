@@ -1,4 +1,5 @@
-import { beginEventCamera, flyEventCamera } from './TownEventCamera';
+import { beginEventCamera } from './TownEventCamera';
+import { clearCinematicTerrain } from './TownLandscape';
 import { TownRailwayOpening } from './TownRailwayOpening';
 import { TownMineEraConstruction } from './TownMineEraConstruction';
 import { TownCompletionFireworks } from './TownCompletionFireworks';
@@ -26,7 +27,11 @@ export class TownPresentation {
     const d = this.d;
     const { eye, focus, shadowPhase } = this.effect.frame(time, still);
     if (!still) {
-      flyEventCamera(d, eye, focus, time);
+      const t = Math.min(1, time / 1.4);
+      d.camera.position.lerpVectors(d.eventCamera.fromPosition, eye, t * t * (3 - 2 * t));
+      d.controls.target.lerpVectors(d.eventCamera.fromTarget, focus, t * t * (3 - 2 * t));
+      // Each map's own ground: the valley's terrain unless the map supplies its height.
+      clearCinematicTerrain(d.camera.position, d.controls.target, d.terrainHeight);
       d.camera.lookAt(d.controls.target);
     }
     // The valley advances its scenery here; a map without per-frame motions (the Moon) has none.

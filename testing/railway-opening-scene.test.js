@@ -323,14 +323,48 @@ it.each(['bandits', 'workshop-fire'])('gives the camera back when a %s cannot st
   returned(d, view);
 });
 
-it('gives the camera back when a raid cannot be taken off the map', () => {
+// The raid's figures are drawn from buckets that a rebuild refills.
+function figuresDrawn(d) {
+  d.scene.updateMatrixWorld();
+  d.actorRenderer.update(d.scene);
+  return d.actorRenderer.buckets.reduce((sum, { mesh }) => sum + mesh.count, 0);
+}
+function openRaid() {
   const d = valley(createTown(), true),
-    view = d.camera.position.clone();
-  d.playRaid(RAID, quietly, quietly);
-  vi.spyOn(TownRaid.prototype, 'dispose').mockImplementationOnce(failing);
-  expect(() => d.stopRaid()).toThrow('No tunnel');
-  expect(d.raid).toBeNull();
-  returned(d, view);
+    view = d.camera.position.clone(),
+    civilian = new Group(),
+    phases = [];
+  civilian.userData.animated = true;
+  d.world.add(civilian);
+  d.scene.add(d.world);
+  const before = [...d.scene.children];
+  Object.assign(d, { pacer: { due: () => true, frameTime: null }, projectVillager: quietly });
+  d.projectLabels = quietly;
+  d.playRaid(RAID, (phase) => phases.push(phase), quietly);
+  d.tick(1000);
+  expect(civilian.visible).toBe(false);
+  expect(figuresDrawn(d)).toBeGreaterThan(20);
+  const over = () => {
+    expect(d.raid).toBeNull();
+    expect(civilian.visible).toBe(true);
+    expect(d.scene.children).toEqual(before);
+    expect(figuresDrawn(d)).toBe(0);
+    returned(d, view);
+  };
+  return { d, phases, over };
+}
+// What else can fail while a raid is taken off the map.
+const BROKEN = {
+  'its cleanup': (d) => vi.spyOn(d.raid, 'dispose').mockImplementation(failing),
+  'the redraw of the villagers': (d) => vi.spyOn(d, 'rebuildActors').mockImplementation(failing),
+};
+it.each(Object.keys(BROKEN))('takes a skipped raid off the map when %s fails', (broken) => {
+  const warned = quiet();
+  const { d, over } = openRaid();
+  BROKEN[broken](d);
+  d.stopRaid();
+  expect(warned).toHaveBeenCalledOnce();
+  over();
 });
 
 it('gives the camera to a presentation that waited for a raid to end by itself', async () => {
@@ -475,48 +509,30 @@ it('keeps the camera still for a tapped finish only, also when a presentation hu
   expect(changeTown.mock.lastCall[4]).toMatchObject({ instant: true, keepCamera: true });
 });
 
-it('ends a raid that fails on its way, and the map draws on', () => {
-  for (const moment of ['frame', 'news']) {
-    const d = valley(createTown(), true),
-      view = d.camera.position.clone(),
-      civilian = new Group(),
-      phases = [];
-    civilian.userData.animated = true;
-    d.world.add(civilian);
-    d.scene.add(d.world);
-    const before = [...d.scene.children];
-    Object.assign(d, { pacer: { due: () => true, frameTime: null }, projectVillager: quietly });
-    d.projectLabels = quietly;
-    d.playRaid(RAID, (phase) => phases.push(phase), quietly);
-    d.tick(1000);
-    expect(civilian.visible).toBe(false);
-    const error = new Error('No route');
-    const failed = () => {
-      throw error;
-    };
+it.each(['frame', 'news'].flatMap((moment) => Object.keys(BROKEN).map((b) => [moment, b])))(
+  'ends a raid whose %s fails, and the map draws on, also when %s fails',
+  (moment, broken) => {
     const logged = vi.spyOn(console, 'error').mockImplementation(quietly);
     const warned = quiet();
-    // The villagers cannot be drawn again either: the camera still comes back.
-    vi.spyOn(d, 'rebuildActors').mockImplementation(failing);
+    const { d, phases, over } = openRaid();
+    BROKEN[broken](d);
     if (moment === 'frame') {
-      d.raid.update = failed;
+      vi.spyOn(d.raid, 'update').mockImplementation(failing);
       d.tick(1100);
     } else {
-      d.raid.updateEvent = failed;
+      vi.spyOn(d.raid, 'updateEvent').mockImplementation(failing);
       d.updateRaid(RAID);
     }
-    expect(logged).toHaveBeenCalledWith(expect.any(String), error);
+    expect(logged).toHaveBeenCalledExactlyOnceWith(
+      expect.any(String),
+      expect.objectContaining({ message: 'No tunnel' }),
+    );
     expect(warned).toHaveBeenCalledOnce();
     expect(phases.at(-1)).toBe('The raid has passed');
-    expect(d.raid).toBeNull();
-    expect(civilian.visible).toBe(true);
-    expect(d.scene.children).toEqual(before);
     d.tick(1200);
-    returned(d, view);
-    logged.mockRestore();
-    warned.mockRestore();
-  }
-});
+    over();
+  },
+);
 
 it('reports why an effect failed, not why its cleanup did', () => {
   const warned = quiet();
@@ -572,6 +588,9 @@ it.each(['presentation', 'raid'])(
     if (kind === 'presentation') map.value.presentationFrame(5);
     expect(first.camera.position.distanceTo(view)).toBeGreaterThan(1);
     const shot = first.camera.position.clone();
+    // Without a context the lost scene may not be able to free what it holds.
+    quiet();
+    first.dispose = failing;
     first.options.onUnavailable(new Error('Context lost'), true);
     await vi.waitFor(() => expect(made[1]?.[kind]).toBeTruthy(), { timeout: 8000 });
     const d = made[1];
