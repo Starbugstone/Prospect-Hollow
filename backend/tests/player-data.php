@@ -418,6 +418,9 @@ try {
         'profile'
     ];
     $emailBefore = email($named['id']);
+    // Towns are refused before they are looked up: a 404 would read as a deleted town.
+    $elsewhere = '11111111-1111-4111-8111-111111111111';
+    $upload = ['baseRevision' => 0, 'uploadId' => uuid(), 'profile' => profile()];
     foreach (
         [
             ['GET', 'account/data', null],
@@ -440,6 +443,12 @@ try {
             ['POST', 'auth/logout', new stdClass()],
             ['POST', 'auth/revoke-all', new stdClass()],
             ['DELETE', 'account', ['confirmation' => 'DELETE MY ACCOUNT']],
+            ['GET', 'account', null],
+            ['GET', 'towns/' . $elsewhere, null],
+            ['PUT', 'towns/' . $elsewhere, $upload],
+            ['POST', 'towns', ['townId' => $elsewhere, 'name' => 'Wrong Account', ...$upload]],
+            ['GET', 'villages/favourites', null],
+            ['PUT', 'villages/' . str_repeat('a', 32) . '/favourite', new stdClass()],
         ]
         as [$method, $path, $body]
     ) {

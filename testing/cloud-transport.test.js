@@ -932,3 +932,157 @@ it('sends public reads when local storage is denied and keeps the account fence 
   await expect(loadVisitorProfile()).rejects.toThrow('Local storage denied');
   expect(fetch).toHaveBeenCalledTimes(2);
 });
+
+// Another tab signed in: the browser's cookie is account B's, while this tab and the stored
+// account are still A's. The server refuses a request that names A, and otherwise acts as B.
+async function openAs(other) {
+  const id = crypto.randomUUID(),
+    account = { id: 'account-a' },
+    sent = [];
+  townStorage.account(account, true);
+  const profile = townStorage.active().profile;
+  townStorage.remember({ townId: id, name: 'A Town', revision: 1, profile }, account.id);
+  configureSync({});
+  cloud.csrf = 'csrf-a';
+  const server = { session: 'account-a', towns: [] };
+  fetch.mockImplementation(async (url, { method, headers, body }) => {
+    const reply = (data, status = 200) => ({ ok: status < 300, status, json: async () => data });
+    const path = url.split('/api/v1/')[1],
+      named = headers['X-Account-Id'];
+    if (named && named !== server.session)
+      return reply({ error: 'The account changed.', code: 'account_changed' }, 409);
+    sent.push(`${method} ${path} on ${server.session}`);
+    const csrf = `csrf-${server.session.at(-1)}`;
+    if (path === 'account')
+      return reply({ account: { id: server.session }, towns: server.towns, csrf });
+    if (path === 'account/profile') return reply({ profile: {}, towns: [], csrf });
+    if (path === `towns/${id}` && server.session !== 'account-a')
+      return reply({ error: 'Town not found.' }, 404);
+    return reply({ ...JSON.parse(body ?? '{}'), townId: id, revision: 2, entries: [] });
+  });
+  if (other) server.session = other;
+  return { id, account, profile, sent, server };
+}
+const progress = (coins) =>
+  townStorage.save({
+    ...townStorage.active().profile,
+    town: { ...townStorage.active().profile.town, coins },
+  });
+
+it('keeps a town and its waiting upload when the session is another account’s', async () => {
+  const { id, account, sent } = await openAs('account-b');
+  const { syncNow } = await import('../src/services/cloudProfile');
+  townStorage.select(id, account.id);
+  progress(8);
+  // Its upload was already on the way once.
+  const pending = {
+    sequence: townStorage.activeMeta().sequence,
+    body: { baseRevision: 1, profile: townStorage.active().profile, uploadId: 'waiting' },
+  };
+  for (const waiting of [null, pending]) {
+    configureSync({});
+    cloud.csrf = 'csrf-a';
+    townStorage.mutate(id, account.id, (r) => {
+      r.meta.pending = waiting;
+    });
+    await syncNow();
+    const { meta, profile } = townStorage.get(id, account.id);
+    expect(meta.missing).toBeFalsy();
+    expect(meta.conflict).toBeFalsy();
+    expect(meta.dirty).toBe(true);
+    expect(meta.pending).toEqual(waiting);
+    expect(profile.town.coins).toBe(8);
+    expect(cloud.account).toBeNull();
+  }
+  expect(sent).toEqual([]);
+});
+
+it.each(['attachLocal', 'createAccountTown'])(
+  'puts no town of this account on another one: %s',
+  async (action) => {
+    const { profile, sent, server } = await openAs();
+    const service = await import('../src/services/cloudProfile');
+    server.session = 'account-b';
+    // Even with the other account's token in this tab.
+    cloud.csrf = 'csrf-b';
+    await expect(service[action]('My Town', profile)).rejects.toMatchObject({ status: 409 });
+    expect(sent).toEqual([]);
+    // Nothing is lost: the same request goes out again under the right account.
+    if (action === 'createAccountTown')
+      expect(townStorage.state().creation.body.name).toBe('My Town');
+    else expect(townStorage.active().meta.attachment.body.name).toBe('My Town');
+  },
+);
+
+it('neither shows nor changes the favourites and visits of another account', async () => {
+  const { sent } = await openAs('account-b');
+  const { favouriteVillages, setFavourite, drawVillages } =
+    await import('../src/services/townDirectory');
+  const { loadVisitorProfile } = await import('../src/services/visitorApi');
+  for (const act of [
+    favouriteVillages,
+    () => setFavourite('town', false),
+    () => drawVillages('page=1'),
+    loadVisitorProfile,
+  ]) {
+    configureSync({});
+    cloud.csrf = 'csrf-a';
+    await expect(act()).rejects.toMatchObject({ status: 409 });
+    expect(cloud.csrf).toBe('');
+  }
+  expect(sent).toEqual([]);
+  // A share link has no account open and visits as whoever is signed in.
+  expect(cloud.account).toBeNull();
+  await loadVisitorProfile();
+  expect(sent).toEqual(['GET account/profile on account-b']);
+});
+
+it('drops a reply that was on its way when another tab signed in', async () => {
+  const { server } = await openAs();
+  const { favouriteVillages } = await import('../src/services/townDirectory');
+  const answer = fetch.getMockImplementation();
+  fetch.mockImplementationOnce(async (...call) => {
+    const reply = await answer(...call);
+    server.session = 'account-b';
+    townStorage.account({ id: 'account-b' }, true);
+    return { ...reply, json: async () => ({ entries: [], csrf: 'csrf-b' }) };
+  });
+  await expect(favouriteVillages()).rejects.toThrow('The account changed');
+  expect(cloud.csrf).toBe('csrf-a');
+  // Nor does this tab send anything more for the account it still shows.
+  fetch.mockClear();
+  await expect(favouriteVillages()).rejects.toThrow('The account changed');
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it('saves a town marked missing again once the account lists it', async () => {
+  const { id, account, server } = await openAs();
+  const { refreshAccount } = await import('../src/services/cloudProfile');
+  const { townCoordinator } = await import('../src/services/townCoordinator');
+  townStorage.select(id, account.id);
+  await townCoordinator.acquire(townStorage.selectedKey());
+  progress(8);
+  const lose = () =>
+    townStorage.mutate(id, account.id, (r) => {
+      r.meta.missing = true;
+    });
+  lose();
+  await refreshAccount();
+  await new Promise((resolve) => setTimeout(resolve));
+  // Deleted for good: the account does not list it.
+  expect(townStorage.activeMeta().missing).toBe(true);
+  server.towns = [{ townId: id }];
+  await refreshAccount();
+  await vi.waitFor(() => expect(townStorage.activeMeta().missing).toBe(false));
+  expect(townStorage.activeMeta().dirty).toBe(true);
+  // Lost while the account is being read, as by a deletion here: that read is older.
+  const answer = fetch.getMockImplementation();
+  fetch.mockImplementationOnce((...call) => {
+    lose();
+    return answer(...call);
+  });
+  await refreshAccount();
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(townStorage.activeMeta().missing).toBe(true);
+  await townCoordinator.release();
+});

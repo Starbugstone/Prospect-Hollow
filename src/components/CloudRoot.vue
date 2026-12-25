@@ -162,6 +162,7 @@
   />
   <CommunityPanel
     v-if="communityOpen && cloud.account"
+    :key="cloud.account.id"
     @close="communityOpen = false"
     @share="openSharing"
   />
@@ -183,6 +184,7 @@ import { useGameStore } from '../stores/gameStore';
 import {
   cloud,
   configureSync,
+  missedSession,
   refreshAccount,
   syncNow,
   cacheTown,
@@ -531,17 +533,10 @@ function followStoredAccount() {
       cloud.error = error.message;
     });
 }
-// A frozen or suspended tab may have missed the storage event of another tab's sign-in.
-function missedAccountChange() {
-  try {
-    return townStorage.auth().account?.id !== cloud.account?.id;
-  } catch {
-    return false; // Without readable storage there is no account to follow.
-  }
-}
 function resume() {
   if (document.hidden) return;
-  if (missedAccountChange()) followStoredAccount();
+  // A frozen or suspended tab may have missed the storage event of another tab's sign-in.
+  if (missedSession()) followStoredAccount();
   if (!cloud.account || cloud.sessionExpired || !canSync()) return;
   scheduler.resume();
   // Check only on return, at most once per minute, never on every local checkpoint or
@@ -553,7 +548,9 @@ function resume() {
   }
 }
 function fromOtherTab(event) {
-  if (event.key === ACCOUNT_KEY || event.key === null) followStoredAccount();
+  // A tab that left the stored account only follows another sign-in.
+  if ((event.key === ACCOUNT_KEY || event.key === null) && (cloud.account || missedSession()))
+    followStoredAccount();
   // Another town's writes never reload this renderer or schedule its uploads.
   cloud.storageVersion++;
   if (!cloud.busy) updateSaveStatus();

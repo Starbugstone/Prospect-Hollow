@@ -1319,7 +1319,7 @@
               'name': 'X-Account-Id',
               'in': 'header',
               'required': false,
-              'description': 'The account the page shows. Any signed-in request may name it. The server refuses the request with 409 account_changed when the session belongs to another account; without the header it acts on the account of the session.',
+              'description': 'The account the page shows. The web game names it on every signed-in request; the app, whose session no other tab shares, does not. The server refuses the request with 409 account_changed when the session belongs to another account; without the header it acts on the account of the session.',
               'schema': { 'type': 'string' },
             },
         },

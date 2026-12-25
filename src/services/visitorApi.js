@@ -1,7 +1,8 @@
-import { accountRequest, request } from './cloudProfile';
+import { accountRequest, cloud, request } from './cloudProfile';
 
-// Who is visiting: whoever is signed in now, without an account loaded on this page.
-export const loadVisitorProfile = () => request('account/profile', undefined, 'GET', true);
+// Who is visiting: the account of the open game, or on a share link whoever is signed in.
+export const loadVisitorProfile = () =>
+  request('account/profile', undefined, 'GET', true, cloud.account?.id);
 // The public profile of the account whose Mayor's Office is open.
 export const loadPublicProfile = (account) => accountRequest(account, 'account/profile');
 export const savePublicProfile = (account, profile) =>

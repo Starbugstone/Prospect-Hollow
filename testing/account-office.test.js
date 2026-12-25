@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ESLint } from 'eslint';
 import AccountPanel from '../src/components/account/AccountPanel.vue';
 import { cloud, configureSync, refreshAccount } from '../src/services/cloudProfile';
 import { townStorage } from '../src/services/townStorage';
@@ -13,7 +12,9 @@ import {
 
 // The Mayor's Office shows one account. Another tab may sign in to a different one while it
 // is open: the browser's session is then that account's, and any reply carries its CSRF token.
-vi.mock('../src/components/account/AccountSignIn.vue', () => ({ default: { render: () => null } }));
+vi.mock('../src/components/account/AccountSignIn.vue', () => ({
+  default: { render: () => 'Sign-in form' },
+}));
 vi.mock('../src/components/account/TownSlots.vue', () => ({ default: { render: () => null } }));
 vi.mock('../src/components/account/TownManage.vue', () => ({ default: { render: () => null } }));
 vi.mock('../src/components/account/DeviceCopies.vue', () => ({ default: { render: () => null } }));
@@ -21,7 +22,7 @@ vi.mock('../src/services/recoveryStore', () => ({
   recoveryStore: { clearOwner: async () => {}, list: async () => [] },
 }));
 
-let session, sent, root, unmount;
+let session, sent, names, root, unmount;
 const button = (label) =>
   findNode(root, (node) => node.type === 'button' && nodeText(node).includes(label));
 const press = async (label) => {
@@ -54,12 +55,19 @@ beforeEach(async () => {
   vi.stubGlobal('ShadowRoot', class {});
   vi.stubGlobal('location', new URL('https://hollow.test/'));
   sent = [];
-  // The server as it is without the header, so these tests cover the page alone.
+  // Without `names` the server ignores the header, so those tests cover the page alone.
+  names = false;
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url, { method, headers }) => {
       const reply = (data, status = 200) => ({ ok: status < 300, status, json: async () => data });
       const path = url.split('/api/v1/')[1];
+      const named = headers['X-Account-Id'];
+      if (names && named && named !== session)
+        return reply(
+          { error: 'The account changed. Sign in again.', code: 'account_changed' },
+          409,
+        );
       if (method !== 'GET') {
         if (headers['X-CSRF-Token'] !== `csrf-${session}`) return reply({ error: 'Refresh' }, 403);
         sent.push(`${method} ${path} on ${session}`);
@@ -167,29 +175,27 @@ it('saves no public profile, email or download for another account', async () =>
   expect(fetch).not.toHaveBeenCalled();
 });
 
-it('names its account to the server, which refuses a session that changed on the way', async () => {
+it('refuses the account of a page this tab no longer uses', async () => {
   const { loadDataSummary } = await import('../src/services/playerData');
+  // The stored account is still the page's; this tab has moved on.
+  cloud.account = { id: 'account-b' };
   fetch.mockClear();
-  await loadDataSummary('account-a');
-  expect(fetch.mock.calls[0][1].headers['X-Account-Id']).toBe('account-a');
+  await expect(loadDataSummary('account-a')).rejects.toThrow('The account changed');
+  expect(fetch).not.toHaveBeenCalled();
 });
 
-it('rejects an account request that names no account', async () => {
-  const eslint = new ESLint();
-  const reported = async (code) =>
-    (await eslint.lintText(code, { filePath: 'src/services/sample.js' }))[0].messages.filter(
-      ({ ruleId }) => ruleId === 'no-restricted-syntax',
-    ).length;
-  const lines = [
-    "request('account/export');",
-    "request('auth/revoke-all', {});",
-    "request('account/profile', profile, 'PATCH');",
-    "request('account', { confirmation }, 'DELETE');",
-  ];
-  expect(await reported(lines.join('\n'))).toBe(lines.length);
-  expect(
-    await reported(
-      "request('account');\nrequest('account/profile', undefined, 'GET', true);\nrequest('account/email/confirm', { token }, 'POST', true);",
-    ),
-  ).toBe(0);
-}, 30000);
+it('offers the sign-in form when the server says the session is another account’s', async () => {
+  // The other tab's sign-in reached the browser's cookie, not yet the stored account.
+  session = 'account-b';
+  names = true;
+  const stored = townStorage.auth();
+  await press('Devices');
+  await press('Sign out on every device');
+  expect(sent).toEqual([]);
+  expect(cloud.account).toBeNull();
+  expect(nodeText(root)).toContain('Sign-in form');
+  expect(nodeText(root)).toContain('The account changed. Sign in again.');
+  expect(nodeText(root)).not.toContain('Mayor account-a');
+  // Every tab's account stays: the sign-in that replaced it is about to be stored.
+  expect(townStorage.auth()).toEqual(stored);
+});
