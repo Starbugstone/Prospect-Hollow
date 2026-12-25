@@ -1,29 +1,40 @@
 import { CHEST_DROPS, COIN_TIERS, rewardArt } from '../../data/rewards';
 
-// One download per page, and its failure lasts until the page is reloaded. Asking again
-// would open the puzzle without its styles: Vite does not fetch a failed stylesheet twice
-// and reports the second try as loaded. The mine then offers "Reload the game".
+// One download shared by everyone who asks. After a lost connection the next request tries
+// again, but a failed stylesheet lasts until the page is reloaded: Vite does not fetch it
+// twice and reports the second try as loaded, so the puzzle would open without its styles.
+const STYLES_FAILED = /unable to preload css/i;
 export function sharedLoader(importer) {
   let pending;
-  return () => (pending ??= importer());
+  return () =>
+    (pending ??= importer().catch((error) => {
+      if (!STYLES_FAILED.test(error?.message)) pending = null;
+      throw error;
+    }));
 }
+const loadCanvas = sharedLoader(() => import('../../components/BoardCanvas.vue'));
 export const loadVictory = sharedLoader(() => import('../../components/VictoryModal.vue'));
 
-// Held, so the reel and the results show them again without a request. The board does not
-// wait for them: a missing picture must not keep the mine closed.
+// Held, so the reel and the results show them again without a request. They follow the code
+// and nothing waits for them; the next puzzle asks again for one that failed.
 const pictures = new Map();
 function loadPrizePictures() {
-  for (const src of new Set([...CHEST_DROPS, ...COIN_TIERS].map(rewardArt)))
-    pictures.set(src, Object.assign(new Image(), { src }));
+  for (const src of [...CHEST_DROPS, ...COIN_TIERS].map(rewardArt)) {
+    if (pictures.has(src)) continue;
+    const picture = new Image();
+    picture.fetchPriority = 'low';
+    picture.onerror = () => pictures.delete(src);
+    picture.src = src;
+    pictures.set(src, picture);
+  }
 }
 // The chest opening and results come with the board: a puzzle never starts without the
 // screen that ends it, and a player who loses the connection still gets their chests.
-export const loadBoard = sharedLoader(async () => {
-  const code = Promise.all([import('../../components/BoardCanvas.vue'), loadVictory()]);
+export async function loadBoard() {
+  const [board] = await Promise.all([loadCanvas(), loadVictory()]);
   loadPrizePictures();
-  const [board] = await code;
   return board;
-});
+}
 export function prefetchBoard() {
   return loadBoard().catch(() => {});
 }

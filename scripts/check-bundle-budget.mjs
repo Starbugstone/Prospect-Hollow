@@ -46,6 +46,32 @@ const firstFiles = [...startup.matchAll(/(?:href|src)="\/assets\/([^"]+\.(?:js|c
 );
 if (!firstFiles.some((file) => file.endsWith('.js')))
   failures.push(`${directory}/index.html links no script: the budget would measure nothing`);
+// Vite asks for a stylesheet once per page and counts one that failed as loaded the next time
+// (src/game/phaser/loadBoard.js). One shared with another view could fail there first and be
+// missing in the mine or its results, so those views only have styles of their own.
+const BOARD_VIEWS = ['BoardCanvas', 'VictoryModal'];
+const lazyStyles = new Map();
+for (const file of await readdir(path.join(directory, 'assets'))) {
+  if (!file.endsWith('.js')) continue;
+  const source = await readFile(path.join(directory, 'assets', file), 'utf8');
+  const files = JSON.parse(source.match(/__vite__mapDeps=.*?m\.f=(\[[^\]]*\])/)?.[1] ?? '[]');
+  for (const [, chunk, needs] of source.matchAll(
+    /import\("\.\/([^"]+\.js)"\),__vite__mapDeps\(\[([\d,]*)\]\)/g,
+  )) {
+    const styles = needs.split(',').map((index) => path.basename(files[index] ?? ''));
+    lazyStyles.set(
+      chunkName(chunk),
+      styles.filter((style) => style.endsWith('.css') && !firstFiles.includes(style)),
+    );
+  }
+}
+for (const view of BOARD_VIEWS)
+  if (!lazyStyles.has(view)) failures.push(`${view} is no longer a view loaded on demand`);
+for (const [view, styles] of lazyStyles)
+  if (!BOARD_VIEWS.includes(view))
+    for (const style of styles)
+      if (BOARD_VIEWS.some((own) => lazyStyles.get(own)?.includes(style)))
+        failures.push(`${style} is shared by the mine and ${view}: move it to src/styles`);
 let firstDownload = gzipSync(startup, { level: 9 }).length;
 for (const file of firstFiles)
   firstDownload += gzipSync(await readFile(path.join(directory, 'assets', file)), {

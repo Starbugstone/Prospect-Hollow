@@ -1,5 +1,10 @@
 <template>
-  <section class="game-view-status" :role="failed ? 'alert' : 'status'" :aria-busy="!failed">
+  <section
+    class="game-view-status"
+    :class="{ 'is-cover': cover }"
+    :role="failed ? 'alert' : 'status'"
+    :aria-busy="!failed"
+  >
     <img src="/art/amethyst.svg" alt="" />
     <h2>{{ t(failed ? 'This view could not load' : label) }}</h2>
     <p>
@@ -16,7 +21,11 @@
 </template>
 <script setup>
 import { t } from '../i18n';
-defineProps({ label: { type: String, default: 'Loading your town…' }, failed: Boolean });
+defineProps({
+  label: { type: String, default: 'Loading your town…' },
+  failed: Boolean,
+  cover: Boolean,
+});
 const reload = () => location.reload();
 </script>
 <style>
@@ -31,6 +40,12 @@ const reload = () => location.reload();
   padding: 2rem;
   color: #294139;
   background: #f6f1e6;
+}
+.game-view-status.is-cover {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  overflow: auto;
 }
 .game-view-status img {
   width: 2.7rem;

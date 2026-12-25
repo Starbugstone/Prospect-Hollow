@@ -97,9 +97,9 @@
         :size="anchor.collection.size ?? 1"
         :data-town-plot="anchor.id"
         :style="{ translate: labelTranslate(anchor.collection) }"
-        @focus="anchor.id === 'mine' && prefetchBoard()"
-        @pointerenter="anchor.id === 'mine' && prefetchBoard()"
-        @pointerdown="anchor.id === 'mine' && prefetchBoard()"
+        @focus="warmMine(anchor.id)"
+        @pointerenter="warmMine(anchor.id)"
+        @pointerdown="warmMine(anchor.id)"
         @click="chooseLabel(anchor.id, $event)"
       />
     </div>
@@ -135,9 +135,9 @@
         :aria-label="plotLabel(anchor.id)"
         :title="placeName(anchor.id)"
         :aria-pressed="anchor.id === 'mine' ? undefined : anchor.id === selected"
-        @focus="anchor.id === 'mine' && prefetchBoard()"
-        @pointerenter="anchor.id === 'mine' && prefetchBoard()"
-        @pointerdown="anchor.id === 'mine' && prefetchBoard()"
+        @focus="warmMine(anchor.id)"
+        @pointerenter="warmMine(anchor.id)"
+        @pointerdown="warmMine(anchor.id)"
         @click="chooseLabel(anchor.id, $event)"
       />
     </div>
@@ -810,6 +810,10 @@ function retryGraphics() {
   resetSceneState();
   return recovery.retry();
 }
+// Visitors of a shared town never enter its mine.
+function warmMine(id = 'mine') {
+  if (id === 'mine' && !props.readOnly) prefetchBoard();
+}
 async function initialize() {
   if (
     scene ||
@@ -855,7 +859,7 @@ async function initialize() {
         scheduleWork(
           (function* () {
             yield;
-            prefetchBoard();
+            warmMine();
             const next = ERAS[ERAS.findIndex((era) => era.id === props.town.era) + 1];
             if (next?.enabled) loadFamilies(requiredFamilies({ ...props.town, era: next.id }));
             if (navigator.userActivation?.hasBeenActive) prepareAudio(settings);

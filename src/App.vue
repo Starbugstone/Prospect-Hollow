@@ -335,8 +335,8 @@ const TownView = asyncGameView(
   () => import('./components/town/TownView.vue'),
   'Loading your village…',
 );
-import { loadVictory } from './game/phaser/loadBoard';
-const VictoryModal = asyncGameView(loadVictory, 'Loading your mine…');
+import { loadVictory, prefetchBoard } from './game/phaser/loadBoard';
+const VictoryModal = asyncGameView(loadVictory, 'Loading your mine…', { cover: true });
 import BoardHost from './components/BoardHost.vue';
 import { performanceMark } from './game/PresentationWork';
 import TownDialog from './components/town/TownDialog.vue';
@@ -515,6 +515,7 @@ const enterMine = (id, mode) => {
   returnToMuseum.value = false;
   mobileDetailsOpen.value = false;
   game.startLevel(id, mode);
+  prefetchBoard();
   campaign.markTipSeen('mine');
   window.scrollTo({ top: 0, behavior: 'instant' });
 };

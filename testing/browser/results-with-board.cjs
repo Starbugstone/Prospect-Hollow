@@ -3,9 +3,13 @@
 // chests and reads the results, in English and French, with and without reduced motion. It
 // fails when a script, style, font or picture is requested after the win, when a prize has no
 // picture, when a frame after the win shows a loading state or an unstyled screen, or when a
-// chest sound is missing. It also blocks the results download while the village loads the
-// board early: the mine must then offer "Reload the game" before play, even if the
-// connection is back. A connection lost before the pictures arrive is not covered.
+// chest sound is missing. It follows the focus and the chapter gift's styles, and returns to
+// the village, where an honour earned in the puzzle must be announced.
+// It also blocks the results download while the village loads the board early. Once the
+// connection is back, the mine must open after a failed script and offer "Reload the game"
+// after a failed stylesheet; without a connection it offers the reload too. Last, a puzzle
+// that arrives from another window already won must show one notice until its results load.
+// A connection lost before the pictures arrive is not covered.
 // Run it on a production build: serve `dist` with `vite preview` in place of the dev server in
 // docs/deep-mine-levels.md#board-motion-check. ONLY=lost-phone-fr runs one case. Captures and
 // each case's computed styles, for comparing two builds, go to CAPTURES.
@@ -26,18 +30,17 @@ const desktop = { width: 1280, height: 800 };
 const phone = { width: 412, height: 732 };
 const french = { locale: 'fr-FR' };
 const still = { reducedMotion: 'reduce' };
+const SCRIPT = /\/assets\/VictoryModal-[^/]+\.js$/;
+const STYLE = /\/assets\/VictoryModal-[^/]+\.css$/;
 const CASES = [
   { name: 'slow-desktop', viewport: desktop, connection: 'slow' },
   { name: 'slow-phone-fr-reduced', viewport: phone, connection: 'slow', ...french, ...still },
   { name: 'lost-phone-fr', viewport: phone, connection: 'lost', ...french },
   { name: 'lost-desktop-reduced', viewport: desktop, connection: 'lost', ...still },
-  { name: 'blocked-script', viewport: phone, block: /\/assets\/VictoryModal-[^/]+\.js$/ },
-  {
-    name: 'blocked-style-fr',
-    viewport: phone,
-    block: /\/assets\/VictoryModal-[^/]+\.css$/,
-    ...french,
-  },
+  { name: 'dropout-script', viewport: phone, block: SCRIPT, back: true, opens: true },
+  { name: 'blocked-script', viewport: phone, block: SCRIPT },
+  { name: 'dropout-style-fr', viewport: phone, block: STYLE, back: true, ...french },
+  { name: 'arrives-won-fr', viewport: phone, arrives: true, ...french },
 ].filter(({ name }) => !process.env.ONLY || process.env.ONLY.split(',').includes(name));
 
 const boardReady = (page) =>
@@ -54,20 +57,25 @@ async function enterMine(page) {
   await page.locator('.town-tab-mine').click({ timeout: 90000 });
 }
 
-async function blocked(page, { name, block, locale }) {
+async function blocked(page, { name, block, locale, back, opens }) {
   let refused = 0;
   await page.route(block, (route) => {
     refused++;
     return route.abort();
   });
   await page.goto(`${testOrigin()}/play`, { timeout: 90000 });
-  // The village loads the board early; the connection is back before the player enters.
+  // The village loads the board early; for a dropout the connection then comes back.
   await page.locator('.town-tab-mine').waitFor({ timeout: 90000 });
   for (let i = 0; i < 300 && !refused; i++) await page.waitForTimeout(200);
   assert(refused > 0, `${name}: nothing was blocked`);
   await page.waitForTimeout(500);
-  await page.unroute(block);
+  if (back) await page.unroute(block);
   await enterMine(page);
+  if (opens) {
+    await boardReady(page);
+    assert.equal(await page.locator('.game-view-status').count(), 0);
+    return { name, refused };
+  }
   const status = page.locator('.board-frame .game-view-status[role=alert]');
   await status.waitFor({ timeout: 30000 });
   const game = await page.evaluate(() => {
@@ -76,6 +84,7 @@ async function blocked(page, { name, block, locale }) {
   });
   assert.deepEqual(game, { board: false, moves: 0, levelCleared: false }, `${name}: play began`);
   await page.screenshot({ path: `${OUTPUT}/${name}.png` });
+  if (!back) await page.unroute(block);
   await status
     .getByRole('button', { name: locale ? 'Recharger le jeu' : 'Reload the game' })
     .click();
@@ -86,16 +95,28 @@ async function blocked(page, { name, block, locale }) {
 }
 
 // Every computed style in the dialog, so two builds can be compared element by element.
-const computedStyles = (page) =>
-  page.evaluate(() =>
-    [...document.querySelectorAll('dialog[open], dialog[open] *')].map((node) => {
-      const style = getComputedStyle(node);
-      return [
-        `${node.tagName}.${node.getAttribute('class') ?? ''}`,
-        Object.fromEntries([...style].map((key) => [key, style.getPropertyValue(key)])),
-      ];
-    }),
+const computedStyles = (page, root = 'dialog[open]') =>
+  page.evaluate(
+    (root) =>
+      [...document.querySelectorAll(`${root}, ${root} *`)].map((node) => {
+        const style = getComputedStyle(node);
+        return [
+          `${node.tagName}.${node.getAttribute('class') ?? ''}`,
+          Object.fromEntries([...style].map((key) => [key, style.getPropertyValue(key)])),
+        ];
+      }),
+    root,
   );
+// The chapter gift's stamps are small bars in a row; unstyled they collapse into text.
+async function journeyStyled(page, name, place) {
+  const trail = page.locator(`${place} .journey-trail`);
+  await trail.waitFor();
+  const found = await trail.evaluate((node) => ({
+    row: getComputedStyle(node).display,
+    stamp: getComputedStyle(node.querySelector('.journey-stamps i')).borderRadius,
+  }));
+  assert.deepEqual(found, { row: 'flex', stamp: '5px' }, `${name}: chapter gift in ${place}`);
+}
 
 async function won(page, { name, connection, reducedMotion }) {
   const context = page.context();
@@ -153,6 +174,8 @@ async function won(page, { name, connection, reducedMotion }) {
         game.syncRunClock(false);
         game.board = game.board.map((gem) => (gem?.type === 'relic' ? null : gem));
         Object.assign(game, { remainingLayers: 0, oreOrders: [] });
+        // Enough for the first ruby honour, which the village announces afterwards.
+        game.honourTally.gems = { ...game.honourTally.gems, ruby: 500 };
         const frames = [];
         const start = performance.now();
         game.completeLevel();
@@ -178,6 +201,11 @@ async function won(page, { name, connection, reducedMotion }) {
   const styles = { closed: await computedStyles(page) };
   await page.screenshot({ path: `${OUTPUT}/${name}-1-closed.png` });
 
+  const focused = (selector) =>
+    page.waitForFunction((selector) => document.activeElement?.matches(selector), selector, {
+      timeout: 5000,
+    });
+  await focused('.chest-trigger');
   const chests = await page.evaluate(() => window.stores().get('game').levelRewards.length);
   assert(chests > 0, `${name}: no chest was won`);
   for (let index = 0; index < chests; index++) {
@@ -194,14 +222,32 @@ async function won(page, { name, connection, reducedMotion }) {
       styles.opened = await computedStyles(page);
       await page.screenshot({ path: `${OUTPUT}/${name}-2-opened.png` });
     }
+    await focused('.slot-machine');
     await page.locator('.slot-machine').click();
   }
-  await page.locator('#victory-title').waitFor();
+  await focused('#victory-title');
   await page.waitForTimeout(700);
   styles.results = await computedStyles(page);
+  await journeyStyled(page, name, 'dialog[open]');
   await page.screenshot({ path: `${OUTPUT}/${name}-3-results.png` });
+  const cues = await page.evaluate(() => [...window.cues]);
+  const lateAfterWin = [...late];
+
+  // Back in the village, over the restored connection.
+  await context.setOffline(false);
+  await page.locator('.result-destinations button').last().click();
+  await page.locator('.honour-toast').first().waitFor({ timeout: 60000 });
+  const announced = await page.evaluate(() =>
+    Object.entries(window.stores().get('campaign').honours.earned)
+      .filter(([, entry]) => entry.announced)
+      .map(([id]) => id),
+  );
+  assert(announced.includes('gem-ruby-bronze'), `${name}: announced ${announced}`);
+  await page.screenshot({ path: `${OUTPUT}/${name}-4-village.png` });
+  await page.locator('.town-tab-build').click();
+  await journeyStyled(page, name, '.town-build-next');
+  styles.village = await computedStyles(page, '.town-build-next .journey-trail');
   fs.writeFileSync(`${OUTPUT}/${name}-styles.json`, JSON.stringify(styles));
-  const cues = await page.evaluate(() => window.cues);
   const expected = reducedMotion
     ? ['chest-charge', 'jackpot']
     : ['chest-charge', 'chest-open', 'reel-tick', 'jackpot'];
@@ -210,8 +256,55 @@ async function won(page, { name, connection, reducedMotion }) {
     Array.from({ length: chests }, () => expected).flat(),
     `${name}: chest sounds`,
   );
-  assert.deepEqual(late, [], `${name}: requested after the win`);
+  assert.deepEqual(lateAfterWin, [], `${name}: requested after the win`);
   return { name, chests, firstFrameMs: frames[0].ms, cues: cues.length };
+}
+
+// A puzzle won in another window: this one restores it while its results still download.
+async function arrivesWon(page, { name }) {
+  await page.goto(`${testOrigin()}/play`, { timeout: 90000 });
+  await enterMine(page);
+  await boardReady(page);
+  const snapshot = await page.evaluate(() => {
+    const game = window.stores().get('game');
+    game.board = game.board.map((gem) => (gem?.type === 'relic' ? null : gem));
+    Object.assign(game, { remainingLayers: 0, oreOrders: [] });
+    game.completeLevel();
+    return game.captureHandoff();
+  });
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  await page.route(SCRIPT, (route) => held.then(() => route.continue()));
+  await page.reload({ timeout: 90000 });
+  await page.locator('.town-tab-mine').waitFor({ timeout: 90000 });
+  const notices = await page.evaluate(
+    (snapshot) =>
+      new Promise((resolve) => {
+        window.stores().get('game').restoreHandoff(snapshot);
+        const seen = [];
+        const look = () => {
+          seen.push(
+            [...document.querySelectorAll('.game-view-status')].map((node) => {
+              const { width, height } = node.getBoundingClientRect();
+              return width === innerWidth && height === innerHeight;
+            }),
+          );
+          if (seen.length < 40) requestAnimationFrame(look);
+          else resolve(seen);
+        };
+        requestAnimationFrame(look);
+      }),
+    snapshot,
+  );
+  assert(
+    notices.every((covers) => covers.length === 1 && covers[0]),
+    `${name}: ${JSON.stringify(notices)}`,
+  );
+  await page.screenshot({ path: `${OUTPUT}/${name}.png` });
+  release();
+  await page.locator('dialog[open] .chest-trigger, dialog[open] #victory-title').first().waitFor();
+  assert.equal(await page.locator('.game-view-status').count(), 0);
+  return { name };
 }
 
 async function check(browser, entry) {
@@ -221,11 +314,17 @@ async function check(browser, entry) {
     context.setDefaultTimeout(30000);
     const profile = playedProfile(LEVEL);
     profile.town = { tourSeen: true, constructionTipSeen: true, coins: 100 };
-    await context.addInitScript(preparePage, { profile });
+    await context.addInitScript(preparePage, {});
+    // Written once, so a reload finds the game's own save.
+    await context.addInitScript((save) => {
+      if (sessionStorage.getItem('seeded')) return;
+      sessionStorage.setItem('seeded', '1');
+      localStorage.setItem('crystal-cascade-profile-v3', JSON.stringify(save));
+    }, profile);
     const page = await context.newPage();
     // The API is absent on a bare server, so only page errors count.
     const errors = pageErrors(page, { consoleErrors: false });
-    const result = await (entry.block ? blocked : won)(page, entry);
+    const result = await (entry.block ? blocked : entry.arrives ? arrivesWon : won)(page, entry);
     if (!entry.block) assert.deepEqual(errors, [], `${entry.name}: page errors`);
     return result;
   } finally {
