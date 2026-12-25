@@ -571,7 +571,7 @@
       />
       <TownMoreMenu
         v-else-if="dialogMode === 'more'"
-        :can-replay="campaign.canReplay"
+        :can-replay="campaign.hasMuseum"
         :shared-towns="!!cloudAccount?.signedIn.value"
         :muted="muted"
         :honours="honourMenu"
@@ -866,7 +866,9 @@ const currentTab = computed(
     })[dialogMode.value] ?? 'village',
 );
 const mineLabel = computed(() =>
-  campaign.newLevelsLeft ? t('Mine · {level}', { level: campaign.nextLevel }) : t('Museum'),
+  campaign.newLevelsLeft
+    ? t('Mine · {level}', { level: campaign.nextLevel })
+    : t(campaign.hasMuseum ? 'Museum' : 'Play again'),
 );
 // A new town follows the tutorial; outside it, an empty town and finished constructions
 // are pointed to Build.
@@ -1682,8 +1684,7 @@ function goMining() {
   collection.value = null;
   closeDialog();
   if (campaign.newLevelsLeft) emit('mine');
-  else if (campaign.canReplay) museumOpen.value = true;
-  else selectBuilding('museum');
+  else museumOpen.value = true;
 }
 // The Build tab's wording of the shared building status.
 const plotStatus = (place) => buildingStatus(town.value, place.id, { context: 'list' }).text;
