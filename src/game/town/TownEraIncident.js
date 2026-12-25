@@ -17,7 +17,7 @@ import { BRIDGE, RIVER, riverDistance } from './TownRiver';
 import { PLOTS, plotStreet, routeGraph, routeOnGraph } from './TownLayout';
 import { clamp01, smooth01 } from './TownMath';
 import { smokePuff } from './TownAtmosphere';
-import { buildEffect } from './TownEffect';
+import { buildEffect, discardEffect } from './TownEffect';
 
 export const INCIDENT_DURATION = 18;
 export const INCIDENT_SPEED = INCIDENT_BEATS / INCIDENT_DURATION;
@@ -693,7 +693,7 @@ export class TownEraIncident {
     this.playCues(time);
     this.warmup.step();
     if (time >= INCIDENT_BEATS) {
-      this.dispose();
+      discardEffect(this);
       this.onComplete();
       return true;
     }

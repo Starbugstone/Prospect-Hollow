@@ -602,6 +602,8 @@ const recovery = useGraphicsRecovery({
   release: () => {
     const lost = scene;
     scene = null;
+    // The name of a tapped settler goes with the scene that drew it.
+    emit('villager-label', null);
     return lost;
   },
   restart: () => start(),

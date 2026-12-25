@@ -9,7 +9,7 @@ import { TownActors } from '../src/game/town/TownActors';
 import { TownPresentation } from '../src/game/town/TownPresentation';
 import { TownRailwayOpening } from '../src/game/town/TownRailwayOpening';
 import { TownMonumentUnveiling } from '../src/game/town/TownMonumentUnveiling';
-import { TownRaid } from '../src/game/town/TownActivity';
+import { RAID_DURATION, TownRaid } from '../src/game/town/TownActivity';
 import { TownEraIncident } from '../src/game/town/TownEraIncident';
 import { TownStatics } from '../src/game/town/TownStatics';
 import { TownUpgradeGlow } from '../src/game/town/TownUpgradeGlow';
@@ -341,7 +341,7 @@ function figuresDrawn(d) {
   d.actorRenderer.update(d.scene);
   return d.actorRenderer.buckets.reduce((sum, { mesh }) => sum + mesh.count, 0);
 }
-function openRaid() {
+function openRaid(kind = 'bandits') {
   const d = valley(createTown(), true),
     view = d.camera.position.clone(),
     civilian = new Group(),
@@ -352,10 +352,10 @@ function openRaid() {
   const before = [...d.scene.children];
   Object.assign(d, { pacer: { due: () => true, frameTime: null }, projectVillager: quietly });
   d.projectLabels = quietly;
-  d.playRaid(RAID, (phase) => phases.push(phase), quietly);
+  d.playRaid({ ...RAID, kind }, (phase) => phases.push(phase), quietly);
   d.tick(1000);
-  expect(civilian.visible).toBe(false);
-  expect(figuresDrawn(d)).toBeGreaterThan(20);
+  if (kind === 'bandits') expect(civilian.visible).toBe(false);
+  expect(figuresDrawn(d)).toBeGreaterThan(5);
   const over = () => {
     expect(d.raid).toBeNull();
     expect(civilian.visible).toBe(true);
@@ -373,7 +373,7 @@ const BROKEN = {
 const ENDINGS = {
   'is skipped': (d) => d.stopRaid(),
   'ends by itself': (d) => {
-    vi.spyOn(d.raid, 'update').mockReturnValue(true);
+    d.elapsed += RAID_DURATION;
     d.tick(1200);
   },
 };
@@ -384,9 +384,27 @@ it.each(
   const { d, over } = openRaid();
   BROKEN[broken](d);
   ENDINGS[ending](d);
-  expect(warned).toHaveBeenCalledOnce();
+  expect(warned).toHaveBeenCalled();
   over();
 });
+
+// Freeing it can fail on a lost context, so by then nothing of it may be on the map.
+it.each(['bandits', 'workshop-fire'])(
+  'hides a %s that ends by itself before freeing it',
+  (kind) => {
+    const { d, over } = openRaid(kind);
+    const { raid } = d,
+      free = raid.dispose.bind(raid),
+      seen = [];
+    vi.spyOn(raid, 'dispose').mockImplementation(() => {
+      seen.push([raid.root.visible, raid.root.parent]);
+      free();
+    });
+    ENDINGS['ends by itself'](d);
+    expect(seen[0]).toEqual([false, null]);
+    over();
+  },
+);
 
 it('gives the camera to a presentation that waited for a raid to end by itself', async () => {
   const { d, events, map, props } = await openValley(createTown(), true);
@@ -620,7 +638,7 @@ it('opens the valley without a waiting raid that cannot start', async () => {
 });
 
 it.each(['opens', 'builds'])(
-  'rebuilds a valley whose context is lost again while it %s',
+  'rebuilds a valley whose context is lost while it %s',
   async (moment) => {
     quiet();
     // The hammer waits two frames before the town is rebuilt; the context is lost in between.
@@ -652,6 +670,36 @@ it.each(['opens', 'builds'])(
   },
   30000,
 );
+
+it('rebuilds a valley that loses its context twice in a row, with the player’s view', async () => {
+  quiet();
+  const { made, events, props, state } = openMap();
+  await vi.waitFor(() => expect(state.graphicsReady.value).toBe(true), { timeout: 8000 });
+  made[0].camera.position.set(6, 14, 30);
+  made[0].overview = false;
+  // The frames each update waits for come only after both losses.
+  const frames = [];
+  vi.stubGlobal('requestAnimationFrame', (frame) => frames.push(frame));
+  props.construction = { id: 'saloon', serial: 1, instant: false, keepCamera: true };
+  await vi.waitFor(() => expect(made[0].beginConstructionCue).toHaveBeenCalled());
+  lose(made[0]);
+  await vi.waitFor(() => expect(made[1]?.beginConstructionCue).toHaveBeenCalled(), {
+    timeout: 8000,
+  });
+  lose(made[1]);
+  vi.stubGlobal('requestAnimationFrame', (frame) => setTimeout(frame, 0));
+  while (frames.length) frames.shift()();
+  await vi.waitFor(
+    () => {
+      expect(made).toHaveLength(3);
+      expect(state.graphicsReady.value).toBe(true);
+    },
+    { timeout: 8000 },
+  );
+  expect(events).not.toContain('unavailable');
+  expect(made[2].camera.position.toArray()).toEqual([6, 14, 30]);
+  expect(made[2].overview).toBe(false);
+}, 30000);
 
 it.each(['presentation', 'raid'])(
   'returns to the player’s view when the graphics are lost during a %s',

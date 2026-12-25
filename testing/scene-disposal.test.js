@@ -26,12 +26,14 @@ it.each([
       },
     },
   });
-  scene.attachInput?.(surface);
+  // Only the Moon's scene listens for taps itself; the valley's belong to its component.
+  if (Map3D === MoonScene) scene.attachInput(surface);
   expect(() => scene.dispose()).toThrow('No context');
   expect(scene.renderer.setAnimationLoop).toHaveBeenCalledExactlyOnceWith(null);
   expect(scene.observer.disconnect).toHaveBeenCalledOnce();
   expect(scene.controls.dispose).toHaveBeenCalledOnce();
   expect(scene.unwatchContext).toHaveBeenCalledOnce();
+  if (Map3D !== MoonScene) return vi.unstubAllGlobals();
   surface.closest = () => ({ dataset: { moonLot: 'moonstoneWorkshop' } });
   for (const type of ['pointerdown', 'pointerup'])
     surface.dispatchEvent(

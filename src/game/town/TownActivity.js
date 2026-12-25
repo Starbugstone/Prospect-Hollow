@@ -8,7 +8,7 @@ import { GARDEN_PARCELS } from '../../data/townGardenDistrict';
 import { pavedTown, motorTraffic } from './TownEvolution';
 import { addRoadSurfaces } from './TownRoads';
 import { motorVehicle, animateVehicle } from './TownVehicles';
-import { buildEffect } from './TownEffect';
+import { buildEffect, discardEffect } from './TownEffect';
 import { incidentScript, phaseAt } from '../../data/townEvents';
 
 // Scratch vectors for the raid's per-frame rope pose.
@@ -468,7 +468,7 @@ export class TownRaid {
     });
     this.warmup.step();
     if (time >= RAID_DURATION * RAID_SPEED) {
-      this.dispose();
+      discardEffect(this);
       this.onComplete();
       return true;
     }
