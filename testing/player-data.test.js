@@ -332,7 +332,7 @@ describe('Mayor’s Office screens', () => {
       summary: { ...summary, lastIpKept: false },
     });
     expect(html).not.toContain('Kept for security.');
-    expect(html.split('Last IP address')[1].slice(0, 80)).toContain('None');
+    expect(html.split('Last IP address')[1].slice(0, 80)).toContain('Not kept');
   });
 
   it('lists what deleting the account loses before asking for the phrase', async () => {

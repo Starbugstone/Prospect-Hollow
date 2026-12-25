@@ -26,7 +26,7 @@
           autocomplete="email"
           maxlength="254"
           required
-          :disabled="busy"
+          :readonly="busy"
       /></label>
       <p class="account-hint">
         {{ t('We email a link to the new address. Your email changes only once you open it.') }}

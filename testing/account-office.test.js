@@ -371,10 +371,12 @@ it('keeps the form while a changed address is on its way', async () => {
   form.props.onSubmit({ preventDefault() {} });
   await vi.waitFor(() => expect(answer).toBeTypeOf('function'));
   await settle();
-  const disabled = () => [field, button('Cancel')].map((node) => !!node.props.disabled);
-  expect(disabled()).toEqual([true, true]);
+  // Not disabled: the field would lose the focus the player needs after a failure.
+  const locked = () => [!!field.props.readonly, !!button('Cancel').props.disabled];
+  expect(locked()).toEqual([true, true]);
+  expect(!!field.props.disabled).toBe(false);
   answer({ ok: false, status: 503, json: async () => ({ error: 'Try again later.' }) });
-  await vi.waitFor(() => expect(disabled()).toEqual([false, false]));
+  await vi.waitFor(() => expect(locked()).toEqual([false, false]));
   expect(field.value).toBe('typed@example.test');
   expect(nodeText(root)).toContain('Try again later.');
 });
@@ -394,6 +396,7 @@ it('keeps the game from reading an address to show it', async () => {
   expect(await lint(card('{{ to }}', "const { 'email': to } = cloud.account;"))).toBe(1);
   expect(await lint(card('{{ data.account.pendingEmailChange }}'))).toBe(1);
   expect(await lint(card('{{ data.activity.lastIpAddress }}'))).toBe(1);
+  expect(await lint(card('{{ form.lastIp }}'))).toBe(1);
   const read = 'export const address = (cloud) => cloud.account.email;\n';
   expect(await lint(read, 'src/composables/useAddress.js')).toBe(1);
   expect(await lint(read, 'src/services/address.js')).toBe(1);
