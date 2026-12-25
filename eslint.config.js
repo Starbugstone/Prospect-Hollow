@@ -73,6 +73,15 @@ export default [
       'no-restricted-imports': [
         'error',
         {
+          // A missing chunk must show a reload, never an empty screen or a dead button.
+          paths: [
+            {
+              name: 'vue',
+              importNames: ['defineAsyncComponent'],
+              message:
+                'Use asyncGameView or asyncGameDialog from src/services/asyncGameView.js, which offer a reload when the download fails.',
+            },
+          ],
           patterns: [
             {
               group: ['three/addons/controls/*', 'three/examples/jsm/controls/*'],
@@ -85,7 +94,11 @@ export default [
     },
   },
   {
-    files: ['src/game/town/TownControls.js'],
+    files: [
+      'src/game/town/TownControls.js',
+      'src/services/asyncGameView.js',
+      'src/services/publicPages.js',
+    ],
     rules: { 'no-restricted-imports': 'off' },
   },
   {

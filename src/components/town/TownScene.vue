@@ -16,9 +16,16 @@
     <!-- While another settlement's map covers the valley, the valley's own controls are
          inert: Tab and Enter reach only the map on screen. -->
     <div v-if="unavailable" class="town-graphics-unavailable" role="alert" :inert="covered">
-      <p>{{ t('The village needs 3D graphics, which could not start on this device.') }}</p>
+      <strong v-if="needsReload">{{ t('This view could not load') }}</strong>
+      <p v-if="needsReload">
+        {{ t('Your saved progress has been kept. Reload the page to try again.') }}
+      </p>
+      <p v-else>{{ t('The village needs 3D graphics, which could not start on this device.') }}</p>
       <span>
-        <button type="button" @click="retryGraphics">{{ t('Try again') }}</button>
+        <button v-if="needsReload" type="button" @click="reloadPage">
+          {{ t('Reload the game') }}
+        </button>
+        <button v-else type="button" @click="retryGraphics">{{ t('Try again') }}</button>
         <button v-if="!readOnly" type="button" @click="$emit('mine')">
           {{ t('Enter the mine') }}
         </button>
@@ -777,7 +784,7 @@ const recovery = useGraphicsRecovery({
   restart: () => initialize(),
   fail: (error) => showUnavailable(error),
 });
-const { canvasVersion } = recovery;
+const { canvasVersion, needsReload } = recovery;
 const recoverGraphics = (error, contextLost = false) =>
   disposed || unavailable.value || recovery.recover(error, contextLost);
 // Without 3D the village cannot be shown: say so and let the player retry. Cinematics
@@ -799,6 +806,7 @@ function showUnavailable(error) {
   if (props.raid) emit('raid-phase', 'The raid has passed');
   console.warn('3D town unavailable.', error);
 }
+const reloadPage = () => location.reload();
 function retryGraphics() {
   unavailable.value = false;
   resetSceneState();
@@ -816,7 +824,7 @@ async function initialize() {
     return;
   initializing = true;
   try {
-    const { TownDiorama } = await import('../../game/town/TownDiorama');
+    const { TownDiorama } = await recovery.load(() => import('../../game/town/TownDiorama'));
     performanceMark('town-module-ready');
     await loadFamilies(requiredFamilies(props.town));
     await loadFootprints(props.town);

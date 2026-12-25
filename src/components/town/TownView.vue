@@ -734,17 +734,7 @@ import { monumentPresentation, pendingPresentation } from '../../data/townPresen
 
 import { motorTraffic, modernTransport } from '../../game/town/TownEvolution';
 import { civicIncident } from '../../data/townEvents';
-import {
-  computed,
-  defineAsyncComponent,
-  inject,
-  nextTick,
-  onBeforeUnmount,
-  onMounted,
-  provide,
-  ref,
-  watch,
-} from 'vue';
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
 import { t, number } from '../../i18n';
 import { BUILDINGS, BUILDING_BY_ID, BANDIT_EVENT, INITIAL_STORY } from '../../data/town';
 import {
@@ -804,9 +794,13 @@ import TownTabBar from './TownTabBar.vue';
 import TownMoreMenu from './TownMoreMenu.vue';
 import TownDefenseStatus from './TownDefenseStatus.vue';
 import { useHonourNavigation } from '../../composables/useHonourNavigation';
+import { asyncGameDialog } from '../../services/asyncGameView';
 import { honourSummary } from '../honours/honourDisplay';
 import { usePlayerDistinctions } from '../../composables/usePlayerDistinctions';
-const HonourCollection = defineAsyncComponent(() => import('../honours/HonourCollection.vue'));
+const HonourCollection = asyncGameDialog(
+  () => import('../honours/HonourCollection.vue'),
+  'Town Honours',
+);
 
 const props = defineProps({
   mineEntryPending: Boolean,

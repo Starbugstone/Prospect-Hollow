@@ -167,16 +167,7 @@
   />
 </template>
 <script setup>
-import {
-  computed,
-  ref,
-  nextTick,
-  onMounted,
-  onBeforeUnmount,
-  defineAsyncComponent,
-  provide,
-  watch,
-} from 'vue';
+import { computed, ref, nextTick, onMounted, onBeforeUnmount, provide, watch } from 'vue';
 import App from '../App.vue';
 import { useCampaignStore } from '../stores/campaignStore';
 import { useGameStore } from '../stores/gameStore';
@@ -200,9 +191,16 @@ import { UNCHOSEN_LOADS, uploadBlocked } from '../services/syncService';
 import { syncTownParam } from '../services/appRoute';
 import { receivedDistinctions } from '../data/playerDistinctions';
 import GameIcon from './GameIcon.vue';
-const AccountPanel = defineAsyncComponent(() => import('./account/AccountPanel.vue'));
-const CommunityPanel = defineAsyncComponent(() => import('./community/CommunityPanel.vue'));
-const SaveRecoveryDialog = defineAsyncComponent(() => import('./account/SaveRecoveryDialog.vue'));
+import { asyncGameDialog } from '../services/asyncGameView';
+const AccountPanel = asyncGameDialog(() => import('./account/AccountPanel.vue'), 'Mayor’s Office');
+const CommunityPanel = asyncGameDialog(
+  () => import('./community/CommunityPanel.vue'),
+  'Shared towns',
+);
+const SaveRecoveryDialog = asyncGameDialog(
+  () => import('./account/SaveRecoveryDialog.vue'),
+  'Save history',
+);
 townStorage.setWriteGuard(townCoordinator.owns);
 const campaign = useCampaignStore(),
   game = useGameStore();

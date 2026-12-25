@@ -11,7 +11,8 @@ export const RECOVERY_ATTEMPTS = 2;
  * state for it; `restart()` builds a new one; `fail(error)` shows the fallback.
  */
 export function useGraphicsRecovery({ scene, release, restart, fail }) {
-  const canvasVersion = ref(0);
+  const canvasVersion = ref(0),
+    needsReload = ref(false);
   let attempts = 0,
     recovering = false,
     pose = null;
@@ -23,6 +24,17 @@ export function useGraphicsRecovery({ scene, release, restart, fail }) {
   }
   return {
     canvasVersion,
+    /** The map's code could not be downloaded: only a page reload can fetch it. */
+    needsReload,
+    /** Imports the map's scene. Browsers never download a failed chunk again. */
+    async load(loader) {
+      try {
+        return await loader();
+      } catch (error) {
+        needsReload.value = true;
+        throw error;
+      }
+    },
     get recovering() {
       return recovering;
     },

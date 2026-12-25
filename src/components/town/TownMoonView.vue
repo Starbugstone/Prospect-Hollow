@@ -217,6 +217,16 @@
       <button ref="backButton" type="button" class="town-moon-back" @click="emit('close')">
         <span aria-hidden="true">←</span> {{ t('Back to the valley') }}
       </button>
+      <!-- The flat map stands in for 3D code that could not be downloaded. -->
+      <button
+        v-if="needsReload"
+        type="button"
+        class="town-moon-back"
+        :title="t('This view could not load')"
+        @click="reloadPage"
+      >
+        {{ t('Reload the game') }}
+      </button>
       <div class="town-moon-title">
         <TownMoon :lights="moon.lights" />
         <strong>{{ t('New Hollow') }}</strong>
@@ -617,10 +627,11 @@ const recovery = useGraphicsRecovery({
     }
   },
 });
-const { canvasVersion } = recovery;
+const { canvasVersion, needsReload } = recovery;
+const reloadPage = () => location.reload();
 async function start() {
   try {
-    const { MoonScene } = await import('../../game/town/moon/MoonScene');
+    const { MoonScene } = await recovery.load(() => import('../../game/town/moon/MoonScene'));
     if (disposed || !canvas.value || scene) return;
     scene = new MoonScene(canvas.value, {
       reducedMotion: props.reducedMotion,
