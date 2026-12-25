@@ -262,4 +262,22 @@ watch(stars, (now, before) => {
     width: 48px;
   }
 }
+/* No room for every part: the time needs no icon, and the next goal is in the menu. */
+@media (max-width: 380px) {
+  .mine-score-meter {
+    gap: 5px;
+  }
+  .meter-star {
+    width: 13px;
+    height: 13px;
+  }
+  .meter-chest svg {
+    width: 16px;
+    height: 16px;
+  }
+  .meter-speed svg,
+  .meter-tier em + small {
+    display: none;
+  }
+}
 </style>

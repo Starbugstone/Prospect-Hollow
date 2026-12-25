@@ -301,7 +301,11 @@ async function journey(context, { name, level = LEVEL, run, tiers, play, reload,
     const counter = await page.locator('.chest-counter').textContent();
     if (tiers?.length) assert(counter.includes(tiers[index]), `${name}: ${counter}`);
     assert.equal(await page.locator('.chest-perk').count(), purse ? 1 : 0);
-    assert.deepEqual(await cutOff('.chest-announcement *'), [], `${name}: chest text cut off`);
+    assert.deepEqual(
+      await cutOff('.chest-announcement *, .chest-value *'),
+      [],
+      `${name}: chest text cut off`,
+    );
     await shot(`chest-${index + 1}-closed`);
     const before = await coinsAt();
     await page.locator('.chest-trigger').click();

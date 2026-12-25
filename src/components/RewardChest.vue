@@ -854,7 +854,8 @@ onBeforeUnmount(clearTimers);
   .chest-announcement h2 {
     font-size: 42px;
   }
-  .chest-save-note {
+  .chest-save-note,
+  .chest-value {
     display: none;
   }
 }
