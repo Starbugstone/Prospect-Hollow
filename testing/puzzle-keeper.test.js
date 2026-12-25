@@ -3,10 +3,11 @@ import { createPinia, setActivePinia } from 'pinia';
 import { nextTick } from 'vue';
 import { useGameStore } from '../src/stores/gameStore';
 import { useCampaignStore } from '../src/stores/campaignStore';
+import { useInventoryStore } from '../src/stores/inventoryStore';
 import { localProfile } from '../src/services/localProfile';
 import { townStorage } from '../src/services/townStorage';
 import { createPuzzleKeeper, restorePuzzle } from '../src/services/puzzleKeeper';
-import { createGem } from '../src/game/engine/GemFactory';
+import { createGem, reserveGemIds } from '../src/game/engine/GemFactory';
 import { HintEngine } from '../src/game/engine/HintEngine';
 import { BOARD_PRESENTERS } from '../src/game/phaser/boardPresenters';
 
@@ -66,6 +67,32 @@ function startPuzzle(tab) {
   tab.game.startLevel(1);
   tab.game.inputPaused = false;
 }
+// A resumed board takes input once its renderer has shown it.
+function draw({ game }) {
+  vi.spyOn(game, 'refreshBoardVisuals').mockImplementation(() => {});
+  vi.spyOn(game, 'clearBonusPreview').mockImplementation(() => {});
+  game.attachRenderer({ scene: {}, boardContainer: {}, presenters: BOARD_PRESENTERS });
+  game.renderer = null;
+  game.inputPaused = false;
+}
+// A swap whose animation runs until finish() is called.
+function swapInFlight(game) {
+  let finish;
+  const playSteps = () => new Promise((resolve) => (finish = resolve));
+  game.renderer = { animator: new Proxy({ playSteps }, { get: (o, k) => o[k] ?? (() => {}) }) };
+  const { aIndex, bIndex } = bestSwap(game);
+  const move = game.resolveSwap(aIndex, bIndex);
+  return vi
+    .waitFor(() => expect(finish).toBeTypeOf('function'))
+    .then(() => ({ finish: () => finish(), move, aIndex, bIndex }));
+}
+function startContinuous(tab, options) {
+  tab.campaign.records[1] = { score: 10, stars: 1 };
+  tab.campaign.town.buildings.museum = 1;
+  tab.game.bootstrap();
+  tab.game.startLevel(1, 'continuous', options);
+  tab.game.inputPaused = false;
+}
 const boardOf = (game) => JSON.parse(JSON.stringify(game.board));
 const bestSwap = (game) =>
   new HintEngine().findBestMove(game.board, game.tiles, game.boardCols, game.boardRows).swap;
@@ -109,8 +136,9 @@ it('never gives a new gem the id of a restored one, which would leave a cell emp
   snapshot.state.board.forEach((gem, n) => gem && (gem.id = `gem-${(nextId + n).toString(36)}`));
   townStorage.handoff(snapshot);
 
-  const { game } = open();
-  game.inputPaused = false;
+  const next = open(),
+    { game } = next;
+  draw(next);
   for (let move = 0; move < 3 && !game.levelCleared; move++) {
     const { aIndex, bIndex } = bestSwap(game);
     await game.resolveSwap(aIndex, bIndex);
@@ -204,3 +232,225 @@ it('gives a resumed board without a legal move its free reshuffle', async () => 
   await nextTick();
   expect(recover).toHaveBeenCalled();
 });
+
+it('resumes the whole first puzzle after a reload during its intro', () => {
+  const tab = open();
+  tab.game.bootstrap();
+  // With a window the intro waits for the renderer, as in the browser.
+  vi.stubGlobal('window', new EventTarget());
+  tab.game.startLevel(1);
+  expect(tab.game.animationInProgress).toBe(true);
+  const board = boardOf(tab.game),
+    { objectives } = tab.game;
+  hide();
+  discard(tab);
+  const next = open();
+  expect(next.game.board).toEqual(board);
+  expect(next.game.objectives).toEqual(objectives);
+  expect(next.game.remainingLayers).toBeGreaterThan(0);
+  expect(next.campaign.completedCount).toBe(0);
+});
+
+it('refuses a board that was not set up yet', () => {
+  const tab = open();
+  startPuzzle(tab);
+  hide();
+  discard(tab);
+  const whole = JSON.parse(JSON.stringify(kept()));
+  for (const damage of [
+    { board: whole.state.board.map(() => null) },
+    { tiles: [] },
+    { objectives: [] },
+  ]) {
+    townStorage.handoff({ ...whole, state: { ...whole.state, ...damage } });
+    const next = open();
+    expect(next.game.sessionActive, Object.keys(damage)[0]).toBe(false);
+    expect(kept()).toBeNull();
+    discard(next);
+  }
+});
+
+it('keeps the time and the pay already credited when a resumed page is discarded again', async () => {
+  const tab = open();
+  startContinuous(tab);
+  tab.game.collectedJewels = 25;
+  tab.game.score = 100;
+  tab.game.syncContinuous();
+  tab.game.playClock.elapsed = 90000;
+  tab.game.playClock.started = true;
+  hide();
+  discard(tab);
+  const next = open();
+  draw(next);
+  await swapInFlight(next.game);
+  hide();
+  discard(next);
+  const last = open();
+  expect(last.game.elapsedMs).toBe(90000);
+  expect(last.campaign.continuousRun?.credited).toBe(2);
+});
+
+it('never keeps an older board beside the pay of a move that finished while hidden', async () => {
+  const tab = open();
+  startContinuous(tab, { seed: 127 });
+  while (tab.game.collectedJewels < 9) {
+    const { aIndex, bIndex } = bestSwap(tab.game);
+    await tab.game.resolveSwap(aIndex, bIndex);
+  }
+  const coins = tab.campaign.town.coins;
+  const { finish, move } = await swapInFlight(tab.game);
+  hide();
+  const old = kept().state.moves;
+  // The save with the pay is stored; nothing written after it fits.
+  const mixed = [];
+  localStorage.setItem = (key, value) => {
+    const save = JSON.parse(value);
+    if (values.get(key) && JSON.parse(values.get(key)).town.coins > coins)
+      throw new Error('QuotaExceededError');
+    if (save.town.coins > coins && save._cloud.active.handoff?.state.moves === old) mixed.push(key);
+    values.set(key, value);
+  };
+  finish();
+  await move;
+  expect(tab.campaign.town.coins).toBeGreaterThan(coins);
+  expect(mixed).toEqual([]);
+  expect(kept()).toBeNull();
+  tab.game.renderer = null;
+});
+
+it('gives up the kept board, never a save, when both do not fit', () => {
+  const tab = open();
+  startPuzzle(tab);
+  hide();
+  const key = 'crystal-cascade-profile-v3';
+  const limit = values.get(key).length;
+  localStorage.setItem = (name, value) => {
+    if (value.length > limit) throw new Error('QuotaExceededError');
+    values.set(name, value);
+  };
+  // Only the saloon's income moved, so the board could stay, but it no longer fits.
+  const profile = tab.campaign.profile();
+  profile.town = { ...profile.town, income: { ...profile.town.income, note: 'x'.repeat(200) } };
+  expect(localProfile.save(profile)).toBe(true);
+  expect(kept()).toBeNull();
+  expect(JSON.parse(values.get(key)).town.income.note).toHaveLength(200);
+});
+
+it('keeps the board through a save that only moves the saloon income', () => {
+  const tab = open();
+  startPuzzle(tab);
+  hide();
+  const profile = tab.campaign.profile();
+  profile.town = { ...profile.town, income: { ...profile.town.income, stored: 3, at: 5 } };
+  expect(localProfile.save(profile)).toBe(true);
+  expect(kept()).not.toBeNull();
+  profile.town = { ...profile.town, coins: profile.town.coins + 1 };
+  expect(localProfile.save(profile)).toBe(true);
+  expect(kept()).toBeNull();
+});
+
+it('drops a kept board whose level changed in a game update', () => {
+  const tab = open();
+  startPuzzle(tab);
+  hide();
+  discard(tab);
+  const snapshot = JSON.parse(JSON.stringify(kept()));
+  expect(snapshot.rules).toBeTruthy();
+  townStorage.handoff({ ...snapshot, rules: 'an older level' });
+  const next = open();
+  expect(next.game.sessionActive).toBe(false);
+  expect(kept()).toBeNull();
+});
+
+it.each([true, false])(
+  'takes no move or power before a restored board is drawn (kept: %s)',
+  async (isKept) => {
+    const tab = open();
+    startPuzzle(tab);
+    for (const id of ['shuffle', 'clear-row', 'tnt'])
+      tab.campaign.powers.find((power) => power.id === id).quantity = 1;
+    tab.campaign.save();
+    hide();
+    discard(tab);
+    if (!isKept) {
+      const { kept: _, ...transfer } = kept();
+      townStorage.handoff(transfer);
+    }
+    const next = open(),
+      inventory = useInventoryStore();
+    next.game.inputPaused = false;
+    const board = boardOf(next.game);
+    const { aIndex, bIndex } = bestSwap(next.game);
+    for (const id of ['shuffle', 'clear-row', 'tnt'])
+      expect(await inventory.usePowerUp(id), id).toBe(false);
+    expect(await next.game.resolveSwap(aIndex, bIndex)).toBe(false);
+    expect(next.game.board).toEqual(board);
+    expect(inventory.availableQuantity('shuffle')).toBe(1);
+    draw(next);
+    expect(await inventory.usePowerUp('shuffle')).toBe(true);
+  },
+);
+
+it('opens the town when the copy cannot be removed, and removes it later', async () => {
+  const tab = open();
+  startPuzzle(tab);
+  hide();
+  discard(tab);
+  full = true;
+  let next;
+  expect(() => (next = open())).not.toThrow();
+  expect(next.game.sessionActive).toBe(true);
+  full = false;
+  draw(next);
+  const { aIndex, bIndex } = bestSwap(next.game);
+  await next.game.resolveSwap(aIndex, bIndex);
+  expect(kept()).toBeNull();
+});
+
+it('counts on only from gem ids the game could have made', () => {
+  const next = () => parseInt(createGem('ruby').id.slice(4), 36);
+  const before = next();
+  reserveGemIds([
+    null,
+    { id: 'gem-zzzzzzzzzzzzzzzzzz' },
+    { id: 'relic-zzzz' },
+    { id: 'gem-zz zz' },
+    { id: 7 },
+  ]);
+  expect(next()).toBe(before + 1);
+  reserveGemIds([{ id: `gem-${(before + 50).toString(36)}` }]);
+  expect(next()).toBe(before + 51);
+});
+
+it.each(['a reload', 'another window'])(
+  'keeps a puzzle from %s when its board never loads and the page is reloaded',
+  async (source) => {
+    const tab = open();
+    startPuzzle(tab);
+    const { aIndex, bIndex } = bestSwap(tab.game);
+    await tab.game.resolveSwap(aIndex, bIndex);
+    const { runId, score } = tab.game,
+      board = boardOf(tab.game);
+    hide();
+    discard(tab);
+    if (source === 'another window') {
+      const { kept: _, ...transfer } = kept();
+      townStorage.handoff(transfer);
+    }
+    // The board's code fails to load, so no renderer is attached. The player reloads.
+    const failed = open();
+    expect(failed.game.awaitingBoard).toBe(true);
+    expect(kept()).toBeNull();
+    view.dispatchEvent(new Event('pagehide'));
+    discard(failed);
+
+    const next = open();
+    expect(next.game.board).toEqual(board);
+    expect(next.game).toMatchObject({ runId, score, moves: 1, sessionActive: true });
+    expect(next.campaign.issuedRun).toBe(runId);
+    draw(next);
+    const swap = bestSwap(next.game);
+    await next.game.resolveSwap(swap.aIndex, swap.bIndex);
+    expect(next.game.moves).toBe(2);
+  },
+);

@@ -46,6 +46,11 @@ export function runFingerprint(store) {
     store.objectives,
     store.oreOrders,
   ]);
+  return textHash(text);
+}
+
+/** A short FNV-1a fingerprint of a text. */
+export function textHash(text) {
   let hash = 0x811c9dc5;
   for (let index = 0; index < text.length; index++) {
     hash ^= text.charCodeAt(index);

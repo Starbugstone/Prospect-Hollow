@@ -27,6 +27,8 @@ export const useGameStore = defineStore('game', {
     introFinalized: null,
     rendererRecovering: false,
     inputPaused: false,
+    // A restored puzzle whose board is not on screen yet: it takes no move or power.
+    awaitingBoard: false,
     // Plain arrays, replaced on every committed move (see ./game/boardData).
     board: plain([]),
     tiles: plain([]),
@@ -95,6 +97,14 @@ export const useGameStore = defineStore('game', {
         0
       );
     },
+    inputBlocked: (state) => state.inputPaused || state.awaitingBoard,
+    // Whether a snapshot holds a whole board the player had: the level is set up (requesting
+    // its intro is the last step) and no move is in flight. The intro only shows the board.
+    handoffReady: (state) =>
+      state.sessionActive &&
+      state.introTaskSession === state.sessionVersion &&
+      !state.pendingBoardState &&
+      (!state.animationInProgress || state.introFinalized !== state.sessionVersion),
     remainingRelics: (state) => state.board.filter((gem) => gem?.type === 'relic').length,
     remainingOre: (state) => remainingOre(state.oreOrders),
     layerLabel(state) {
@@ -201,7 +211,7 @@ export const useGameStore = defineStore('game', {
     // queued target. Clearing works while paused; choosing needs a live board.
     setBonusMode(mode) {
       if (mode !== null) {
-        if (!this.sessionActive || this.levelCleared || this.inputPaused) return false;
+        if (!this.sessionActive || this.levelCleared || this.inputBlocked) return false;
         this.cancelHint(true);
       }
       this.activeBonusMode = mode === this.activeBonusMode ? null : mode;
@@ -230,7 +240,7 @@ export const useGameStore = defineStore('game', {
 
     // Moves.
     activateBonusGem(index) {
-      if (this.animationInProgress || this.inputPaused || this.activeBonusMode) return false;
+      if (this.animationInProgress || this.inputBlocked || this.activeBonusMode) return false;
       return this.resolveSwap(index, index, { activateInPlace: true });
     },
     resolveSwap(aIndex, bIndex, options) {

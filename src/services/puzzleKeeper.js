@@ -5,8 +5,8 @@ import { townStorage } from './townStorage';
 // background page, in the same record a transfer to another window uses.
 //
 // A kept puzzle exists only while its page is hidden or gone. It is removed as soon as the
-// page is on screen again, so a later crash can never bring back a board from before powers
-// were spent or rewards were paid.
+// page is on screen again, and townStorage drops it in the same write as any later payment,
+// so it can never bring back a board from before powers were spent or rewards were paid.
 export function createPuzzleKeeper({
   game,
   playing,
@@ -17,10 +17,9 @@ export function createPuzzleKeeper({
   // The board after the last finished move. A move in flight has already scored but not
   // changed the board, so it is replayed by the player rather than half saved.
   let settled = null;
-  const busy = () => game.animationInProgress || !!game.pendingBoardState;
   function remember() {
     if (!game.sessionActive || game.levelCleared) settled = null;
-    else if (!busy()) {
+    else if (game.handoffReady) {
       settled = game.captureHandoff();
       // Capturing stops the play clock; it carries on by its own rules.
       game.syncRunClock();
@@ -45,11 +44,13 @@ export function createPuzzleKeeper({
     write(current && { ...current, kept: true });
   }
   const stop = watch(
-    () => [game.sessionVersion, game.sessionActive, game.levelCleared, busy()],
+    () => [game.sessionVersion, game.sessionActive, game.levelCleared, game.handoffReady],
     () => {
       remember();
       // A move can still finish after the page was hidden.
       if (page.hidden) keep();
+      // Usually gone already; a copy that could not be removed on opening goes now.
+      else if (playing()) write(null);
     },
     { flush: 'sync' },
   );
@@ -77,5 +78,9 @@ export function restorePuzzle(game, store = townStorage) {
   } catch (error) {
     if (!puzzle.kept) throw error;
   }
-  store.handoff(null);
+  try {
+    store.handoff(null);
+  } catch {
+    // The keeper tries again; the town opens meanwhile.
+  }
 }

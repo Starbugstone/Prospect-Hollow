@@ -1,4 +1,4 @@
-import { beginRunLog, endRunLog, resumeRunLog } from './runLog';
+import { beginRunLog, endRunLog, resumeRunLog, textHash } from './runLog';
 import { levelConfig } from '../../game/engine/LevelGenerator';
 import { prototypeConfig } from '../../data/prototypeBoards';
 import { debugToolsAllowed } from '../../services/debugTools';
@@ -49,14 +49,39 @@ const HANDOFF_FIELDS = [
 // Added after the first snapshots: an older transfer restores an empty run tally.
 const OPTIONAL_HANDOFF_FIELDS = new Set(['honourTally']);
 
+// What a level asks of the player. A game update may change it; a board kept from before then
+// would mix its old targets with the new level's.
+const rulesOf = new WeakMap();
+function levelRules(id) {
+  const config = levelConfig(id);
+  if (!config) return null;
+  if (!rulesOf.has(config)) {
+    const { boardCols, boardRows, boardSize, boardLayout, tiles, oreOrders } = config;
+    const { speedTargetMs, starScoreTarget } = config;
+    rulesOf.set(
+      config,
+      textHash(
+        JSON.stringify([
+          [boardCols, boardRows, boardSize, boardLayout, tiles, oreOrders],
+          [speedTargetMs, starScoreTarget],
+          config.objectives.map(({ type, target }) => [type, target]),
+          config.board.map((gem) => gem?.type ?? null),
+        ]),
+      ),
+    );
+  }
+  return rulesOf.get(config);
+}
+
 export function captureHandoff(store) {
   // A prototype board belongs to the debug tools of this tab; it is not transferred.
   if (!store.sessionActive || store.playMode === 'prototype') return null;
-  if (store.animationInProgress || store.pendingBoardState)
+  if (!store.handoffReady)
     throw new Error('The current move is still finishing. Try again shortly.');
   store.syncRunClock(false);
   return jsonCopy({
     version: 1,
+    rules: levelRules(store.currentLevelId),
     state: Object.fromEntries(HANDOFF_FIELDS.map((key) => [key, store[key]])),
     elapsedMs: store.elapsedMs,
     clockStarted: store.playClock.started,
@@ -75,7 +100,12 @@ export function restoreHandoff(store, snapshot) {
     state.runId !== campaign.issuedRun ||
     (!state.levelCleared && state.runId <= campaign.settledRun) ||
     !Array.isArray(state.board) ||
-    state.board.length !== state.boardCols * state.boardRows
+    state.board.length !== state.boardCols * state.boardRows ||
+    // Every level has gems, a tile per cell and an objective. Without them it counts as won.
+    !state.board.some(Boolean) ||
+    state.tiles?.length !== state.board.length ||
+    !state.objectives?.length ||
+    (snapshot.kept && snapshot.rules !== levelRules(state.currentLevelId))
   )
     throw new Error('This puzzle transfer could not be restored. Its saved copy has been kept.');
   store.bootstrap();
@@ -93,9 +123,9 @@ export function restoreHandoff(store, snapshot) {
       sessionVersion: session,
       // The transferred puzzle has already played its intro. Recreating its
       // renderer (including context recovery) must resume that same session.
-      introTaskSession: session,
       introFinalized: session,
       rendererRecovering: false,
+      awaitingBoard: true,
       boardVersion: store.boardVersion + 1,
       animationInProgress: false,
       pendingBoardState: null,
@@ -113,6 +143,8 @@ export function restoreHandoff(store, snapshot) {
   store.elapsedMs = store.playClock.elapsed;
   campaign.activeRun = state.levelCleared ? null : state.runId;
   campaign.continuousRun = snapshot.continuousRun ? jsonCopy(snapshot.continuousRun) : null;
+  // Last: from here a new snapshot holds the clock and the credits too (handoffReady).
+  store.introTaskSession = session;
   store.audioManager?.playAmbientLoop?.();
 }
 
@@ -167,6 +199,7 @@ export function startLevel(store, levelId, mode = 'normal', { seed } = {}) {
   store.renderer?.input?.reset();
   store.playClock.reset();
   store.elapsedMs = 0;
+  store.awaitingBoard = false;
   store.speedTargetMs = config.speedTargetMs ?? 0;
   store.currentLevelId = config.id;
   clearReshuffleNotice(store);
@@ -223,6 +256,7 @@ export function exitLevel(store) {
   store.cancelHint(true);
   clearReshuffleNotice(store);
   store.sessionActive = false;
+  store.awaitingBoard = false;
   store.board = plain([]);
   store.tiles = plain([]);
   store.objectives = [];

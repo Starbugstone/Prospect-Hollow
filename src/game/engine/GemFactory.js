@@ -24,8 +24,10 @@ export const createGem = (type, { highlight = false } = {}) => ({
 // from the highest: two gems with one id would share a single sprite and leave a cell empty.
 export function reserveGemIds(board) {
   for (const gem of board) {
-    const used = parseInt(gem?.id?.slice?.('gem-'.length), 36);
-    if (used >= gemIdCounter) gemIdCounter = used + 1;
+    if (!/^gem-[0-9a-z]+$/.test(gem?.id)) continue;
+    const used = parseInt(gem.id.slice('gem-'.length), 36);
+    // Far above any real count, and far below where adding one stops changing the number.
+    if (used >= gemIdCounter && used < 2 ** 48) gemIdCounter = used + 1;
   }
 }
 
