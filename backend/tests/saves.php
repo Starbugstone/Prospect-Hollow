@@ -940,6 +940,28 @@ try {
         64,
         JSON_THROW_ON_ERROR,
     )->fixtures;
+    require __DIR__ . '/fixtures/museum-replay.php';
+    $levelCount = json_decode(file_get_contents(__DIR__ . '/../content/save-rules.json'))
+        ->levelCount;
+    $replay = museumReplay($flows[0], $levelCount);
+    $miner = account();
+    $body = townBody('Museum Hollow');
+    $body['profile'] = $replay->before;
+    $path =
+        'towns/' .
+        status(200, callApi('POST', 'towns', $body, $miner), 'museum baseline')['townId'];
+    $upload = ['baseRevision' => 1, 'uploadId' => uuid(), 'profile' => $replay->after];
+    $paid = status(200, callApi('PUT', $path, $upload, $miner), 'post-campaign replay');
+    check(
+        !isset($paid['correction']) &&
+            $paid['profile']['town']['projects']['museum']['wins'] === 1 &&
+            $paid['profile']['town']['completedRuns'] === $levelCount + 1 &&
+            $paid['profile']['town']['coins'] === $replay->after->town->coins &&
+            status(200, callApi('PUT', $path, $upload, $miner), 'retry replay') === $paid,
+        'museum replay syncs once without correction, including a lost response',
+    );
+    $loaded = status(200, callApi('GET', $path, null, $miner), 'reload replay');
+    check($loaded['profile'] === $paid['profile'], 'the next device gets the paid replay');
     $landmarked = account(['REMOTE_ADDR' => '127.0.0.31']);
     foreach (
         [

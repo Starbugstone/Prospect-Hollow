@@ -909,6 +909,80 @@ if (!is_file($fixturesPath)) {
     );
 }
 $fixtures = json_decode(file_get_contents($fixturesPath), false, 64, JSON_THROW_ON_ERROR);
+require __DIR__ . '/fixtures/museum-replay.php';
+$end = $rules['levelCount'];
+$replay = museumReplay($fixtures->fixtures[0], $end);
+$anchor = $validator->accept($replay->before, null, $now);
+$paid = $validator->accept($replay->after, $anchor, $now);
+assertIntegrity(
+    $paid->town->projects->museum->wins === 1 &&
+        $paid->records->{'1'}->bestTimeMs === 5000 &&
+        $paid->town->coins === $fixtures->fixtures[0]->after->town->coins,
+    'an exhausted campaign can finish museum work with the usual replay rewards',
+);
+$unbought = museumReplay($fixtures->fixtures[0], $end);
+unset($unbought->before->town->projects->museum, $unbought->after->town->projects->museum);
+$unbuilt = $validator->accept($unbought->before, null, $now);
+$validator->accept($unbought->after, $unbuilt, $now);
+$start = integrityData($replay->before);
+$start['issuedRun'] = 1;
+$start['integrity']['actions'] = [integrityData($replay->after->integrity->actions[0])];
+$continuous = $start;
+$continuous['integrity']['actions'][0]['data']['mode'] = 'continuous';
+integrityDenied(
+    fn() => $validator->accept(integrityObject($continuous), $anchor, $now),
+    'save_integrity_mismatch',
+    'even after exhaustion continuous play needs the museum',
+);
+$early = museumReplay($fixtures->fixtures[0], $end - 1);
+$earlyAnchor = $validator->accept($early->before, null, $now);
+$early->after->integrity->clientBuild = 'old+010203040506';
+integrityDenied(
+    fn() => $validator->accept($early->after, $earlyAnchor, $now),
+    'save_integrity_mismatch',
+    'claiming a different build cannot open a replay one level early',
+);
+$early->after->integrity->actions[0]->data->levelId = null;
+integrityDenied(
+    fn() => $validator->accept($early->after, $earlyAnchor, $now),
+    'save_integrity_mismatch',
+    'a legacy start without a level cannot authorize an early replay victory',
+);
+
+// The server adds a level between the accepted start and the victory, or before
+// either receipt arrives. A current client still has to play the new level first.
+$future = $rules;
+$future['levels'][++$future['levelCount']] = [...$rules['levels'][1], 'id' => $end + 1];
+$future['contentDigest'] = hash('sha256', 'extended campaign');
+$extendedCampaign = new SaveIntegrity($future);
+$currentBuild = 'next+' . substr($future['contentDigest'], 0, 12);
+$oldBuild = 'old+' . substr($rules['contentDigest'], 0, 12);
+$queued = integrityData($replay->after);
+$queued['integrity']['clientBuild'] = $currentBuild;
+integrityDenied(
+    fn() => $extendedCampaign->accept(integrityObject($queued), $anchor, $now),
+    'save_integrity_mismatch',
+    'a current build with a new level left must wait',
+);
+$open = $validator->accept(integrityObject($start), $anchor, $now);
+$finish = $queued;
+array_shift($finish['integrity']['actions']);
+$finish['integrity']['baseSequence'] = 1;
+$finish['integrity']['checkpoint'] = $open->integrity->checkpoint;
+$extendedCampaign->accept(integrityObject($finish), $open, $now);
+foreach (['upload', 'start'] as $stamp) {
+    $offline = $queued;
+    if ($stamp === 'upload') {
+        $offline['integrity']['clientBuild'] = $oldBuild;
+    } else {
+        $offline['integrity']['actions'][0]['data']['clientBuild'] = $oldBuild;
+    }
+    $kept = $extendedCampaign->reconcile(integrityObject($offline), $anchor, $now);
+    assertIntegrity(
+        !$extendedCampaign->findings() && $kept->town->projects->museum->wins === 1,
+        'a replay queued by a previous release survives an extension (' . $stamp . ')',
+    );
+}
 foreach ($fixtures->fixtures as $fixture) {
     $clock = $fixture->serverNow;
     $starting = $validator->accept($fixture->before, null, $fixture->baselineServerNow ?? $clock);

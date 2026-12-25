@@ -100,6 +100,22 @@ describe('known level target history', () => {
     expect(rememberLevelTargets(history, previous, null)).toEqual(history);
   });
 
+  it('keeps shipped campaign ends through extensions and repeat exports', () => {
+    const current = buildSaveRules();
+    expect(current.campaignEnds).toContain(LEVEL_COUNT);
+    const next = {
+      ...current,
+      levelCount: LEVEL_COUNT + 1,
+      levels: {
+        ...current.levels,
+        [LEVEL_COUNT + 1]: { ...current.levels[1], id: LEVEL_COUNT + 1 },
+      },
+    };
+    const history = rememberLevelTargets(undefined, current, next);
+    expect(history.campaignEnds).toEqual([LEVEL_COUNT, LEVEL_COUNT + 1]);
+    expect(rememberLevelTargets(history, next, next).campaignEnds).toEqual(history.campaignEnds);
+  });
+
   it('exports only known triples for authoritative levels and includes them in the rules digest', () => {
     const baseline = buildSaveRules({ version: 1, levels: {} });
     const old = thresholds(1, 2, 3);
