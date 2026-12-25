@@ -3077,7 +3077,7 @@
   "mobile app": "application mobile",
   "website": "site web",
   "Replaced at each visit": "Remplacée à chaque visite",
-  "Kept for security": "Conservée pour la sécurité",
+  "Kept for security. Your data download includes it.": "Conservée pour la sécurité. Le téléchargement de vos données la contient.",
   "Kept {days}": "Conservés {days}",
   "Private visits": "Visites privées",
   "Cloud towns": "Villes en ligne",

@@ -86,6 +86,7 @@ beforeEach(async () => {
             publicName: `Mayor ${session}`,
             email: `${session}@example.test`,
             pendingEmail: `new-${session}@example.test`,
+            lastIp: '203.0.113.7',
             createdAt: 10000,
             sessions: 2,
           },
@@ -296,12 +297,12 @@ it('offers the sign-in form when the server says the session is another account�
 
 // Players stream: an address on screen, whole or masked, shows them to everyone watching.
 it.each(['Profile', 'Your data', 'Devices', 'Delete'])(
-  'shows no part of the account’s address in the %s tab',
+  'shows no part of the account’s addresses in the %s tab',
   async (tab) => {
     await press(tab);
     await vi.waitFor(() => expect(nodeText(root)).not.toContain('Loading…'));
     if (tab === 'Profile') expect(nodeText(root)).toContain('we sent to your new address');
-    expect(nodeText(root)).not.toMatch(/@|example\.test|•/);
+    expect(nodeText(root)).not.toMatch(/@|example\.test|•|203\.0/);
   },
 );
 
@@ -336,6 +337,7 @@ it('keeps components from reading an address to show it', async () => {
     `<template><p>${template}</p></template>\n<script setup>\n${script}\n</script>\n`;
   expect(await lint(card('{{ cloud.account?.email }}'))).toBe(1);
   expect(await lint(card('{{ mask(summary.pendingEmail) }}'))).toBe(1);
+  expect(await lint(card('{{ summary.lastIp }}'))).toBe(1);
   expect(await lint(card('{{ to }}', 'const to = summary.email;'))).toBe(1);
   expect(await lint(card('{{ email }}', 'const { email } = cloud.account;'))).toBe(1);
   expect(await lint(card('{{ summary.emailSignIns }}', 'const email = ref(email.value);'))).toBe(0);

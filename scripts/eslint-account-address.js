@@ -1,13 +1,13 @@
-// Players stream, so no screen of the game shows an account's address, whole or masked. A
-// component that reads one from the account or the data summary is about to show it.
-const ADDRESS = /^(email|pendingEmail)$/;
+// Players stream, so no screen of the game shows an account's email or IP address, whole or
+// masked. A component that reads one from the account or the data summary is about to show it.
+const ADDRESS = /^(email|pendingEmail|lastIp)$/;
 
 export default {
   meta: {
     type: 'problem',
     messages: {
       shown:
-        'Never show an account’s email address, not even masked: players stream. Say that it is hidden; the data download has it.',
+        'Never show an account’s email or IP address, not even masked: players stream. Say that it is hidden; the data download has it.',
     },
   },
   create(context) {

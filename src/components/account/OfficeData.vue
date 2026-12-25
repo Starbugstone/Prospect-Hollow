@@ -112,7 +112,11 @@ const facts = computed(() => {
         .join(' · '),
       note: t('Replaced at each visit'),
     },
-    { label: 'Last IP address', value: s.lastIp ?? t('None'), note: t('Kept for security') },
+    {
+      label: 'Last IP address',
+      value: t('Hidden'),
+      note: t('Kept for security. Your data download includes it.'),
+    },
     {
       label: 'Email sign-ins',
       value: number(s.emailSignIns),

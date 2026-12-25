@@ -163,7 +163,8 @@ onMounted(load);
   flex-shrink: 0;
   padding: 0.5rem 0.85rem;
 }
-.account-panel .office-tabs button[aria-selected='true'] {
+/* Also under the pointer, where every other button turns light. */
+.account-panel .office-tabs button[aria-selected='true']:not(:disabled) {
   background: #183832;
   color: #fff7df;
   border-color: #183832;

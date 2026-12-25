@@ -9,9 +9,10 @@ import { t } from '../i18n';
 export const loadPrivacyContact = async () =>
   (await request('privacy', undefined, 'GET', true)).contact ?? null;
 // The account overview: counts and the latest connection the server keeps.
-// The address stays out of it: no screen shows it (players stream), only the data download.
+// The email and IP addresses stay out of it: no screen shows them (players stream), only
+// the data download.
 export async function loadDataSummary(account) {
-  const { email, pendingEmail, ...summary } = await accountRequest(account, 'account/data');
+  const { email, pendingEmail, lastIp, ...summary } = await accountRequest(account, 'account/data');
   return { ...summary, emailChangePending: !!pendingEmail };
 }
 // Mails a link to the new address; the account keeps its email until the link is opened.

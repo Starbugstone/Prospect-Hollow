@@ -262,7 +262,6 @@ describe('Mayor’s Office screens', () => {
     publicName: 'Clementine',
     anonymousVisits: true,
     lastSeenAt: Date.UTC(2026, 9, 7, 14, 2),
-    lastIp: '203.0.113.7',
     lastBrowser: 'Mozilla/5.0 (Windows NT 10.0) Firefox/131.0',
     platform: 'web',
     lastSignInAt: Date.UTC(2026, 9, 1),
@@ -295,7 +294,7 @@ describe('Mayor’s Office screens', () => {
     for (const value of [
       'Your data download includes it.',
       'Clementine',
-      '203.0.113.7',
+      'Kept for security.',
       'Firefox on Windows',
       'Saved versions: 37',
       'Cloud saves the game refused',
