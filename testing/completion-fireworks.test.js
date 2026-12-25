@@ -23,6 +23,7 @@ it('keeps the final cinematic image intact while waiting for Continue', () => {
     renderQuality: { sample: () => 0.6 },
     renderer: { setPixelRatio },
     frameCache: { valid: true },
+    advanceRaid: TownDiorama.prototype.advanceRaid,
     tryActivatePlot: () => true,
   };
   // Resizing a WebGL drawing buffer clears it. The presentation owns rendering
