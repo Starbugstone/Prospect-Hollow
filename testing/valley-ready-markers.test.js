@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { MeshBasicMaterial, PerspectiveCamera, Scene, Vector3 } from 'three';
 import { BUILDINGS, createTown } from '../src/data/town';
 import { ERAS } from '../src/data/eras';
@@ -17,9 +17,10 @@ import { TownUpgradeGlow } from '../src/game/town/TownUpgradeGlow';
 // once, each marker is over its own place, just above what stands there, sized by how wide
 // the place is drawn (a floor on a phone, full size on a large plot) and never pushed onto
 // another plot.
-const views = [];
-afterEach(() => {
-  for (const view of views.splice(0)) {
+// A case only aims a camera at the town, so the cases of one era share one built town.
+const valleys = new Map();
+afterAll(() => {
+  for (const { view } of valleys.values()) {
     view.actorRenderer.dispose();
     view.buildingRenderer.dispose();
     view.upgradeGlow.dispose();
@@ -31,6 +32,10 @@ afterEach(() => {
   }
 });
 function valley(era) {
+  if (!valleys.has(era)) valleys.set(era, buildValley(era));
+  return valleys.get(era);
+}
+function buildValley(era) {
   const view = Object.create(TownDiorama.prototype);
   Object.assign(view, {
     scene: new Scene(),
@@ -53,7 +58,6 @@ function valley(era) {
   if (town.buildings.homecomingHall) town.buildings.homecomingHall = 3;
   const labels = Object.fromEntries(BUILDINGS.map(({ id, shortName }) => [id, shortName]));
   labels.mine = 'Mine';
-  views.push(view);
   view.update(town, labels);
   return { view, town };
 }
@@ -161,7 +165,7 @@ describe.each([
         if (drawnSpan * 0.42 <= 28) expect(drawn, `${label.id} on a small place`).toBe(30);
       }
     },
-    // Each case builds a whole town.
+    // The first case of an era builds a whole town.
     30000,
   );
 });
