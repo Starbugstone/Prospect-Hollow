@@ -241,6 +241,25 @@ it('tries once more when the connection returned during a download that fails', 
   });
 });
 
+it('leaves the text alone after a failure once the player reads English', async () => {
+  const downloads = [];
+  const readFile = () => new Promise((resolve, reject) => downloads.push({ resolve, reject }));
+  await withFailedText({ files: ['fr.json'], readFile }, async ({ i18n, online }) => {
+    const text = i18n.loadFrench(true);
+    await vi.waitFor(() => expect(downloads).toHaveLength(1));
+    online[0]();
+    i18n.setLocale('en');
+    downloads[0].reject(new Error('Timed out'));
+    await text;
+    expect(downloads).toHaveLength(1);
+    // Choosing French again asks for it at once.
+    i18n.setLocale('fr');
+    await vi.waitFor(() => expect(downloads).toHaveLength(2));
+    downloads[1].resolve(fr);
+    await vi.waitFor(() => expect(i18n.t('My towns')).toBe(fr['My towns']));
+  });
+});
+
 it('asks for a file that stays missing at most every 30 seconds', async () => {
   const readFile = () => Promise.reject(new Error('Asset unavailable: 404'));
   await withFailedText({ files: ['fr.json'], readFile }, async ({ i18n, online, fetched }) => {

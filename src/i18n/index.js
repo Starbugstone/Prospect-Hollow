@@ -19,8 +19,8 @@ function frenchText({ chunk, file, arrived }) {
         if (failed) pausedUntil = performance.now() + FILE_PAUSE;
         failed = true;
         console.warn('French text unavailable; showing English.', error);
-        // The connection returned after this download had started.
-        const retry = again;
+        // The connection returned after this download had started, and French is still wanted.
+        const retry = again && locale.value === 'fr';
         again = false;
         load = retry ? attempt() : null;
         return load;
