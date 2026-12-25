@@ -85,10 +85,15 @@ unsupported schema, rules or journal version, a device clock ahead of the server
 in `hold` mode, earnings above the money estimate. A restore the player chose keeps the
 strict replay (`SaveIntegrity::accept`). A refusal names the action it stopped at.
 
-The game stamps its build on each staged upload (`integrity.clientBuild`: its version
-and the start of its save-rules digest). It is kept with the sync event so support can
-tell an older game apart; it never decides whether an upload is accepted, so a native
-app waiting for a store update keeps syncing.
+Each staged upload carries the game version and the start of its save-rules digest
+in `integrity.clientBuild`. Support can see this stamp in the sync event.
+
+The digest also matters for ordinary replays before the museum is finished, including
+in strict recovery. The server uses the build recorded at run start when available,
+otherwise the upload build. With a matching or unknown digest, every current level
+must be complete. With a different digest, the server accepts the replay if its
+records cover every level through the first shipped campaign end, even if another
+device has since played newer levels. Continuous play still requires a finished museum.
 
 ## Server-time money estimate
 

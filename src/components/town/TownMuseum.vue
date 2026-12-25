@@ -9,26 +9,40 @@
     <div class="museum-heading">
       <div>
         <p class="town-kicker">{{ t('PROSPECT HOLLOW · THE COLLECTION') }}</p>
-        <h2 id="museum-title">{{ t('The Frontier Museum') }}</h2>
+        <h2 id="museum-title">
+          {{ t(campaign.hasMuseum ? 'The Frontier Museum' : 'Replay levels') }}
+        </h2>
         <p>{{ t('Revisit a discovery. Set a new personal best.') }}</p>
       </div>
       <button
         ref="closeButton"
         class="town-secondary"
-        :aria-label="t('Close museum')"
+        :aria-label="t(campaign.hasMuseum ? 'Close museum' : 'Close')"
         @click="$emit('close')"
       >
         ×
       </button>
     </div>
-    <div class="museum-modes" role="group" :aria-label="t('Choose a museum mode')">
+    <div
+      v-if="campaign.hasMuseum"
+      class="museum-modes"
+      role="group"
+      :aria-label="t('Choose a museum mode')"
+    >
       <button :aria-pressed="mode === 'normal'" @click="mode = 'normal'">
         {{ t('Replay levels') }}</button
       ><button :aria-pressed="mode === 'continuous'" @click="mode = 'continuous'">
         ∞ {{ t('Continuous play') }}
       </button>
     </div>
-    <p class="museum-mode-note" role="status">
+    <p v-if="!campaign.hasMuseum" class="museum-mode-note" role="status">
+      {{
+        t(
+          'All levels complete! Replay any level to earn rewards and advance construction. Finish the museum to unlock continuous play.',
+        )
+      }}
+    </p>
+    <p v-else class="museum-mode-note" role="status">
       {{
         t(
           mode === 'normal'
@@ -227,6 +241,12 @@ const campaign = useCampaignStore();
 const navigation = useHonourNavigation();
 const { dialog, closeButton, dismissBackdrop } = useNativeDialog(() => emit('close'));
 const mode = ref('normal');
+watch(
+  () => campaign.hasMuseum,
+  (available) => {
+    if (!available) mode.value = 'normal';
+  },
+);
 const show = ref('all');
 const continuousShow = ref('all');
 const familyId = ref(null);

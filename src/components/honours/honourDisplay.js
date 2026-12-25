@@ -25,9 +25,9 @@ const BONUS_NAMES = { bomb: 'Bomb', cross: 'Cross', rainbow: 'Rainbow' };
 const LINKS = {
   blacksmith: { label: 'Blacksmith details', building: 'blacksmith' },
   supplies: { label: 'Open supplies', building: 'armory' },
-  'museum-score': { label: 'Show score levels in the museum', museum: true },
+  'museum-score': { label: 'Show score levels', museum: true },
   'museum-stars': { label: 'Show levels below three stars', museum: true },
-  'museum-element': { label: 'Show these levels in the museum', museum: true },
+  'museum-element': { label: 'Show these levels', museum: true },
   directory: { label: 'Find villages to visit', directory: true },
   sharing: { label: 'Share my town', sharing: true },
 };

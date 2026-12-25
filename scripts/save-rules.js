@@ -113,7 +113,11 @@ function normalizeHistory(history) {
     const unique = [...new Map(tuples.map((tuple) => [JSON.stringify(tuple), tuple])).values()];
     if (unique.length) levels[id] = unique.sort(compareTargets);
   }
-  return { version: 1, levels };
+  const ends = history.campaignEnds ?? [];
+  if (!Array.isArray(ends) || ends.some((end) => !Number.isSafeInteger(end) || end < 1))
+    throw new Error('Invalid campaign ends in save rule history.');
+  const campaignEnds = [...new Set(ends)].sort((a, b) => a - b);
+  return { version: 1, levels, ...(campaignEnds.length ? { campaignEnds } : {}) };
 }
 
 /** Build-only persistent history; an absent initial file starts with no old rules. */
@@ -137,6 +141,15 @@ export function readSaveRuleHistory() {
 export function rememberLevelTargets(history = emptyHistory(), previousRules, currentRules) {
   const remembered = normalizeHistory(history);
   if (currentRules?.version !== 1 || !object(currentRules.levels)) return remembered;
+  // The same append-only history protects offline runs when new levels ship.
+  for (const rules of [previousRules, currentRules]) {
+    if (
+      rules?.version === 1 &&
+      Number.isSafeInteger(rules.levelCount) &&
+      rules.levels?.[rules.levelCount]?.id === rules.levelCount
+    )
+      (remembered.campaignEnds ??= []).push(...(rules.campaignEnds ?? []), rules.levelCount);
+  }
   const previousLevels =
     previousRules?.version === 1 && object(previousRules.levels) ? previousRules.levels : {};
   for (const [id, current] of Object.entries(currentRules.levels)) {
@@ -222,7 +235,7 @@ export function buildSaveRules(history = readSaveRuleHistory()) {
   // Invalid/incomplete authoring must fail export before replacing the last
   // working catalog. Registered definitions retain their shared safe defaults.
   for (const era of ERAS) defineEra(era);
-  const knownTargets = normalizeHistory(history).levels;
+  const { levels: knownTargets, campaignEnds = [] } = normalizeHistory(history);
   const { integrity, ...defaultProfile } = freshProfile();
   const town = developedTown(ERAS[0].id);
   town.coins = 0;
@@ -242,6 +255,7 @@ export function buildSaveRules(history = readSaveRuleHistory()) {
     supportedSchemaVersions: SUPPORTED_SAVE_SCHEMAS,
     maxSafeInteger: Number.MAX_SAFE_INTEGER,
     levelCount: LEVEL_COUNT,
+    campaignEnds: [...new Set([...campaignEnds, LEVEL_COUNT])].sort((a, b) => a - b),
     levelsPerChapter: LEVELS_PER_CHAPTER,
     eraBuildingLevels: ERA_BUILDING_LEVELS,
     // No construction waits for more completed puzzles than this.
