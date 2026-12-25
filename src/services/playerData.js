@@ -13,7 +13,7 @@ export const loadPrivacyContact = async () =>
 // the data download.
 export async function loadDataSummary(account) {
   const { email, pendingEmail, lastIp, ...summary } = await accountRequest(account, 'account/data');
-  return { ...summary, emailChangePending: !!pendingEmail };
+  return { ...summary, emailChangePending: !!pendingEmail, lastIpKept: !!lastIp };
 }
 // Mails a link to the new address; the account keeps its email until the link is opened.
 export const requestEmailChange = (account, email) =>

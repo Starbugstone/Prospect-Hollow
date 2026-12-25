@@ -114,8 +114,8 @@ const facts = computed(() => {
     },
     {
       label: 'Last IP address',
-      value: t('Hidden'),
-      note: t('Kept for security. Your data download includes it.'),
+      value: s.lastIpKept ? t('Hidden') : t('None'),
+      note: s.lastIpKept ? t('Kept for security. Your data download includes it.') : '',
     },
     {
       label: 'Email sign-ins',

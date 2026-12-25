@@ -10,6 +10,9 @@
     </p>
     <p v-if="pending" class="account-message" role="status">
       {{ t('Open the link we sent to your new address to finish the change.') }}
+      {{
+        t('No email? Send it again with the right address; the earlier link then stops working.')
+      }}
     </p>
     <button v-if="!editing" type="button" :disabled="busy" @click="editing = true">
       <GameIcon name="mail" />{{ t('Change email') }}
@@ -17,7 +20,13 @@
     <form v-else class="account-stack" @submit.prevent="act(send)">
       <label class="account-field"
         >{{ t('New email address')
-        }}<input v-model="email" type="email" autocomplete="email" maxlength="254" required
+        }}<input
+          v-model="email"
+          type="email"
+          autocomplete="email"
+          maxlength="254"
+          required
+          :disabled="busy"
       /></label>
       <p class="account-hint">
         {{ t('We email a link to the new address. Your email changes only once you open it.') }}
@@ -26,7 +35,7 @@
         <button class="account-primary" :disabled="busy">
           {{ t('Send confirmation link') }}
         </button>
-        <button type="button" @click="close">{{ t('Cancel') }}</button>
+        <button type="button" :disabled="busy" @click="close">{{ t('Cancel') }}</button>
       </div>
     </form>
   </section>

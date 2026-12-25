@@ -106,7 +106,9 @@ export default [
     },
   },
   {
-    files: ['src/components/**/*.{js,vue}', 'src/App.vue'],
+    // The admin panel looks players up by their address; playerData.js takes it out.
+    files: ['src/**/*.{js,vue}'],
+    ignores: ['src/admin/**', 'src/services/playerData.js'],
     plugins: { address: { rules: { 'never-shown': accountAddress } } },
     rules: { 'address/never-shown': 'error' },
   },

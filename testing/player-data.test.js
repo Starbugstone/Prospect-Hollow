@@ -155,14 +155,32 @@ describe('Privacy notice', () => {
 });
 
 describe('Player data services', () => {
-  it('reads the overview and asks for an email change for the account shown', async () => {
-    request.mockResolvedValue({});
-    await loadDataSummary('a');
+  it('reads the overview, without the addresses, and asks for an email change for the account shown', async () => {
+    request.mockResolvedValueOnce({
+      email: 'mayor@example.test',
+      pendingEmail: 'new@example.test',
+      lastIp: '203.0.113.7',
+      towns: 2,
+    });
+    expect(await loadDataSummary('a')).toEqual({
+      towns: 2,
+      emailChangePending: true,
+      lastIpKept: true,
+    });
     await requestEmailChange('a', 'new@example.test');
     expect(request.mock.calls).toEqual([
       ['a', 'account/data'],
       ['a', 'account/email', { email: 'new@example.test' }],
     ]);
+  });
+
+  it('says when no email change waits and no IP address is kept', async () => {
+    request.mockResolvedValueOnce({
+      email: 'mayor@example.test',
+      pendingEmail: null,
+      lastIp: null,
+    });
+    expect(await loadDataSummary('a')).toEqual({ emailChangePending: false, lastIpKept: false });
   });
 
   it('confirms an email change from the link alone, signed in or not', async () => {
@@ -225,7 +243,7 @@ describe('Player data services', () => {
     expect(dataFileName('device-data', now)).toBe('prospect-hollow-device-data-2026-10-07.json');
   });
 
-  it('names the browser and hides most of the email address', () => {
+  it('names the browser and system', () => {
     expect(
       describeBrowser(
         'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:131.0) Gecko/20100101 Firefox/131.0',
@@ -278,6 +296,7 @@ describe('Mayor’s Office screens', () => {
     townsVisited: 9,
     favourites: 3,
     emailChangePending: false,
+    lastIpKept: true,
   };
   const render = (component, props) =>
     renderToString(
@@ -305,6 +324,15 @@ describe('Mayor’s Office screens', () => {
       'Kept 90 days',
     ])
       expect(html).toContain(value);
+  });
+
+  it('says that no IP address is kept when the server has none', async () => {
+    const html = await render(OfficeData, {
+      account: 'a',
+      summary: { ...summary, lastIpKept: false },
+    });
+    expect(html).not.toContain('Kept for security.');
+    expect(html.split('Last IP address')[1].slice(0, 80)).toContain('None');
   });
 
   it('lists what deleting the account loses before asking for the phrase', async () => {
