@@ -540,6 +540,7 @@ const closeBackdrop = (event) => {
   margin-top: 14px;
 }
 .testing-reset button {
+  min-height: 44px;
   padding: 10px;
   border: 1px solid #93789c;
   border-radius: 6px;
@@ -555,12 +556,16 @@ const closeBackdrop = (event) => {
   max-height: 100dvh;
   overflow-y: auto;
   margin: 0;
-  padding: 34px 27px;
+  padding: max(34px, env(safe-area-inset-top)) max(27px, env(safe-area-inset-right))
+    max(34px, env(safe-area-inset-bottom)) 27px;
   background: #1d1629;
   color: var(--color-foreground);
   border: 0;
   border-left: 1px solid #84619e;
   box-shadow: -20px 0 70px #09050d88;
+}
+.settings-drawer .text-button {
+  min-height: 44px;
 }
 .settings-drawer::backdrop {
   background: #090612ad;
@@ -571,6 +576,10 @@ header {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+}
+header .icon-button {
+  width: 44px;
+  height: 44px;
 }
 h2 {
   font-family: var(--font-heading);

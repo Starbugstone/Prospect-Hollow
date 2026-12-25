@@ -128,7 +128,8 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.9rem 1.5rem;
+  padding: 0.9rem max(1.5rem, env(safe-area-inset-right)) 0.9rem
+    max(1.5rem, env(safe-area-inset-left));
   background: #183832;
   color: #fff7df;
 }
@@ -152,7 +153,7 @@ onMounted(async () => {
   gap: 2rem;
   max-width: 54rem;
   margin: 0 auto;
-  padding: 2rem 1.5rem 4rem;
+  padding: 2rem max(1.5rem, env(safe-area-inset-right)) 4rem max(1.5rem, env(safe-area-inset-left));
 }
 .privacy-content h2 {
   margin: 0 0 0.6rem;

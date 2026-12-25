@@ -15,6 +15,12 @@ body {
   background: #100e1b;
   min-width: 320px;
 }
+/* The browser's own limit, kept clear of a notch on both sides of a centred dialog. */
+dialog {
+  max-width: calc(
+    100% - max(6px + 2em, 2 * env(safe-area-inset-left), 2 * env(safe-area-inset-right))
+  );
+}
 button,
 input,
 textarea {
