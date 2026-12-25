@@ -108,6 +108,9 @@
           </div>
         </li>
       </ul>
+      <p v-if="restoreError" ref="refusal" class="account-message" role="alert">
+        {{ t(restoreError) }}
+      </p>
       <p v-if="loadingHistory" class="account-hint">{{ t('Loading saves…') }}</p>
       <p v-else-if="!historyLoaded">
         <button :disabled="busy" @click="act(loadHistory)">{{ t('Load earlier saves') }}</button>
@@ -184,7 +187,7 @@
   </div>
 </template>
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import {
   cloud,
   refreshAccount,
@@ -215,6 +218,8 @@ const campaign = useCampaignStore(),
   loadingHistory = ref(false),
   historyLoaded = ref(false),
   choice = ref(null),
+  restoreError = ref(''),
+  refusal = ref(null),
   copied = ref(false),
   details = ref(null),
   historySection = ref(null),
@@ -267,7 +272,17 @@ async function loadHistory() {
   }
 }
 async function restoreHistory() {
-  await restoreSave(meta.value.id, choice.value.profile);
+  const { id, sequence, baseRevision } = meta.value;
+  restoreError.value = '';
+  try {
+    await restoreSave(id, choice.value.profile, { sequence, baseRevision });
+  } catch (error) {
+    // The panel's own message is above the visible part of a phone by now.
+    restoreError.value = error.message;
+    await nextTick();
+    refusal.value?.scrollIntoView({ block: 'nearest' });
+    return;
+  }
   choice.value = null;
   await loadHistory();
 }
