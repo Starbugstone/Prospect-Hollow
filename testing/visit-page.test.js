@@ -126,6 +126,41 @@ describe('another tab signs in during a visit', () => {
     'a return to this tab': () => document.dispatchEvent(new Event('visibilitychange')),
   };
   const orders = Object.keys(news);
+  it('takes the first player’s thanks out of the visit', async () => {
+    townStorage.account({ id: 'alice' }, true);
+    visitor = { profile: { displayName: 'Alice', visitingTownId: null }, towns: [home] };
+    const players = [];
+    await mount(VisitPresence, PRESENCE, {
+      villageId: 'shared-town',
+      onPlayer: () => players.push(1),
+    });
+    expect(players).toHaveLength(0);
+    townStorage.account({ id: 'bob' }, true);
+    news['a return to this tab']();
+    await settle();
+    expect(players).toHaveLength(1);
+    // The page passes it on to the visit, which forgets them.
+    expect(sfc(VISIT).template.content).toContain('@player="forgetPlayer"');
+  });
+
+  it('takes them out as well when only the server knows of the next player', async () => {
+    townStorage.account({ id: 'alice' }, true);
+    visitor = { profile: { displayName: 'Alice', visitingTownId: null }, towns: [home] };
+    const players = [];
+    const answer = fetch.getMockImplementation();
+    let refused = false;
+    fetch.mockImplementation(async (url, options) => {
+      if (refused || !url.endsWith('/presence')) return answer(url, options);
+      refused = true;
+      return { ok: false, status: 409, json: async () => ({ code: 'account_changed' }) };
+    });
+    await mount(VisitPresence, PRESENCE, {
+      villageId: 'shared-town',
+      onPlayer: () => players.push(1),
+    });
+    await vi.waitFor(() => expect(players).toHaveLength(1));
+  });
+
   it.each([orders, orders.toReversed()])(
     'forgets the first player, whose towns must not show under the next: %s, then %s',
     async (...order) => {

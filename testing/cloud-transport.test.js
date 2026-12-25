@@ -1083,6 +1083,53 @@ it('has not missed its own sign-out', async () => {
   expect(missedSession()).toBe(false);
 });
 
+it.each(['ends', 'could not end'])(
+  'leaves no session behind that the device cannot remember, or says why (%s)',
+  async (outcome) => {
+    await openAs();
+    const { confirmLogin } = await import('../src/services/cloudProfile');
+    fetch.mockImplementationOnce(async () => {
+      localStorage.setItem = () => {
+        throw new DOMException('Storage is full', 'QuotaExceededError');
+      };
+      const reply = { account: { id: 'account-b' }, csrf: 'csrf-b' };
+      return { ok: true, status: 200, json: async () => reply };
+    });
+    if (outcome === 'could not end')
+      fetch.mockImplementationOnce(async () => {
+        throw new TypeError('Failed to fetch');
+      });
+    await expect(confirmLogin('token')).rejects.toThrow('could not keep you signed in');
+    const [url, options] = fetch.mock.lastCall;
+    expect(url).toMatch(/\/auth\/logout$/);
+    // Only this session's token: a later sign-in of another tab refuses it.
+    expect(options.headers['X-CSRF-Token']).toBe('csrf-b');
+    expect(options.headers).not.toHaveProperty('X-Account-Id');
+    expect(cloud.account).toBeNull();
+  },
+);
+
+it('stays with a player who signed in while a session the device cannot keep was ended', async () => {
+  await openAs();
+  const { confirmLogin } = await import('../src/services/cloudProfile');
+  const store = localStorage.setItem;
+  fetch.mockImplementationOnce(async () => {
+    localStorage.setItem = () => {
+      throw new DOMException('Storage is full', 'QuotaExceededError');
+    };
+    const reply = { account: { id: 'account-b' }, csrf: 'csrf-b' };
+    return { ok: true, status: 200, json: async () => reply };
+  });
+  fetch.mockImplementationOnce(async () => {
+    localStorage.setItem = store;
+    townStorage.account({ id: 'account-c' }, true);
+    configureSync({});
+    return { ok: true, status: 200, json: async () => ({ ok: true }) };
+  });
+  await expect(confirmLogin('token')).rejects.toThrow('could not keep you signed in');
+  expect(cloud.account?.id).toBe('account-c');
+});
+
 it.each(['a full device', 'a lost connection'])(
   'keeps nothing of the last account when another one signs in on %s',
   async (trouble) => {

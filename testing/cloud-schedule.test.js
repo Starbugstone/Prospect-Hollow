@@ -82,17 +82,22 @@ beforeEach(async ({ task }) => {
     townStorage.select(cloudTown.townId, account.id);
   }
   const { default: CloudRoot } = await import('../src/components/CloudRoot.vue');
+  const { default: OfficePanel } = await import('../src/components/account/AccountPanel.vue');
   const { clientComponent, mountComponent } = await import('./helpers/componentMount');
+  const AccountPanel = clientComponent(OfficePanel, 'src/components/account/AccountPanel.vue');
   const { createPinia, setActivePinia } = await import('pinia');
   const pinia = createPinia();
   setActivePinia(pinia);
-  // The shell with its real community panel tag; the game itself stays out.
+  // The shell with its real panel tags; the game itself stays out.
   const path = 'src/components/CloudRoot.vue';
   const { find, sfc } = await import('./helpers/componentFragments');
-  const panel = find(sfc(path).template.ast, (node) => node.tag === 'CommunityPanel');
-  const Root = clientComponent(CloudRoot, path, panel.loc.source, (state) => {
+  const panels = ['AccountPanel', 'CommunityPanel'].map(
+    (tag) => find(sfc(path).template.ast, (node) => node.tag === tag).loc.source,
+  );
+  const Root = clientComponent(CloudRoot, path, panels.join(''), (state) => {
     shell = state;
     state.CommunityPanel = CommunityPanel;
+    state.AccountPanel = AccountPanel;
   });
   ({ root, unmount } = mountComponent(Root, {}, { pinia }));
   campaign = (await import('../src/stores/campaignStore')).useCampaignStore();
@@ -182,6 +187,39 @@ it('follows a new sign-in to the same account, whose session replaced this tabâ€
   expect(cloud.sessionExpired).toBe(false);
   await vi.waitFor(() => expect(cloud.csrf).toBe('test'));
 });
+
+// Whoever opened a sign-in link may put it away, and someone else may use this browser next.
+it.each(['Not now', 'another sign-in'])(
+  'never offers the next player the sign-in link of the last: %s',
+  async (reason) => {
+    const { findNode, nodeText } = await import('./helpers/componentMount');
+    townStorage.logout();
+    await comeBack();
+    location.hash = '#login=link-of-the-first-player';
+    window.dispatchEvent(new Event('hashchange'));
+    location.hash = '';
+    await vi.waitFor(() => expect(nodeText(root)).toContain('You opened a sign-in link.'));
+    if (reason === 'Not now') {
+      const later = findNode(
+        root,
+        (node) => node.type === 'button' && nodeText(node).trim() === reason,
+      );
+      later.props.onClick();
+    } else {
+      account = { id: 'account-b' };
+      townStorage.account(account, true);
+      await comeBack();
+      expect(nodeText(root)).not.toContain('You opened a sign-in link.');
+      townStorage.logout();
+      await comeBack();
+    }
+    shell.accountOpen.value = false;
+    await settle();
+    shell.accountOpen.value = true;
+    await settle();
+    expect(nodeText(root)).toContain('Email me a sign-in link');
+  },
+);
 
 it('stays out of an account it had to leave until another sign-in is stored', async () => {
   const { cloud } = shell;

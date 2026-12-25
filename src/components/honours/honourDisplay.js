@@ -78,7 +78,8 @@ export const evidenceText = (evidence) =>
 
 /**
  * Every rank of a family as a track (filled once earned) with a summary such as
- * "Silver · 2 of 3", for any number of ranks. A single-rank family is just its metal.
+ * "Silver · 2 of 3": the finest metal held and how many ranks are earned, so a rank skipped
+ * on the way up is not counted. A single-rank family is just its metal.
  * `earned(definition)` says whether the player or visited owner holds that rank.
  */
 export function rankTrack(ranks, earned) {
@@ -88,13 +89,14 @@ export function rankTrack(ranks, earned) {
     label: metalLabel(definition.metal),
     earned: !!earned(definition),
   }));
-  const top = ranks.filter(earned).at(-1);
+  const held = ranks.filter(earned);
+  const top = held.at(-1);
   let text = metalLabel(ranks[0]?.metal);
   if (ranks.length > 1)
     text = top
       ? t('{metal} · {rank} of {total}', {
           metal: metalLabel(top.metal),
-          rank: top.rank,
+          rank: held.length,
           total: ranks.length,
         })
       : t('No rank yet · 0 of {total}', { total: ranks.length });
@@ -282,19 +284,27 @@ export function describeFamily(
       evidence: evidenceText(earned.evidence),
       dated: !!earned.at,
     },
-    // A family keeps its highest rank on show and names the next one.
+    // A family keeps its highest rank on show and names the next one, or the rank still
+    // open below it (HonourDetail words that one "Not yet earned").
     nextRank:
       earned && next
-        ? t('Next rank · {metal} · {name} — {popup}', {
-            metal: metalLabel(next.definition.metal),
-            name: t(next.definition.name),
-            popup: popupText(next.definition),
-          })
+        ? t(
+            next.definition.rank < definition.rank
+              ? 'Still open · {metal} · {name} — {popup}'
+              : 'Next rank · {metal} · {name} — {popup}',
+            {
+              metal: metalLabel(next.definition.metal),
+              name: t(next.definition.name),
+              popup: popupText(next.definition),
+            },
+          )
         : '',
     progress:
       next && next.progress.goal > 0
         ? {
             ...next.progress,
+            // The bar measures the next rank, not the highest one held.
+            name: rankName(next.definition),
             percent: Math.min(100, Math.max(0, (100 * next.progress.value) / next.progress.goal)),
             text: progressText(next.definition, next.progress, state),
           }

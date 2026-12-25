@@ -30,8 +30,8 @@ import { t } from '../../i18n';
 
 const props = defineProps({ villageId: { type: String, required: true } });
 // `town` is the player's own town they visit as, which receives visit rewards, `{ own: true }`
-// on one of their own towns, or null.
-const emit = defineEmits(['presence', 'town']);
+// on one of their own towns, or null. `player` says that another one may be signed in now.
+const emit = defineEmits(['presence', 'town', 'player']);
 const profile = ref(null),
   towns = ref([]),
   townId = ref(null),
@@ -82,12 +82,13 @@ async function start() {
     },
     failed(problem) {
       error.value = 'Live visit unavailable. You can still look around.';
-      if (problem.status === 409) initialize();
+      if (problem.status === 409) initialize({ replaced: true });
     },
   });
   presence.start();
 }
-async function initialize() {
+// `replaced`: the server says so before this browser's storage does.
+async function initialize({ replaced = false } = {}) {
   const current = ++generation;
   presence?.stop();
   loading.value = true;
@@ -96,8 +97,10 @@ async function initialize() {
   profile.value = null;
   towns.value = [];
   townId.value = null;
+  const before = [account, session];
   account = cloud.account?.id;
   session = storedSession();
+  if (current > 1 && (replaced || before[0] !== account || before[1] !== session)) emit('player');
   try {
     const result = await loadVisitorProfile();
     if (disposed || generation !== current) return;

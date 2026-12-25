@@ -237,6 +237,16 @@ describe('The honours registry', () => {
     }
   });
 
+  it('words a goal of one in the singular, on its rank, its popup and its progress', () => {
+    for (const { id, goal, requirement, popup, progressText } of HONOURS.definitions) {
+      if (goal !== 1) continue;
+      for (const text of [requirement, popup]) expect(text, id).not.toContain('{goal}');
+      // "0 / 1 building level", "0 / 1 niveau de bâtiment": no plural word after the goal.
+      for (const text of [progressText, fr[progressText]].filter(Boolean))
+        expect(text, id).not.toMatch(/\{goal\}.*[^s][sx](?!\p{L})/u);
+    }
+  });
+
   it('translates every honour name, requirement, popup and progress line', () => {
     const strings = HONOURS.definitions.flatMap((rank) =>
       [rank.name, rank.requirement, rank.popup, rank.progressText].filter(Boolean),
@@ -523,6 +533,10 @@ describe('Measures', () => {
       score: 2.5 * target(id),
       target: target(id),
     });
+    // One point short of gold, then exactly gold.
+    const short = { records: { [id]: { score: 3 * target(id) - 1, stars: 3 } } };
+    expect(added(short)).toEqual(['score-bronze', 'score-silver']);
+    expect(added(at(3))).toEqual(['score-bronze', 'score-silver', 'score-gold']);
     expect(added(at(10, id - 1))).toEqual([]);
     // A level past the campaign has no star target, so it never counts.
     const beyond = LEVEL_COUNT + 1;
@@ -785,6 +799,21 @@ describe('Saved honours', () => {
     ]);
     expect(friends.families.map((family) => family.id)).toEqual(['visitors', 'explorer']);
   });
+
+  it('names a skipped rank as the next goal once every higher rank is earned', () => {
+    // 300 fusions can come before six different kinds: gold is held without silver.
+    const view = (ids) =>
+      honourCollection(
+        state({ honours: { ...creditRun(earned(ids), { fusions: { 'bomb+bomb': 300 } }) } }),
+      )
+        .flatMap((tab) => tab.families)
+        .find((family) => family.id === 'fusion');
+    expect(view(['fusion-bronze', 'fusion-gold'])).toMatchObject({
+      earned: { id: 'fusion-gold' },
+      next: { definition: { id: 'fusion-silver' }, progress: { value: 1, goal: 6 } },
+    });
+    expect(view(['fusion-bronze', 'fusion-silver', 'fusion-gold']).next).toBe(null);
+  });
 });
 
 describe('Extending the registry with later content', () => {
@@ -848,11 +877,13 @@ describe('Extending the registry with later content', () => {
     expect(diamond.honours.earned['stars-gold']).toEqual(goldHolder.earned['stars-gold']);
   });
 
-  it('leaves a gem without calibrated goals listed but impossible to earn', () => {
+  it('leaves a gem without calibrated goals known but impossible to earn or list', () => {
     const opal = buildHonourCatalog(honourFamilies({ gemTypes: [...GEM_TYPES, 'opal'] }));
     expect(opal.familyById['gem-opal'].ranks).toEqual([]);
     const honours = creditRun(createHonours(), { gems: { opal: 1e6 } });
     expect(evaluateHonours(state({ honours }), { catalog: opal }).added).toEqual([]);
+    const listed = (catalog) => honourCollection(state(), catalog).map((tab) => tab.total);
+    expect(listed(opal)).toEqual(listed(HONOURS));
   });
 });
 
@@ -871,6 +902,14 @@ describe('Campaign store honours state', () => {
     vi.restoreAllMocks();
   });
 
+  it('finds nothing for a name every object inherits, in an edited save too', () => {
+    const honours = { ...earned(['stars-bronze', 'constructor']), showcase: ['constructor'] };
+    expect(validShowcase(['constructor', 'stars'], honours)).toEqual(['stars']);
+    expect(publicHonours(honours)).toMatchObject({ showcase: [] });
+    expect(Object.keys(publicHonours(honours).earned)).toEqual(['stars-bronze']);
+    expect(pendingAnnouncements(honours).map(({ id }) => id)).toEqual(['stars-bronze']);
+  });
+
   it('saves honours with the profile and accepts only earned families in the showcase', () => {
     const campaign = useCampaignStore();
     campaign.honours = { ...earned(['score-silver']), seenGeneration: 0 };
@@ -884,6 +923,48 @@ describe('Campaign store honours state', () => {
     campaign.reloadLocal();
     expect(campaign.honours.showcase).toEqual(['score']);
     expect(campaign.honours.earned['score-silver'].seen).toBe(true);
+  });
+
+  it('keeps a showcased honour of a newer version when this one edits the showcase', () => {
+    const campaign = useCampaignStore();
+    const showing = (showcase) => {
+      campaign.honours = { ...earned(['stars-bronze', 'score-silver', 'comet-gold']), showcase };
+    };
+    // The editor lists the families this version knows, so it saves without the other one.
+    showing(['comet', 'stars']);
+    campaign.setHonourShowcase(['stars', 'score']);
+    expect(campaign.honours.showcase).toEqual(['comet', 'stars', 'score']);
+    campaign.setHonourShowcase(['score', 'stars']);
+    expect(campaign.honours.showcase).toEqual(['comet', 'score', 'stars']);
+    campaign.setHonourShowcase([]);
+    expect(campaign.honours.showcase).toEqual(['comet']);
+    // A later player distinction too, but never beside the one chosen here.
+    showing(['stars', 'player-later']);
+    campaign.setHonourShowcase(['score', 'stars']);
+    expect(campaign.honours.showcase).toEqual(['score', 'player-later', 'stars']);
+    campaign.setHonourShowcase(['player-alpha', 'stars'], { 'player-alpha': { at: 1 } });
+    expect(campaign.honours.showcase).toEqual(['player-alpha', 'stars']);
+    // Three choices made here fill the showcase; an unearned unknown ID is not kept.
+    campaign.honours = { ...earned(['stars-bronze', 'score-silver', 'ages-bronze', 'comet-gold']) };
+    campaign.honours.showcase = ['comet'];
+    campaign.setHonourShowcase(['stars', 'score', 'ages']);
+    expect(campaign.honours.showcase).toEqual(['stars', 'score', 'ages']);
+    showing(['nebula', 'stars']);
+    campaign.setHonourShowcase(['stars']);
+    expect(campaign.honours.showcase).toEqual(['stars']);
+    // An earned ID without a metal names no family.
+    campaign.honours = { ...earned(['stars-bronze', 'comets']), showcase: ['comet', 'stars'] };
+    campaign.setHonourShowcase(['stars']);
+    expect(campaign.honours.showcase).toEqual(['stars']);
+    // Part of a known family's ID is not a later family.
+    for (const id of ['gem', 'new', 'mine']) {
+      campaign.honours = {
+        ...earned(['stars-bronze', 'gem-ruby-bronze', 'new-hollow-bronze', 'mine-relics-gold']),
+        showcase: [id, 'stars'],
+      };
+      campaign.setHonourShowcase(['stars']);
+      expect(campaign.honours.showcase, id).toEqual(['stars']);
+    }
   });
 
   it('records the guestbook’s social counts', () => {

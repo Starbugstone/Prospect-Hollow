@@ -91,18 +91,31 @@ export function renderEventInset(d) {
     definition.inset === 'patrol' && !d.raid.patrol?.length ? 'Incident site' : definition.label;
   drawCameraInset(d, shot, rect, label);
 }
-export function beginEventCamera(d) {
+// `scene` names a presentation, whose flight goes on when a rebuild puts it back.
+export function beginEventCamera(d, scene = null) {
+  const held = d.eventCamera;
+  if (scene && held?.scene === scene && !held.returning) return;
+  // `position` and `target` are the player's own view, kept while scenes follow each other
+  // or interrupt the flight back. `fromPosition` and `fromTarget` are where this flight starts.
+  const { position, target, overview } = held ?? {
+    position: d.camera.position,
+    target: d.controls.target,
+    overview: d.overview,
+  };
   const insetCamera = new PerspectiveCamera(40, 1.5, 0.1, 400);
   insetCamera.layers.enable(2);
   d.eventCamera = {
+    scene,
     insetCamera,
     mainFrame: framing(),
     insetFrame: framing(),
     viewport: new Vector4(),
     scissor: new Vector4(),
-    position: d.camera.position.clone(),
-    target: d.controls.target.clone(),
-    overview: d.overview,
+    position: position.clone(),
+    target: target.clone(),
+    overview,
+    fromPosition: d.camera.position.clone(),
+    fromTarget: d.controls.target.clone(),
     started: d.elapsed,
     previous: d.elapsed,
     focus: new Vector3(),
@@ -113,10 +126,13 @@ export function beginEventCamera(d) {
   d.controls.enabled = false;
   if (d.upgradeGlow?.root) d.upgradeGlow.root.visible = false;
 }
+// The one place that gives the camera back to the player. A raid, a presentation and an era
+// scene can overlap, so each clears itself first and only the last one out returns it.
 export function restoreEventCamera(d) {
+  if (!d.eventCamera || d.raid || d.presentation || d.cinematic) return;
   hideEventInset(d);
   if (d.upgradeGlow?.root) d.upgradeGlow.root.visible = true;
-  if (!d.eventCamera || d.eventCamera.returning) return;
+  if (d.eventCamera.returning) return;
   if (d.motionEnabled === false) {
     d.camera.position.copy(d.eventCamera.position);
     d.controls.target.copy(d.eventCamera.target);
@@ -168,8 +184,8 @@ export function updateEventCamera(d) {
     const position = shot.destination;
     if (elapsed < 1.4) {
       const t = smooth01(Math.min(1, elapsed / 1.4));
-      d.camera.position.lerpVectors(shot.position, position, t);
-      d.controls.target.lerpVectors(shot.target, focus, t);
+      d.camera.position.lerpVectors(shot.fromPosition, position, t);
+      d.controls.target.lerpVectors(shot.fromTarget, focus, t);
     } else {
       const alpha = 1 - Math.exp(-3 * Math.max(0, d.elapsed - shot.previous));
       d.camera.position.lerp(position, alpha);

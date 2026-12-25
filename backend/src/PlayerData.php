@@ -62,7 +62,7 @@ final class PlayerData
             foreach ($towns as $town) {
                 if ($town['deleted_at'] === null) {
                     $summary = SaveService::summary(json_decode($town['profile']));
-                    $honours += array_flip($summary['honours']['earned'] ?? []);
+                    $honours = [...$honours, ...$summary['honours']['earned'] ?? []];
                 }
             }
             $key = $this->auth->visitorKey($id);
@@ -95,7 +95,8 @@ final class PlayerData
                 'refusedSaves' => $count(
                     'SELECT COUNT(*) FROM town_sync_rejections r JOIN towns t ON t.id=r.town_id WHERE t.player_id=?',
                 ),
-                'honours' => count($honours),
+                // Each honour once across the account's towns.
+                'honours' => count(Honours::load()->families($honours)),
                 'distinctions' => count((array) PlayerDistinctions::owned($db, $id)),
                 'visits' => $count('SELECT COUNT(*) FROM visitor_visits WHERE visitor_key=?', [
                     $key,

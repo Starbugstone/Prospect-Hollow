@@ -282,7 +282,8 @@ It is presentation and history, not money. `normalizeHonours` bounds every value
 unknown future honour IDs without displaying them. `mergeHonours` unions earned entries (earliest
 date wins, `seen` and `announced` kept) and takes the larger of each count, never the sum, so
 retries, two tabs, restores and cloud pulls cannot double-count. The server adds a server-owned
-`verified` list to its stored copy and, for tracked towns, stores its own counters.
+`verified` list to its stored copy and, for tracked towns, stores its own counters. The game
+drops that list on load, so `progressKey` ignores it: opening a downloaded town is not progress.
 
 `honours` is a protected campaign field (`src/services/localIntegrity.js`): console edits are
 ignored, and it changes only through loading, `save()`, `recordVictory`, `collectForgeTNT`,
@@ -300,8 +301,10 @@ merge: the run tally travels in the puzzle snapshot.
 
 - **Collection** (`HonourCollection.vue` and its parts): Mine, Town and Friends tabs, earned
   families first. Every card shows its family's rank track with the metal names and a
-  "Silver · 2 of 3" label, the frame of the highest earned metal (grey while locked), progress to
+  "Silver · 2 of 3" label (ranks earned; a skipped one is not counted), the frame of the highest earned metal (grey while locked), progress to
   the next rank and a "New rank" marker when an update added a rank the player has not looked at.
+  Ranks that measure different things can be earned out of order (300 fusions before all six
+  kinds); once the top rank is held, the card names the one still open.
   The detail is a ladder of every rank with its requirement, earned date and evidence, plus links
   to the museum, supplies, blacksmith, sharing or town directory.
 - **Popup** (`HonourToast.vue`, `useHonourAnnouncements.js`): "{name} · {metal}" with the metal
@@ -310,7 +313,9 @@ merge: the run tally travels in the puzzle snapshot.
   own village. The device preference `honourNotices` is Full, Quiet or Off; honours unlock in
   every mode.
 - **Showcase and visitors**: three ordered slots of family IDs, so a later rank upgrades the slot;
-  visitors see each family's best published rank with its metal.
+  visitors see each family's best published rank with its metal. A device on an older version
+  cannot show a family added since; editing the showcase there keeps it in place while a slot is
+  free (`keepUnknownShowcase`).
 - **Museum**: the Replay mode's "For an honour" filter offers the next rank of each level-linked
   family (stars, score, mine elements), with tags such as "◆ Lamplighter · 2 lanterns".
 
@@ -344,6 +349,10 @@ Screenshots (a seeded mid-campaign town in the dev build, 2026-10-05):
 - Every hidden find (`src/data/hiddenFinds.js`) needs a `found` measure or a `NON_FIND_HONOURS`
   decision.
 - Every rank must match `testing/fixtures/shipped-honour-ranks.json`.
+- The game and the server must read the same value for every rank.
+  `testing/honour-measure-parity.test.js` writes the game's readings of a few saved states to
+  `backend/tests/fixtures/honour-measures.json` (refresh with `--update`) and
+  `backend/tests/honours.php` compares its own; a new measure kind needs a state there.
 
 To add a rank: append it to its family with the next metal, set `since` to a raised
 `HONOURS_VERSION` (existing saves then catch up once and show it as a new rank), add it to the
@@ -930,7 +939,8 @@ Moon's purchase) and verifies all four ranks from the server's own replay.
 every 1.3.0 commission. Bronze and silver keep their shipped two-site list, so two quirks follow,
 both accepted rather than changing shipped ranks: a player who sponsors only Moon commissions
 first earns no bronze until the Conservatory or the Commons, and a player with three commissions
-but not both shipped ones holds gold without silver. Silver arrives with the missing one.
+but not both shipped ones holds gold without silver. Silver arrives with the missing one. The text
+of both ranks therefore names the pair (requirement, popup and progress).
 
 Considered and rejected: a new Commissioner family for the later sites (one ladder is clearer,
 and Commissioner already reads "{goal} commissions sponsored"), and a rank per settlement

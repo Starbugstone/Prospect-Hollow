@@ -14,6 +14,8 @@ const failures = [];
 const chunkName = (file) => file.replace(/-[\w-]{8}\.js$/, '');
 const directory = process.argv[2] ?? 'dist';
 for (const file of await readdir(path.join(directory, 'assets'))) {
+  // Browsers keep these files for a year (backend/public/assets/.htaccess).
+  if (!/-[\w-]{8}\.\w+$/.test(file)) failures.push(`${file}: no content hash in its name`);
   if (!file.endsWith('.js')) continue;
   const bytes = (await stat(path.join(directory, 'assets', file))).size;
   const budget = LIBRARY_BUDGETS[chunkName(file)] ?? GAME_BUDGET;

@@ -87,6 +87,7 @@ const emit = defineEmits([
   'community',
   'recovery',
   'signed-in',
+  'login-link-dropped',
   'email-link-used',
 ]);
 const { dialog, closeButton, dismissBackdrop } = useNativeDialog(() => emit('close'));
@@ -96,6 +97,7 @@ const { message, act } = provideAccountContext({
   community: () => emit('community'),
   recovery: () => emit('recovery'),
   signedIn: () => emit('signed-in'),
+  dropLink: () => emit('login-link-dropped'),
 });
 // At once: whatever ends or replaces an account may still say why.
 watch(
@@ -105,6 +107,15 @@ watch(
     cloud.error = '';
   },
   { flush: 'sync' },
+);
+// The page that held the focus may be gone with the account.
+watch(
+  () => cloud.account?.id,
+  () => {
+    const { activeElement, body } = document;
+    if (!activeElement || activeElement === body) closeButton.value?.focus({ preventScroll: true });
+  },
+  { flush: 'post' },
 );
 const requestedView = ref('towns'),
   focus = ref('');
