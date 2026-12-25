@@ -131,9 +131,7 @@ describe('The village view opens a tapped building in place', () => {
     expect(select).toContain('finishBuilding(id, false, locate)');
     expect(body('finishBuilding')).toContain('showConstruction(keepDirectory, locate)');
     expect(body('showConstruction')).toContain('keepCamera: locate === KEEP_CAMERA');
-    expect(readFileSync('src/components/town/TownScene.vue', 'utf8')).toContain(
-      'keepCamera: newConstruction && !!props.construction?.keepCamera',
-    );
+    // `railway-opening-scene.test.js` checks that the scene hands keepCamera to the map.
     expect(select).not.toContain('focusPlace');
     for (const name of ['inspectBuilding', 'openMonument']) {
       const opened = body(name);
