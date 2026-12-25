@@ -65,6 +65,25 @@ limit, but it needs a pace for every level, new rules on the server and a new me
 (3) Accept two routes to Celestial, long play and fast play, knowing that typical players get
 the least.
 
+**State of the work (2026-12-25).** Paused until the owner chooses an option. Everything is on
+the branch `t3/57-chest-tiers-finish-balance-prove`, pushed as a backup without a pull
+request; nothing of it is on `preprod`.
+
+- **Built and tested:** the tiers (`src/data/chestTiers.js`), the live meter, the goal table,
+  the chest and results screens in English and French, server checks of the new prizes, and
+  a journal version that makes an older server refuse a tiered upload whole instead of
+  correcting it. Older saves and receipts from version 3 keep their own prizes.
+- **To pick it up:** merge `preprod`, apply the chosen option in `chestTiers.js`, regenerate the
+  server rules (`npm run export:save-rules`), run both measuring scripts above again and
+  replace these tables. Then run `testing/browser/chest-tiers.cjs`, whose cases set a share of
+  the score target and so change with option 2.
+- **Option 2 also needs** a pace for each level in the shared rules, and the move count in the
+  uploaded victory so that the server can check the tier: the journal does not record moves
+  today. Moves stay a statistic: nothing ends a puzzle.
+- **Not verified:** real phones and real players. The pull request's CI has never run.
+- **Separate:** loading the chest opening and results with the board does not depend on tiers.
+  It is on its own branch, `t3/57-results-load-with-board`.
+
 ## Release 1.3.0 rerun: 606 levels and 17 eras (2026-11-20)
 
 **Verdict: the new content plays and completes in every measured pattern, and after the 60
