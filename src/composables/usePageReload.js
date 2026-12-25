@@ -1,20 +1,32 @@
 import { computed, inject, onScopeDispose, ref } from 'vue';
 
-// CloudRoot provides it: saves the open town and tells whether everything is stored.
+// CloudRoot provides both: the first saves the open town and tells whether everything is
+// stored, the second runs just before the page goes.
 export const KEEP_PROGRESS = 'keepProgress';
+export const BEFORE_RELOAD = 'beforeReload';
 const CHECK_TIME = 8000;
+// A second tap this soon after a warning appeared was meant for what stood there before.
+const READING_TIME = 700;
+// What every release of the page has. A hotel's sign-in or a maintenance page also answers.
+export const PAGE_MARKERS = ['<title>Prospect Hollow</title>', '<div id="app">'];
+// One reload at a time, whichever notice asked for it.
+const checking = ref(false);
 
 // Asks for the very page a reload would, so an offline device or a server that is down keeps
 // the game it has instead of getting the browser's error page.
-async function pageAnswers() {
+async function pageAnswers(check) {
+  const timer = setTimeout(() => check.abort(), CHECK_TIME);
   try {
     const page = await fetch(location.pathname + location.search, {
       cache: 'no-store',
-      signal: AbortSignal.timeout(CHECK_TIME),
+      signal: check.signal,
     });
-    return page.ok;
+    const text = page.ok ? await page.text() : '';
+    return PAGE_MARKERS.every((marker) => text.includes(marker));
   } catch {
     return false;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -24,15 +36,23 @@ async function pageAnswers() {
  * anyway. Show `notice` in place of the notice's own text, and `label` on the button.
  */
 export function usePageReload() {
-  const keepProgress = inject(KEEP_PROGRESS, () => true);
-  const checking = ref(false),
-    unreachable = ref(false),
+  const keepProgress = inject(KEEP_PROGRESS, () => true),
+    beforeReload = inject(BEFORE_RELOAD, () => {});
+  const unreachable = ref(false),
     unsaved = ref(false);
+  let check = null,
+    warnedAt = 0,
+    gone = false;
   const reconnected = () => {
     unreachable.value = false;
     window.removeEventListener('online', reconnected);
   };
-  onScopeDispose(() => unreachable.value && reconnected());
+  // A notice the player closed, or that the view replaced after all, reloads nothing.
+  onScopeDispose(() => {
+    gone = true;
+    check?.abort();
+    if (unreachable.value) reconnected();
+  });
   return {
     checking,
     notice: computed(() =>
@@ -46,14 +66,23 @@ export function usePageReload() {
       unsaved.value && !unreachable.value ? 'Reload anyway' : 'Reload the game',
     ),
     async reload() {
-      if (checking.value) return;
+      if (checking.value || gone) return;
+      const warned = unsaved.value && !unreachable.value;
+      if (warned && performance.now() - warnedAt < READING_TIME) return;
       checking.value = true;
-      const accepted = unsaved.value && !unreachable.value;
-      unreachable.value = !(await pageAnswers());
+      check = new AbortController();
+      const answers = await pageAnswers(check);
       checking.value = false;
-      if (unreachable.value) return window.addEventListener('online', reconnected);
+      if (gone) return;
+      unreachable.value = !answers;
+      if (!answers) return window.addEventListener('online', reconnected);
       unsaved.value = !keepProgress();
-      if (!unsaved.value || accepted) location.reload();
+      if (unsaved.value && !warned) {
+        warnedAt = performance.now();
+        return;
+      }
+      beforeReload();
+      location.reload();
     },
   };
 }

@@ -82,7 +82,6 @@ const emit = defineEmits([
   'recovery',
   'signed-in',
   'email-link-used',
-  'link-read',
 ]);
 const { dialog, closeButton, dismissBackdrop } = useNativeDialog(() => emit('close'));
 const { message, act } = provideAccountContext({
@@ -139,14 +138,6 @@ function manage(section) {
 // "Share my town" button.
 if (props.section === 'office') view.value = 'account';
 else if (props.section && props.section !== 'community') manage(props.section);
-// The address can drop an emailed link once this panel holds it.
-watch(
-  () => props.loginLink || props.emailLink,
-  (token) => {
-    if (token) emit('link-read');
-  },
-  { immediate: true },
-);
 // An email change link proves the new address, on this device or any other.
 async function confirmEmail(token) {
   let email;

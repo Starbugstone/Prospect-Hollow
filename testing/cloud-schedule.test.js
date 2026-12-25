@@ -139,6 +139,9 @@ it('stores the open town before a page reload, or says that it cannot', async ()
   full = false;
   expect(keepProgress()).toBe(true);
   expect(campaign.saveWarning).toBe('');
+  // A town opened read-only never stores what is played.
+  campaign.readOnly = true;
+  expect(keepProgress()).toBe(false);
 });
 
 it('saves again before a sync, so a newer cloud save can load after a failed save', async () => {

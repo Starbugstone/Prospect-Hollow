@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { publicPage } from '../src/services/publicPages';
 import { findNode, mountComponent, nodeText, settle } from './helpers/componentMount';
@@ -53,7 +54,7 @@ it.each(['/privacy', '/visit#town=abc'])(
     expect(nodeText(reload)).toBe('Reload the game');
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => ({ ok: true })),
+      vi.fn(async () => ({ ok: true, text: async () => readFileSync('index.html', 'utf8') })),
     );
     await reload.props.onClick();
     expect(location.reload).toHaveBeenCalledOnce();

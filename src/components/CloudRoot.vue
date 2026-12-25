@@ -151,7 +151,6 @@
     @changed="reload"
     @signed-in="signedIn"
     @email-link-used="emailLink = ''"
-    @link-read="linkRead"
     @recovery="
       accountOpen = false;
       recoveryOpen = true;
@@ -198,7 +197,7 @@ import { syncTownParam } from '../services/appRoute';
 import { receivedDistinctions } from '../data/playerDistinctions';
 import GameIcon from './GameIcon.vue';
 import { asyncGameDialog } from '../services/asyncGameView';
-import { KEEP_PROGRESS } from '../composables/usePageReload';
+import { BEFORE_RELOAD, KEEP_PROGRESS } from '../composables/usePageReload';
 const AccountPanel = asyncGameDialog(() => import('./account/AccountPanel.vue'), 'Mayor’s Office');
 const CommunityPanel = asyncGameDialog(
   () => import('./community/CommunityPanel.vue'),
@@ -275,11 +274,20 @@ const recoveryToast = computed(
     (activeMeta.value.conflict || activeMeta.value.desyncNotice) &&
     !recoveryOpen.value,
 );
-// Before a reload: true once the open town is stored, or when there is nothing to store.
+// Before a reload: true once the open town is stored, or when there is nothing to store. A
+// town opened read-only never stores what is played.
 provide(
   KEEP_PROGRESS,
-  () => !ready.value || campaign.readOnly || !campaign.saveWarning || campaign.save(),
+  () => !ready.value || (!campaign.readOnly && (!campaign.saveWarning || campaign.save())),
 );
+// The address gives up an emailed link at once, for it signs in whoever has it. A reload that
+// fetches the missing panel gets it back, and takes it out again.
+provide(BEFORE_RELOAD, () => {
+  const link = new URLSearchParams();
+  if (loginLink.value) link.set('login', loginLink.value);
+  if (emailLink.value) link.set('email', emailLink.value);
+  if (`${link}`) setAddress(`#${link}`);
+});
 // Account controls live in the village save pill and the settings drawer.
 provide('cloudAccount', {
   townName,
@@ -587,11 +595,10 @@ function readLink() {
   if (login) loginLink.value = login;
   if (email) emailLink.value = email;
   accountOpen.value = true;
+  setAddress('');
 }
-// The address keeps an emailed link until the panel has it, so a reload that fetches a
-// missing panel still opens the link.
-function linkRead() {
-  history.replaceState(null, '', location.pathname + location.search);
+function setAddress(hash) {
+  history.replaceState(null, '', location.pathname + location.search + hash);
 }
 watch(
   () => cloud.account?.id,

@@ -50,6 +50,12 @@ const USE_ASYNC_GAME_VIEW =
 const RECOVERING_VIEWS = {
   paths: [{ name: 'vue', importNames: ['defineAsyncComponent'], message: USE_ASYNC_GAME_VIEW }],
 };
+const USE_PAGE_RELOAD = {
+  object: 'location',
+  property: 'reload',
+  message:
+    'Use usePageReload from src/composables/usePageReload.js, which keeps the game while the page cannot be reached or progress is not saved.',
+};
 const COMPONENT_IMPORT = 'ImportExpression[source.value=/\\.vue$/]';
 // Correctness rules only; Prettier owns formatting.
 export default [
@@ -117,15 +123,7 @@ export default [
           `CallExpression[callee.name!=/^(asyncGameView|asyncGameDialog|lazyPage|sharedLoader)$/] > ArrowFunctionExpression > ${COMPONENT_IMPORT}`,
         ].map((selector) => ({ selector, message: USE_ASYNC_GAME_VIEW })),
       ],
-      'no-restricted-properties': [
-        'error',
-        {
-          object: 'location',
-          property: 'reload',
-          message:
-            'Use usePageReload from src/composables/usePageReload.js, which keeps the game while the page cannot be reached or progress is not saved.',
-        },
-      ],
+      'no-restricted-properties': ['error', USE_PAGE_RELOAD],
     },
   },
   {
@@ -139,6 +137,7 @@ export default [
     rules: {
       'no-restricted-properties': [
         'error',
+        USE_PAGE_RELOAD,
         {
           object: 'Math',
           property: 'random',
