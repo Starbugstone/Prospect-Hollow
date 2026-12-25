@@ -984,6 +984,8 @@ watch(
   () => props.coachPlot,
   (id) => {
     if (props.active) scene?.setCoachPlot(id);
+    // Back from the mine Ada starts anew, and the overview frames her next building.
+    else if (scene) scene.coachPlot = null;
   },
 );
 watch(

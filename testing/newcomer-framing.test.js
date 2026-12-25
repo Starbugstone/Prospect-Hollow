@@ -5,8 +5,9 @@ import { useCampaignStore } from '../src/stores/campaignStore';
 import TownScene from '../src/components/town/TownScene.vue';
 import { villageTutorial } from '../src/data/guidance';
 import { createTown } from '../src/data/town';
-import { PLOTS } from '../src/game/town/TownLayout';
+import { PLOTS, visiblePlots } from '../src/game/town/TownLayout';
 import { CAMERA_MIN_DISTANCE, frameTown } from '../src/game/town/TownCamera';
+import { TownDiorama } from '../src/game/town/TownDiorama';
 import { projectLabelPositions } from '../src/game/town/TownLabelProjection';
 import { townLabelWidth } from '../src/game/town/TownLabelLayout';
 import { renderFragment } from './helpers/componentFragments';
@@ -23,14 +24,15 @@ const BUBBLE = 140;
 
 function shownLabels(town, coachPlot, width, height) {
   let labels;
+  const aspect = width / height;
   const d = {
     town,
     coachPlot,
     overview: true,
     availablePlots: new Set([coachPlot]),
     canvas: { clientWidth: width, clientHeight: height },
-    camera: new PerspectiveCamera(width / height < 0.7 ? 62 : 48, width / height, 0.1, 700),
-    anchors: Object.entries(PLOTS).map(([id, [x, z]]) => ({
+    camera: new PerspectiveCamera(aspect < 0.7 ? 62 : aspect < 1.1 ? 48 : 40, aspect, 0.1, 700),
+    anchors: visiblePlots(town).map(({ id, position: [x, z] }) => ({
       id,
       width: id === 'mine' ? 160 : townLabelWidth(id),
       position: new Vector3(x, 0.2, z + (id === 'mine' ? 1.65 : 1.85)),
@@ -72,6 +74,70 @@ it.each(PHONES)('shows the building Ada asks for above her bubble at %s × %s', 
     expect(labels.mine.visible, `the mine is named beside ${plot}`).toBe(true);
   }
   expect(steps).toEqual(['well', 'farm', 'home', 'saloon']);
+});
+
+// Phones on their side and short maps, where the whole first village does not fit.
+it.each([
+  [844, 310],
+  [667, 310],
+  [568, 255],
+  [320, 395],
+  [375, 453],
+  [390, 487],
+  [360, 460],
+  [320, 465],
+])('names the building Ada asks for clear of her bubble at %s × %s', (width, height) => {
+  const town = createTown();
+  for (const plot of ['well', 'farm', 'home', 'saloon']) {
+    const label = shownLabels(town, plot, width, height)[plot];
+    expect(label.visible, `${plot} is named`).toBe(true);
+    expect((label.y * height) / 100 + 22, `${plot} clears the bubble`).toBeLessThan(height - 118);
+    town.buildings[plot] = 1;
+  }
+});
+
+function overviewOf(town, coachPlot) {
+  const d = {
+    town,
+    coachPlot,
+    overview: true,
+    canvas: { clientWidth: 412, clientHeight: 667 },
+    camera: new PerspectiveCamera(62, 412 / 667, 0.1, 700),
+    anchors: visiblePlots(town),
+    controls: {
+      minDistance: CAMERA_MIN_DISTANCE,
+      maxDistance: 110,
+      target: new Vector3(),
+      update: () => d.camera.lookAt(d.controls.target),
+    },
+    render() {},
+    frameTown: () => frameTown(d),
+  };
+  frameTown(d);
+  return d;
+}
+
+it.each([undefined, 'home'])('keeps the camera when a tap moves Ada on to %s', (next) => {
+  const town = createTown();
+  Object.assign(town.buildings, { well: 1, farm: 1 });
+  const d = overviewOf(town, 'saloon');
+  const before = d.camera.position.clone();
+  TownDiorama.prototype.setCoachPlot.call(d, next);
+  expect(d.coachPlot).toBe(next ?? null);
+  expect(d.camera.position.distanceTo(before)).toBe(0);
+});
+
+it('leaves room for the bubble only while Ada guides', () => {
+  const town = createTown();
+  const plain = overviewOf(town, null);
+  const guided = overviewOf(town, null);
+  TownDiorama.prototype.setCoachPlot.call(guided, 'well');
+  const height = ({ camera }) => {
+    camera.updateMatrixWorld();
+    const [x, z] = PLOTS.well;
+    return new Vector3(x, 0.2, z).project(camera).y;
+  };
+  expect(height(guided)).toBeGreaterThan(height(plain));
 });
 
 it('names only the building Ada asks for, not another suggestion beside it', async () => {

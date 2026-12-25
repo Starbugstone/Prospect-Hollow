@@ -12,7 +12,13 @@
       aria-hidden="true"
       ><i></i
     ></span>
-    <section v-if="!sheetOpen" class="town-coach-bubble" role="status" aria-live="polite">
+    <section
+      v-if="!sheetOpen"
+      ref="bubble"
+      class="town-coach-bubble"
+      role="status"
+      aria-live="polite"
+    >
       <img src="/art/rewards/era-compass.svg" alt="" />
       <p>
         <small>{{ t('Ada · the caretaker') }}</small
@@ -52,12 +58,20 @@ const selector = computed(() => {
   return props.sheetOpen ? null : `[data-town-plot="${plot}"]`;
 });
 const ring = ref(null);
+const bubble = ref(null);
 let frame = 0;
+const covered = (box, over) => {
+  const by = over?.getBoundingClientRect();
+  return (
+    !!by && box.left < by.right && box.right > by.left && box.top < by.bottom && box.bottom > by.top
+  );
+};
 function follow() {
   const element = selector.value && document.querySelector(selector.value);
   const box = element?.getBoundingClientRect();
+  // A target under the bubble is out of sight: "Show me" brings it up instead.
   const next =
-    box?.width && box.height
+    box?.width && box.height && !(props.step.target.plot && covered(box, bubble.value))
       ? {
           x: Math.round(box.left - 6),
           y: Math.round(box.top - 6),
