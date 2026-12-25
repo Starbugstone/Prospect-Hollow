@@ -1,4 +1,5 @@
 import { horizonMaterial } from './TownAtmosphere';
+import { buildEffect } from './TownEffect';
 import {
   AdditiveBlending,
   BufferGeometry,
@@ -37,6 +38,10 @@ export class TownCompletionFireworks {
     this.night = new Color('#111c39');
     this.sky = this.background?.isColor ? this.background.clone() : this.night.clone();
     d.scene.background = this.sky;
+    this.bursts = [];
+    buildEffect(this, () => this.build());
+  }
+  build() {
     const [x, z] = PLOTS.square;
     this.origin = new Vector3(x, 0, z);
     this.bursts = Array.from({ length: 22 }, (_, i) => {
@@ -172,7 +177,7 @@ export class TownCompletionFireworks {
       burst.geometry.dispose();
       burst.material.dispose();
     }
-    this.starGeometry.dispose();
-    this.starMaterial.dispose();
+    this.starGeometry?.dispose();
+    this.starMaterial?.dispose();
   }
 }
