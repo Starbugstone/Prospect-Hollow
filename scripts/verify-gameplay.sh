@@ -3,15 +3,16 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 COMPOSE="$ROOT/testing/verification/compose.yaml"
+JOURNEYS=(valley mine puzzle continuous-navigation eras moon-input moon-labels moonstones cinematics cloud-save cloud-restore public-pages)
 usage() {
-  cat <<'USAGE'
+  cat <<USAGE
 Usage: bash scripts/verify-gameplay.sh all
        bash scripts/verify-gameplay.sh start
        bash scripts/verify-gameplay.sh doctor RUN_DIRECTORY
        bash scripts/verify-gameplay.sh run RUN_DIRECTORY [JOURNEY|all]
        bash scripts/verify-gameplay.sh cleanup RUN_DIRECTORY [--dry-run]
 
-Journeys: valley, mine, continuous-navigation, moon-input, moon-labels, moonstones, cinematics.
+Journeys: ${JOURNEYS[*]}.
 all creates a fresh isolated stack, runs doctor and every journey, and cleans up.
 start prints its run directory; use it for later commands. Evidence stays there.
 Docker/Compose and network access for image/package downloads are prerequisites.
@@ -19,7 +20,11 @@ No host Node or PHP is used. Shared build-image caches are retained.
 USAGE
 }
 die() { echo "ERROR: $*" >&2; exit 2; }
-dc() { docker compose --env-file "$PH_RUN/compose.env" -p "$PROJECT" -f "$COMPOSE" "$@"; }
+dc() {
+  local -a files=(-f "$COMPOSE")
+  [[ ! -f "$PH_RUN/mail.yaml" ]] || files+=(-f "$PH_RUN/mail.yaml")
+  docker compose --env-file "$PH_RUN/compose.env" -p "$PROJECT" "${files[@]}" "$@"
+}
 load_run() {
   [[ -n "${1:-}" && -d "$1" ]] || die 'Supply the run directory printed by start.'
   PH_RUN=$(cd "$1" && pwd -P)
@@ -84,6 +89,9 @@ start() {
   # sourcing a generated shell file or silently pointing at a different checkout.
   [[ "$ROOT" != *"'"* && "$ROOT" != *$'\n'* ]] || die 'Checkout path cannot contain a single quote or newline.'
   printf "PH_CHECKOUT='%s'\nPH_RUN='%s'\nPH_UID=%s\nPH_GID=%s\n" "$ROOT" "$PH_RUN" "$(id -u)" "$(id -g)" >"$PH_RUN/compose.env"
+  # Mail stays in the stack: only the cloud-* journeys listen here, in the browser
+  # container, which shares the web service's network address.
+  printf 'services:\n  app:\n    environment:\n      MAILER_DSN: smtp://web:2525\n' >"$PH_RUN/mail.yaml"
   echo "Run directory: $PH_RUN"
   dc build app browser >"$PH_RUN/build.log" 2>&1
   dc run --rm --no-deps --user 0 web chown "$UID:$(id -g)" /app/node_modules >"$PH_RUN/dependencies.log" 2>&1
@@ -99,10 +107,10 @@ start() {
 run_journeys() {
   local requested="${1:-all}" failed=0 name script status
   local -a browser_options
-  case "$requested" in valley|mine|continuous-navigation|moon-input|moon-labels|moonstones|cinematics|all) ;; *) die "Unknown journey: $requested" ;; esac
+  printf '%s\n' all "${JOURNEYS[@]}" | grep -Fx -- "$requested" >/dev/null || die "Unknown journey: $requested"
   doctor >"$PH_RUN/doctor.log" 2>&1 || { cat "$PH_RUN/doctor.log"; return 1; }
   printf 'journey\tstatus\n' >"$PH_RUN/results.tsv"
-  for name in valley mine continuous-navigation moon-input moon-labels moonstones cinematics; do
+  for name in "${JOURNEYS[@]}"; do
     [[ "$requested" == all || "$requested" == "$name" ]] || continue
     browser_options=()
     case "$name" in
@@ -116,6 +124,20 @@ run_journeys() {
         ;;
       moonstones) script=moonstone-resource.cjs ;;
       cinematics) script=cinematic-terrain.cjs ;;
+      puzzle)
+        script=puzzle-recovery.cjs
+        browser_options=(-e "PH_PUZZLE_INJECT_MOVE_CAP=${PH_PUZZLE_INJECT_MOVE_CAP:-0}")
+        ;;
+      eras) script=era-progression.cjs ;;
+      cloud-save)
+        script=cloud-save.cjs
+        browser_options=(-e "PH_CLOUD_SAVE_DROP_UPLOADS=${PH_CLOUD_SAVE_DROP_UPLOADS:-0}")
+        ;;
+      cloud-restore)
+        script=cloud-save.cjs
+        browser_options=(-e PH_CLOUD_RESTORE=1)
+        ;;
+      public-pages) script=public-pages.cjs ;;
     esac
     echo "Running $name (log: $PH_RUN/$name.log)"
     if dc run --rm --no-deps "${browser_options[@]}" browser timeout 20m node "testing/browser/$script" >"$PH_RUN/$name.log" 2>&1; then

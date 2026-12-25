@@ -14,6 +14,8 @@ const DEFAULT_SPAN = 8;
 // Runs on every camera frame, so it reuses scratch vectors instead of cloning.
 const screen = new Vector3();
 const inFront = (p) => p.z > -1 && p.z < 1;
+/** Names hide below this height of the view (-1 its foot, 1 its top); higher on a phone. */
+export const labelFloor = (width) => (width < 600 ? -0.42 : -0.78);
 
 // The label's draw order: the mine, the tutorial's plot and the selection, ready builds,
 // the guided goal, then affordable plots; nearer labels win among equals.
@@ -81,7 +83,7 @@ export function projectLabelPositions(d) {
         inFront(p) &&
         (Math.abs(p.x) * width) / 2 + labelWidth / 2 + 8 < width / 2 &&
         p.y < 0.84 &&
-        p.y > (width < 600 ? -0.42 : -0.78) &&
+        p.y > labelFloor(width) &&
         townLabelDetail({
           distant,
           essential: id === 'mine',

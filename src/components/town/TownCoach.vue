@@ -12,7 +12,13 @@
       aria-hidden="true"
       ><i></i
     ></span>
-    <section v-if="!sheetOpen" class="town-coach-bubble" role="status" aria-live="polite">
+    <section
+      v-if="!sheetOpen"
+      ref="bubble"
+      class="town-coach-bubble"
+      role="status"
+      aria-live="polite"
+    >
       <img src="/art/rewards/era-compass.svg" alt="" />
       <p>
         <small>{{ t('Ada · the caretaker') }}</small
@@ -45,6 +51,8 @@ const props = defineProps({
   bottom: { type: Number, default: 0 },
 });
 defineEmits(['locate', 'skip']);
+// What the camera keeps the building clear of: the text wraps differently in each language.
+defineExpose({ height: () => bubble.value?.offsetHeight ?? 0 });
 const selector = computed(() => {
   const { plot, tab } = props.step.target;
   if (tab) return `.town-tab-${tab}`;
@@ -52,12 +60,20 @@ const selector = computed(() => {
   return props.sheetOpen ? null : `[data-town-plot="${plot}"]`;
 });
 const ring = ref(null);
+const bubble = ref(null);
 let frame = 0;
+const covered = (box, over) => {
+  const by = over?.getBoundingClientRect();
+  return (
+    !!by && box.left < by.right && box.right > by.left && box.top < by.bottom && box.bottom > by.top
+  );
+};
 function follow() {
   const element = selector.value && document.querySelector(selector.value);
   const box = element?.getBoundingClientRect();
+  // A target under the bubble is out of sight: "Show me" brings it up instead.
   const next =
-    box?.width && box.height
+    box?.width && box.height && !(props.step.target.plot && covered(box, bubble.value))
       ? {
           x: Math.round(box.left - 6),
           y: Math.round(box.top - 6),
@@ -162,6 +178,15 @@ watch(selector, () => {
   color: #6c7a6b;
   font-size: 12px;
   text-decoration: underline;
+}
+/* A phone on its side has no rows left above the bubble: it stands at the left, and the
+   camera frames the building in the half beside it (freeArea in TownCamera.js). */
+@media (orientation: landscape) and (max-height: 500px) {
+  .town-coach-bubble {
+    left: max(10px, env(safe-area-inset-left));
+    right: auto;
+    width: min(46vw, 380px);
+  }
 }
 @keyframes town-coach-pulse {
   50% {

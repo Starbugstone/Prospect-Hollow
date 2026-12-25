@@ -158,6 +158,7 @@
           :builder-hammers="campaign.builderHammers"
           :selected="dialogMode === 'monument' ? monumentSite : selected"
           :coach-plot="coaching ? tutorial.target.plot : null"
+          :coach-bubble="coachBubble"
           :reduced-motion="settings.reducedMotion"
           :paused="
             !active ||
@@ -618,6 +619,7 @@
     />
     <TownCoach
       v-if="coaching"
+      ref="coach"
       :step="tutorial"
       :card="dialogMode === 'building' ? selected : ''"
       :sheet-open="!!dialogMode"
@@ -994,6 +996,8 @@ const buildList = computed(() => {
   );
 });
 const townScene = ref(null);
+const coach = ref(null);
+const coachBubble = () => coach.value?.height() ?? 0;
 const settlement = ref(HOME_SETTLEMENT);
 const eraRevealed = ref(false);
 const eraReady = ref(false);
