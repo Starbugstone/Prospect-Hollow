@@ -2621,7 +2621,7 @@
   "{rank} at {target} · your best {score}": "{rank} à {target} · votre record {score}",
   "needs 3 stars": "3 étoiles requises",
   "Honours": "Distinctions",
-  "{earned} of {total} honours earned": "{earned} distinctions obtenues sur {total}",
+  "{earned} of {total} honours earned": "Distinctions obtenues : {earned} sur {total}",
   "1 new": "1 nouvelle",
   "{count} new": "{count} nouvelles",
   "Manage showcase": "Gérer la vitrine",
