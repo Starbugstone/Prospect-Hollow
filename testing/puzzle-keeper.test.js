@@ -454,3 +454,109 @@ it.each(['a reload', 'another window'])(
     expect(next.game.moves).toBe(2);
   },
 );
+
+// Storage was full while the player used something or was paid, and has room again by the
+// time the page goes away: the board may only come back together with that same progress.
+it.each(['shuffle', 'clear-row', 'tnt'])(
+  'never gives back a %s whose use could not be saved',
+  async (id) => {
+    const tab = open();
+    startPuzzle(tab);
+    const slot = tab.campaign.powers.find((power) => power.id === id);
+    slot.quantity = 1;
+    tab.campaign.save();
+    full = true;
+    const { game } = tab;
+    if (id === 'tnt') {
+      game.setBonusMode(id);
+      expect(await game.resolveBonusClick(game.board.findIndex(Boolean))).toBe(true);
+    } else expect(await useInventoryStore().usePowerUp(id)).toBe(true);
+    expect(slot.quantity).toBe(0);
+    const used = boardOf(game);
+    full = false;
+    hide();
+    discard(tab);
+    const next = open();
+    expect(next.game.board).toEqual(used);
+    expect(next.campaign.powers.find((power) => power.id === id).quantity).toBe(0);
+  },
+);
+
+it('keeps no board while the progress it belongs to cannot be saved', async () => {
+  const tab = open();
+  startPuzzle(tab);
+  const slot = tab.campaign.powers.find(({ id }) => id === 'shuffle');
+  slot.quantity = 1;
+  tab.campaign.save();
+  // Only the profile with the spent Shuffle is refused; a board alone would still fit.
+  const store = localStorage.setItem;
+  localStorage.setItem = (key, value) => {
+    const saved = JSON.parse(value).powers?.find(({ id }) => id === 'shuffle');
+    if (saved?.quantity === 0) throw new Error('QuotaExceededError');
+    store(key, value);
+  };
+  expect(await useInventoryStore().usePowerUp('shuffle')).toBe(true);
+  hide();
+  expect(kept()).toBeNull();
+  discard(tab);
+  const next = open();
+  expect(next.game.sessionActive).toBe(false);
+  expect(next.campaign.powers.find(({ id }) => id === 'shuffle').quantity).toBe(1);
+});
+
+it('pays a continuous move whose save failed exactly once after a reload', async () => {
+  const tab = open();
+  startContinuous(tab, { seed: 127 });
+  tab.campaign.save();
+  full = true;
+  for (let move = 0; move < 4; move++) {
+    const { aIndex, bIndex } = bestSwap(tab.game);
+    await tab.game.resolveSwap(aIndex, bIndex);
+  }
+  expect(tab.game.collectedJewels).toBeGreaterThan(9);
+  full = false;
+  hide();
+  discard(tab);
+  const next = open();
+  const jewels = next.game.collectedJewels;
+  next.game.syncContinuous();
+  next.game.syncContinuous();
+  const { town, continuousRun, continuousRecords } = next.campaign;
+  expect(jewels).toBe(tab.game.collectedJewels);
+  expect(continuousRun.credited).toBeGreaterThan(0);
+  expect(town.coins).toBe(continuousRun.credited);
+  expect(continuousRecords[1].coins).toBe(continuousRun.credited);
+});
+
+it('keeps the time spent before a move that was still animating, without its score', async () => {
+  const tab = open();
+  startPuzzle(tab);
+  let now = 0;
+  tab.game.playClock.now = () => now;
+  tab.game.syncRunClock(true);
+  now = 93000;
+  await swapInFlight(tab.game);
+  tab.game.syncRunClock(false);
+  hide();
+  discard(tab);
+  const next = open();
+  expect(next.game).toMatchObject({ elapsedMs: 93000, score: 0, moves: 0 });
+  expect(next.game.playClock.started).toBe(true);
+});
+
+it('does not run the clock before a restored board is drawn', () => {
+  const tab = open();
+  startPuzzle(tab);
+  hide();
+  discard(tab);
+  const { game } = open();
+  let now = 0;
+  game.playClock.now = () => now;
+  game.inputPaused = false;
+  game.renderer = {}; // Attached, but nothing is on screen yet.
+  game.syncRunClock();
+  now = 5000;
+  game.syncRunClock(false);
+  expect(game.elapsedMs).toBe(0);
+  game.renderer = null;
+});

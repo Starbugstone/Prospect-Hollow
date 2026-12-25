@@ -156,7 +156,7 @@ export const useGameStore = defineStore('game', {
         (this.sessionActive &&
           !this.levelCleared &&
           !this.animationInProgress &&
-          !this.inputPaused &&
+          !this.inputBlocked &&
           !!this.renderer);
       const elapsed = this.playClock.setRunning(canPlay);
       if (running !== undefined || Math.floor(elapsed / 1000) !== Math.floor(this.elapsedMs / 1000))

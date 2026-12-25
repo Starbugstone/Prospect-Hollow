@@ -520,7 +520,7 @@ watch(
     game.sessionActive,
     game.levelCleared,
     game.animationInProgress,
-    game.inputPaused,
+    game.inputBlocked,
     !!game.renderer,
   ],
   () => game.syncRunClock(),

@@ -1,4 +1,5 @@
 import { watch } from 'vue';
+import { useCampaignStore } from '../stores/campaignStore';
 import { townStorage } from './townStorage';
 
 // Keeps an unfinished puzzle through a reload, a closed tab or a phone that discards a
@@ -7,10 +8,13 @@ import { townStorage } from './townStorage';
 // A kept puzzle exists only while its page is hidden or gone. It is removed as soon as the
 // page is on screen again, and townStorage drops it in the same write as any later payment,
 // so it can never bring back a board from before powers were spent or rewards were paid.
+// It is stored only after the progress it belongs to: a power whose use could not be saved
+// would otherwise come back beside the board it changed.
 export function createPuzzleKeeper({
   game,
   playing,
   store = townStorage,
+  saveProgress = () => useCampaignStore().save(),
   page = document,
   view = window,
 }) {
@@ -41,7 +45,15 @@ export function createPuzzleKeeper({
     if (!playing()) return;
     remember();
     const current = settled?.state.runId === game.runId ? settled : null;
-    write(current && { ...current, kept: true });
+    if (!current || !saveProgress()) return write(null);
+    // The time spent before a move in flight counts, although its score does not yet.
+    const { playClock } = game;
+    write({
+      ...current,
+      elapsedMs: playClock.read(),
+      clockStarted: playClock.started,
+      kept: true,
+    });
   }
   const stop = watch(
     () => [game.sessionVersion, game.sessionActive, game.levelCleared, game.handoffReady],
