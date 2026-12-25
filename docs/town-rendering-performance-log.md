@@ -585,3 +585,37 @@ The two builds overlap round by round, so the fixes add no measurable town cost.
 397 and 583 read 12–19 ms in the same session against the 12 ms ceiling, about the 2–3 times the
 load explains. The release still needs this check on a quiet machine. Raw output stays in the
 session scratchpad, not the repository.
+
+## Construction stutter, second pass, 25 December 2026 (issue #54)
+
+`testing/browser/town-construction-frames.cjs` can now also report the main thread's processor time
+(`PH_TOWN_CPU=1`). On a shared machine a frame or long task also counts the time other programs
+took; processor time counts only the work of the game, so it compares two builds better.
+
+What changed. The parcel and shader log changes have no test of their own:
+
+- Models already drawn by a batch leave the per-frame matrix walk.
+- A street leg is checked against the cells it crosses, not the whole town, and a layout change
+  keeps the detours it cannot reach.
+- The road and wire batches of a layout change are merged ahead of its rebuild.
+- A plot kept through a change is measured once.
+- Villagers, visitors, animals and bird arcs come in one step at a time.
+- Shader logs are read in development only.
+
+Industrial town, 412 × 732, 4x slowdown, software WebGL, one fresh page per run, alternating builds,
+in milliseconds. "Blocking" is the processor time of main-thread tasks beyond their first 50 ms.
+
+| Scenario                                  | Before                      | After                       |
+| ----------------------------------------- | --------------------------- | --------------------------- |
+| New building opens (layout), blocking     | 2025 / 1669 / 1962 / 2960   | 1336 / 1254 / 1445 / 1985   |
+| New building opens (layout), longest task | 496 / 446 / 459 / 618       | 382 / 312 / 391 / 464       |
+| Building replaced in place, blocking      | 255 / 510 / 354 / 326 / 451 | 894 / 469 / 447 / 193 / 342 |
+| Building replaced in place, longest task  | 181 / 305 / 184 / 259 / 245 | 663 / 299 / 278 / 159 / 218 |
+| Construction starts, blocking             | 532 / 526 / 693             | 611 / 312 / 488             |
+
+- Opening a building that changes the layout costs 25 to 34% less in every pair.
+- Replacing a building and starting construction show no clear difference. One replacement run had a
+  single 663 ms task outside every measured stage; four more pairs did not repeat it.
+- Frame times and total long-task time swing too much between runs on this machine (load average
+  9 to 27) to show a gain. No phone was measured: see "On-device checks for preprod".
+- One pair is left out, because another project's browser ran at the same time.
