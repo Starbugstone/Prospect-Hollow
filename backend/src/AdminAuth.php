@@ -308,17 +308,18 @@ final class AdminAuth
         $admin = $db->fetchAssociative('SELECT * FROM admins WHERE id=? FOR UPDATE', [
             $session['admin_id'],
         ]);
-        $session['stage'] = $db->fetchOne(
-            'SELECT stage FROM admin_sessions WHERE token_hash=? FOR UPDATE',
+        $locked = $db->fetchAssociative(
+            'SELECT stage,attempts FROM admin_sessions WHERE token_hash=? FOR UPDATE',
             [$session['token_hash']],
         );
-        if (!$admin || !$session['stage']) {
+        if (!$admin || !$locked) {
             throw new ApiError(401, 'Please sign in.');
         }
+        $session = [...$session, ...$locked];
         self::requireStage($session, $stages);
         return $admin;
     }
-    // Wrong codes count against the session; the failure is recorded outside the rollback.
+    // Wrong codes count against the session, also when several arrive at once.
     private function checkCode(Request $r, array $body, string $stage, callable $accept): array
     {
         SaveService::keys($body, ['code']);
@@ -328,33 +329,37 @@ final class AdminAuth
         $db = $this->database->get();
         $result = $db->transactional(function ($db) use ($s, $code, $stage, $accept) {
             $admin = $this->lockSession($db, $s, [$stage]);
-            if (!$admin['totp_secret']) {
-                return null;
+            $step = $admin['totp_secret']
+                ? Totp::verify(
+                    $this->unseal($admin['totp_secret']),
+                    $code,
+                    (int) $admin['totp_step'],
+                )
+                : null;
+            if ($step !== null) {
+                $accept($db, $admin, $step, $s);
+                return $this->advance($db, $s);
             }
-            $step = Totp::verify(
-                $this->unseal($admin['totp_secret']),
-                $code,
-                (int) $admin['totp_step'],
+            // Returned, not thrown: a refusal here would undo the count.
+            $attempts = (int) $s['attempts'] + 1;
+            if ($attempts >= self::MAX_CODE_ATTEMPTS) {
+                $db->delete('admin_sessions', ['token_hash' => $s['token_hash']]);
+                $this->audit($s['username'], 'code_attempts_exceeded');
+                return 401;
+            }
+            $db->update(
+                'admin_sessions',
+                ['attempts' => $attempts],
+                ['token_hash' => $s['token_hash']],
             );
-            if ($step === null) {
-                return null;
-            }
-            $accept($db, $admin, $step);
-            return $this->advance($db, $s);
+            return 422;
         });
-        if ($result !== null) {
+        if (is_array($result)) {
             return $result;
         }
-        if ((int) $s['attempts'] + 1 >= self::MAX_CODE_ATTEMPTS) {
-            $db->delete('admin_sessions', ['token_hash' => $s['token_hash']]);
-            $this->audit($s['username'], 'code_attempts_exceeded');
+        if ($result === 401) {
             throw new ApiError(401, 'Too many wrong codes. Sign in again.');
         }
-        $db->update(
-            'admin_sessions',
-            ['attempts' => (int) $s['attempts'] + 1],
-            ['token_hash' => $s['token_hash']],
-        );
         throw new ApiError(
             422,
             'That code is not valid. Check the time on your phone and try the newest code.',
@@ -397,11 +402,16 @@ final class AdminAuth
     }
     public function enroll(Request $r, array $body): array
     {
-        return $this->checkCode($r, $body, 'enroll', function ($db, $admin, $step) {
+        return $this->checkCode($r, $body, 'enroll', function ($db, $admin, $step, $session) {
             $db->update(
                 'admins',
                 ['totp_enabled' => 1, 'totp_step' => $step],
                 ['id' => $admin['id']],
+            );
+            // Another session waiting to enroll could still read the secret, now in use.
+            $db->executeStatement(
+                "DELETE FROM admin_sessions WHERE admin_id=? AND token_hash<>? AND stage='enroll'",
+                [$admin['id'], $session['token_hash']],
             );
             $this->audit($admin['username'], 'authenticator_enrolled');
         });
@@ -527,6 +537,8 @@ final class AdminAuth
             if (!$db->update('admins', $change, ['id' => $id])) {
                 throw new ApiError(404, 'No admin has that ID.');
             }
+            // An ended session may know a secret that no authenticator has confirmed.
+            $db->update('admins', ['totp_secret' => null], ['id' => $id, 'totp_enabled' => 0]);
             $db->delete('admin_sessions', ['admin_id' => $id]);
             $this->audit($actor, 'admin_password_reset', $admin['username']);
         });

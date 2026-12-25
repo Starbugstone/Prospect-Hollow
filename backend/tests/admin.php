@@ -1764,13 +1764,16 @@ try {
         'a sign-in refused by a reset is logged once',
     );
     // An ended session can neither read nor create the authenticator secret, nor use a code.
+    $ip = '10.' . random_int(0, 255) . '.' . random_int(0, 255) . '.' . random_int(1, 254);
     $enrolling = newAdmin('enrolling-');
     $enrollingId = $adminIds[array_key_last($adminIds)];
-    $enrollSession = function (string $password) use ($enrolling): array {
+    $lastChosen = '';
+    $enrollSession = function (string $password) use ($enrolling, &$lastChosen): array {
         $session = adminLogin($enrolling['username'], $password);
+        $lastChosen = bin2hex(random_bytes(12));
         status(
             200,
-            adminCall('POST', 'password', ['password' => bin2hex(random_bytes(12))], $session),
+            adminCall('POST', 'password', ['password' => $lastChosen], $session),
             'choose a password before enrolling',
         );
         return $session;
@@ -1805,6 +1808,48 @@ try {
         'enrollment code after a reset',
     );
     check(!$authenticator()['totp_enabled'], 'an ended session cannot enroll its authenticator');
+    check($authenticator()['totp_secret'] === null, 'a password reset forgets an unused secret');
+    // Of two sessions that wait to enroll, the one left behind cannot read the secret in use.
+    $password = $admins->resetPassword(AdminAuth::SERVER, $enrollingId)['password'];
+    $session = $enrollSession($password);
+    $waiting = adminLogin($enrolling['username'], $lastChosen);
+    check($waiting['stage'] === 'enroll', 'a second session waits to enroll');
+    $secret = status(200, adminCall('GET', 'login/authenticator', null, $session), 'enrollment')[
+        'secret'
+    ];
+    // Two wrong codes at once count as two.
+    status(
+        422,
+        interruptedCall(
+            'SELECT * FROM admins WHERE id=? FOR UPDATE',
+            fn() => status(
+                422,
+                adminCall('POST', 'login/authenticator', ['code' => wrongCode($secret)], $session),
+                'first of two wrong codes',
+            ),
+            ['POST', 'login/authenticator', ['code' => wrongCode($secret)], $session],
+        ),
+        'second of two wrong codes',
+    );
+    check(
+        (int) $db
+            ->get()
+            ->fetchOne('SELECT MAX(attempts) FROM admin_sessions WHERE admin_id=?', [
+                $enrollingId,
+            ]) === 2,
+        'two wrong codes at once count as two',
+    );
+    status(
+        200,
+        adminCall('POST', 'login/authenticator', ['code' => code($secret)], $session),
+        'enroll one of two sessions',
+    );
+    status(401, adminCall('GET', 'login/authenticator', null, $waiting), 'the session left behind');
+    $admins->resetPassword(AdminAuth::SERVER, $enrollingId);
+    check(
+        $authenticator()['totp_secret'] !== null && $authenticator()['totp_enabled'],
+        'a password reset keeps the authenticator in use',
+    );
     // The first required change was sent twice: the second one cannot replace the password.
     $twice = newAdmin('twice-');
     $session = adminLogin($twice['username'], $twice['password']);
