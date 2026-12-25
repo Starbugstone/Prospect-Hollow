@@ -1047,7 +1047,9 @@ function defineRank(family, rank, index, content) {
 
 /**
  * The catalog: `definitions` (one per rank, in family and ladder order), `byId`,
- * `families` ({ id, tab, name, ranks }) and `familyById`. Tests build catalogs from
+ * `families` ({ id, tab, name, ranks }) and `familyById`. A family still waiting for its
+ * goals has no rank: `familyById` knows it, but `families`, which the views list and count,
+ * leaves it out. Tests build catalogs from
  * edited family lists to prove that new ranks and eras extend it safely.
  */
 export function buildHonourCatalog(
@@ -1076,7 +1078,7 @@ export function buildHonourCatalog(
   return {
     definitions,
     byId,
-    families: built,
+    families: built.filter((family) => family.ranks.length),
     familyById: index(built),
   };
 }

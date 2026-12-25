@@ -18,6 +18,7 @@ import {
 } from '../src/data/honours';
 import { elementLevels } from '../src/data/honourLevels';
 import { POWERS } from '../src/data/campaign';
+import { GEM_TYPES } from '../src/game/engine/GemFactory';
 import { PERSONAL_AREAS } from '../src/data/townLandmarks';
 import { villageHonours } from '../src/services/publicVillage';
 import { cardHonours } from '../src/services/townDirectory';
@@ -326,6 +327,21 @@ describe('The honours collection', () => {
     expect(rankTrack(catalog.familyById.stars.ranks, (rank) => rank.metal === 'bronze').text).toBe(
       'Bronze · 1 of 4',
     );
+  });
+
+  it('leaves out a family still waiting for its goals', async () => {
+    const opal = buildHonourCatalog(honourFamilies({ gemTypes: [...GEM_TYPES, 'opal'] }));
+    const state = townState();
+    const html = await render(HonourCollectionList, {
+      tabs: honourCollection(state, opal),
+      state,
+      showcase: [],
+      fresh: [],
+      showNew: true,
+    });
+    expect(html).toContain('data-honour="gem-ruby"');
+    expect(html).not.toContain('opal');
+    expect(honourSummary(state.honours, opal).total).toBe(HONOURS.families.length);
   });
 
   it('filters to earned or not yet earned honours', async () => {

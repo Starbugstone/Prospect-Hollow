@@ -873,11 +873,13 @@ describe('Extending the registry with later content', () => {
     expect(diamond.honours.earned['stars-gold']).toEqual(goldHolder.earned['stars-gold']);
   });
 
-  it('leaves a gem without calibrated goals listed but impossible to earn', () => {
+  it('leaves a gem without calibrated goals known but impossible to earn or list', () => {
     const opal = buildHonourCatalog(honourFamilies({ gemTypes: [...GEM_TYPES, 'opal'] }));
     expect(opal.familyById['gem-opal'].ranks).toEqual([]);
     const honours = creditRun(createHonours(), { gems: { opal: 1e6 } });
     expect(evaluateHonours(state({ honours }), { catalog: opal }).added).toEqual([]);
+    const listed = (catalog) => honourCollection(state(), catalog).map((tab) => tab.total);
+    expect(listed(opal)).toEqual(listed(HONOURS));
   });
 });
 
