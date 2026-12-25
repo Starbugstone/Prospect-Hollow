@@ -1067,14 +1067,17 @@ export function buildHonourCatalog(
     };
   });
   const definitions = built.flatMap((family) => family.ranks);
-  const byId = Object.fromEntries(definitions.map((definition) => [definition.id, definition]));
+  // Looked up with IDs from saves and other towns: no prototype, so `constructor` finds nothing.
+  const index = (entries) =>
+    Object.assign(Object.create(null), Object.fromEntries(entries.map((entry) => [entry.id, entry])));
+  const byId = index(definitions);
   if (Object.keys(byId).length !== definitions.length)
     throw new Error('Honour IDs must be unique.');
   return {
     definitions,
     byId,
     families: built,
-    familyById: Object.fromEntries(built.map((family) => [family.id, family])),
+    familyById: index(built),
   };
 }
 export const HONOURS = buildHonourCatalog();

@@ -65,6 +65,9 @@ describe('honours on town cards', () => {
   });
 
   it('shows nothing for towns without published honours', () => {
+    // Names every object inherits are not honours.
+    const odd = { earned: ['constructor', 'toString', low.id], showcase: ['constructor'] };
+    expect(cardHonours(odd)).toEqual({ count: 1, showcase: [] });
     expect(cardHonours(null)).toBe(null);
     expect(cardHonours({ earned: ['from-a-newer-version'], showcase: [] })).toBe(null);
   });

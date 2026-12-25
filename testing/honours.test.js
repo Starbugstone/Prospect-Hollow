@@ -896,6 +896,14 @@ describe('Campaign store honours state', () => {
     vi.restoreAllMocks();
   });
 
+  it('finds nothing for a name every object inherits, in an edited save too', () => {
+    const honours = { ...earned(['stars-bronze', 'constructor']), showcase: ['constructor'] };
+    expect(validShowcase(['constructor', 'stars'], honours)).toEqual(['stars']);
+    expect(publicHonours(honours)).toMatchObject({ showcase: [] });
+    expect(Object.keys(publicHonours(honours).earned)).toEqual(['stars-bronze']);
+    expect(pendingAnnouncements(honours).map(({ id }) => id)).toEqual(['stars-bronze']);
+  });
+
   it('saves honours with the profile and accepts only earned families in the showcase', () => {
     const campaign = useCampaignStore();
     campaign.honours = { ...earned(['score-silver']), seenGeneration: 0 };
