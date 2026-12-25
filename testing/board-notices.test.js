@@ -59,6 +59,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   unmount?.();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -165,4 +167,72 @@ it('shows one modal notice for a puzzle that arrives won, and gives the next one
   game.exitLevel();
   await settle();
   expect(shown('board')).toBeFalsy();
+});
+
+// A tap on the mine, and a puzzle that arrives won: what each waits for, and its notices.
+const WAITS = [
+  ['board', loadBoard, false, ['status', 'alert']],
+  ['results', loadVictory, true, ['dialog', 'alertdialog']],
+];
+function waiting(levelCleared) {
+  const frames = [];
+  vi.stubGlobal('requestAnimationFrame', (run) => frames.push(run));
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  // Vue reports the failed download, which these tests expect.
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const shown = mine();
+  shown.game.$patch({ sessionActive: true, levelCleared, currentLevelId: 1 });
+  return {
+    ...shown,
+    roles: () => shown.notices().map(({ props }) => props.role),
+    // Draws the next frame; the notices record which of them take the focus.
+    draw() {
+      for (const notice of shown.notices())
+        Object.assign(notice, { showModal: vi.fn(), focus: vi.fn() });
+      frames.splice(0).forEach((run) => run());
+    },
+  };
+}
+const reloadButton = (notice) => findNode(notice, ({ type }) => type === 'button');
+
+it.each(WAITS)('waits for a slow %s download', async (name, loader, won, [loading]) => {
+  let arrive;
+  loader.mockReturnValue(new Promise((resolve) => (arrive = resolve)));
+  const { roles, notices, view: shown } = waiting(won);
+  for (const seconds of [1, 20, 60]) {
+    await vi.advanceTimersByTimeAsync(seconds * 1000);
+    expect(roles()).toEqual([loading]);
+    expect(reloadButton(notices()[0])).toBeFalsy();
+  }
+  arrive(view(name));
+  await settle();
+  expect(roles()).toEqual([]);
+  expect(shown(name)).toBeTruthy();
+});
+
+it.each(WAITS)('offers the reload when the %s connection hangs', async (_, loader, won, roles) => {
+  loader.mockReturnValue(new Promise(() => {}));
+  const mounted = waiting(won);
+  await vi.advanceTimersByTimeAsync(3 * 60 * 1000);
+  expect(mounted.roles()).toEqual([roles[1]]);
+  expect(reloadButton(mounted.notices()[0])).toBeTruthy();
+});
+
+it.each(WAITS)('offers the reload at once when the %s download fails', async (...wait) => {
+  const [, loader, won, [, failed]] = wait;
+  let fail;
+  loader.mockReturnValue(new Promise((_, reject) => (fail = reject)));
+  const { roles, notices, draw } = waiting(won);
+  await vi.advanceTimersByTimeAsync(1000);
+  draw();
+  fail(new Error('Failed to fetch dynamically imported module'));
+  await settle();
+  expect(roles()).toEqual([failed]);
+  const [notice] = notices();
+  expect(reloadButton(notice)).toBeTruthy();
+  draw();
+  // A modal dialog focuses its first button when it opens, unless the notice takes the focus.
+  expect(notice.showModal).toHaveBeenCalledTimes(won ? 1 : 0);
+  expect(notice.focus).not.toHaveBeenCalled();
 });
