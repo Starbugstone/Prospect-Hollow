@@ -17,6 +17,7 @@ let bearer = '',
   epoch = 0,
   service,
   sessionGeneration,
+  sessionOwner,
   accountRefresh;
 // Sync status codes: local, syncing, offline, expired, blocked, conflict, missing,
 // pending, saved. `describeSaveState` turns them into player-facing text.
@@ -29,7 +30,19 @@ export const cloud = reactive({
   busy: false,
   error: '',
   storageVersion: 0,
+  // Goes up whenever somebody signs in or out, here or in another tab. What one player left
+  // open, such as a sign-in link, is good only for the number it was opened under.
+  session: 0,
 });
+// Remembers the session stored for every tab as the one this tab follows.
+function followSession() {
+  const { account, generation, expired } = townStorage.auth();
+  // When a player's own session ends by itself, the same player is still there.
+  const ended = expired && !!sessionOwner && account?.id === sessionOwner;
+  if (generation !== sessionGeneration && !ended) cloud.session++;
+  sessionGeneration = generation;
+  sessionOwner = account?.id;
+}
 const accountChanged = () => new Error('The account changed. Sign in again.');
 // Fence replies from the previous session and forget its credentials.
 function resetSession() {
@@ -139,7 +152,7 @@ export async function request(
       resetSession();
       cloud.sessionExpired = true;
       townStorage.expireSession();
-      sessionGeneration = townStorage.auth().generation;
+      followSession();
       cloud.storageVersion++;
     }
     // Nothing here can work until the player signs in, so the pages of this account close.
@@ -189,7 +202,7 @@ export function configureSync(options) {
     cloud.towns = [];
     cloud.error = '';
   }
-  sessionGeneration = townStorage.auth().generation;
+  followSession();
   service = createSyncService({
     storage: {
       ...townStorage,
@@ -322,7 +335,7 @@ export async function confirmLogin(link) {
       { cause },
     );
   }
-  sessionGeneration = townStorage.auth().generation;
+  followSession();
   if (cloud.account?.id !== result.account.id) cloud.towns = [];
   cloud.account = result.account;
   cloud.sessionExpired = false;
@@ -333,6 +346,8 @@ export async function confirmLogin(link) {
 // `missedSession` keeps this one out of it until another session is stored.
 function leaveAccount() {
   resetSession();
+  cloud.session++;
+  sessionOwner = undefined;
   cloud.account = null;
   cloud.sessionExpired = false;
   cloud.towns = [];
@@ -349,7 +364,7 @@ function leaveIfReplaced(owner) {
 export function disconnect() {
   leaveAccount();
   townStorage.logout();
-  sessionGeneration = townStorage.auth().generation;
+  followSession();
 }
 export async function logout(account, all = false) {
   // Revocation must succeed before claiming the server session is signed out.

@@ -108,9 +108,6 @@ watch(
     if (link) {
       proof.value = link;
       step.value = 'confirm';
-    } else if (step.value === 'confirm') {
-      proof.value = '';
-      step.value = 'email';
     }
   },
 );

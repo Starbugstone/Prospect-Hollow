@@ -53,6 +53,9 @@ beforeEach(async ({ task }) => {
   vi.stubGlobal('window', new EventTarget());
   vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false, title: '' }));
   vi.stubGlobal('location', new URL('https://hollow.test/'));
+  // Vue asks which document a text field is in.
+  vi.stubGlobal('Document', class {});
+  vi.stubGlobal('ShadowRoot', class {});
   vi.stubGlobal('history', { replaceState() {} });
   vi.stubGlobal('navigator', {
     locks: { request: async (name, options, callback) => callback({ name }) },
@@ -68,7 +71,7 @@ beforeEach(async ({ task }) => {
         refused
           ? { error: 'The account changed.', code: 'account_changed' }
           : structuredClone(
-              url.endsWith('/account')
+              url.endsWith('/account') || url.endsWith('/auth/confirm')
                 ? { account, towns: guest ? [] : [cloudTown], csrf: 'test' }
                 : cloudTown,
             ),
@@ -188,40 +191,94 @@ it('follows a new sign-in to the same account, whose session replaced this tabâ€
   await vi.waitFor(() => expect(cloud.csrf).toBe('test'));
 });
 
-// Whoever opened a sign-in link may put it away, and someone else may use this browser next.
-it.each(['Not now', 'another sign-in', 'another player came and went'])(
-  'never offers the next player the sign-in link of the last: %s',
-  async (reason) => {
-    const { findNode, nodeText } = await import('./helpers/componentMount');
+// A sign-in link belongs to whoever was here when it was opened or pasted.
+const FORM = 'Email me a sign-in link',
+  OPENED = 'You opened a sign-in link.';
+const signInElsewhere = () => townStorage.account({ id: 'account-b' }, true);
+const CHANGES = {
+  'puts it away': async ({ press }) => press('Not now'),
+  'follows a sign-in and a sign-out elsewhere': async () => {
+    signInElsewhere();
+    await comeBack();
     townStorage.logout();
     await comeBack();
+  },
+  'slept through both': async () => {
+    signInElsewhere();
+    townStorage.logout();
+    await comeBack();
+  },
+  'slept while another session came and expired': async () => {
+    signInElsewhere();
+    townStorage.expireSession();
+    await comeBack();
+  },
+  'signs in and out here': async ({ service }) => {
+    await service.confirmLogin('another-link');
+    service.disconnect();
+  },
+  'signs out here': async ({ service }) => service.disconnect(),
+  'is told by the server that another player is signed in': async ({ service }) => {
+    refused = true;
+    await expect(service.refreshAccount()).rejects.toMatchObject({ status: 409 });
+  },
+};
+const signedOut = [
+  'follows a sign-in and a sign-out elsewhere',
+  'slept through both',
+  'slept while another session came and expired',
+  'signs in and out here',
+];
+// Only the form takes a pasted link, so somebody signed in has none; "Not now" is about an
+// opened one.
+it.each([
+  ...['puts it away', ...signedOut].map((change) => ['opened', 'signed out', change]),
+  ...signedOut.map((change) => ['pasted', 'signed out', change]),
+  ...Object.keys(CHANGES)
+    .filter((change) => change !== 'puts it away' && change !== 'signs in and out here')
+    .map((change) => ['opened', 'signed in', change]),
+])('forgets a link that was %s while %s once the tab %s', async (how, before, change) => {
+  const { findNode, nodeText } = await import('./helpers/componentMount');
+  const service = await import('../src/services/cloudProfile');
+  const text = () => nodeText(root);
+  const field = (type) => findNode(root, (node) => node.type === type);
+  const press = (label) =>
+    findNode(
+      root,
+      (node) => node.type === 'button' && nodeText(node).trim() === label,
+    ).props.onClick();
+  if (before === 'signed out') {
+    townStorage.logout();
+    await comeBack();
+  }
+  if (how === 'opened') {
     location.hash = '#login=link-of-the-first-player';
     window.dispatchEvent(new Event('hashchange'));
     location.hash = '';
-    await vi.waitFor(() => expect(nodeText(root)).toContain('You opened a sign-in link.'));
-    if (reason === 'Not now') {
-      const later = findNode(
-        root,
-        (node) => node.type === 'button' && nodeText(node).trim() === reason,
-      );
-      later.props.onClick();
-    } else {
-      account = { id: 'account-b' };
-      townStorage.account(account, true);
-      // A tab that slept sees only the end of it.
-      if (reason === 'another sign-in') await comeBack();
-      townStorage.logout();
-      await comeBack();
-      expect(nodeText(root)).not.toContain('You opened a sign-in link.');
-      expect(nodeText(root)).toContain('Email me a sign-in link');
-    }
-    shell.accountOpen.value = false;
-    await settle();
+    if (before === 'signed out') await vi.waitFor(() => expect(text()).toContain(OPENED));
+  } else {
     shell.accountOpen.value = true;
-    await settle();
-    expect(nodeText(root)).toContain('Email me a sign-in link');
-  },
-);
+    await vi.waitFor(() => expect(text()).toContain(FORM));
+    field('input').props['onUpdate:modelValue']('ada@example.test');
+    field('form').props.onSubmit({ preventDefault() {} });
+    await vi.waitFor(() => expect(text()).toContain('Check your inbox'));
+    field('input').props['onUpdate:modelValue']('#login=link-of-the-first-player');
+  }
+  await settle();
+  await CHANGES[change]({ press, service });
+  await settle();
+  const offered = () => {
+    expect(text()).not.toContain(OPENED);
+    expect(text()).toContain(FORM);
+  };
+  offered();
+  // Nor when the panel opens again.
+  shell.accountOpen.value = false;
+  await settle();
+  shell.accountOpen.value = true;
+  await settle();
+  offered();
+});
 
 it('keeps the sign-in link of a player whose own session ended in another tab', async () => {
   const { nodeText } = await import('./helpers/componentMount');

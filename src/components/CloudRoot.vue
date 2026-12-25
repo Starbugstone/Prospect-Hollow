@@ -150,7 +150,7 @@
     @close="accountOpen = false"
     @changed="reload"
     @signed-in="signedIn"
-    @login-link-dropped="loginLink = ''"
+    @login-link-dropped="openedLink = null"
     @email-link-used="emailLink = ''"
     @recovery="
       accountOpen = false;
@@ -221,7 +221,7 @@ const accountOpen = ref(false),
   recoveryOpen = ref(false),
   communityOpen = ref(false),
   viewVersion = ref(0),
-  loginLink = ref(''),
+  openedLink = ref(null),
   emailLink = ref(''),
   ready = ref(false),
   opening = ref(true),
@@ -231,6 +231,10 @@ const accountOpen = ref(false),
   handingOver = ref(false),
   transferError = ref(''),
   notice = ref('This town is open in another tab.');
+// Whoever signs in or out next must not be offered the link of the player before.
+const loginLink = computed(() =>
+  openedLink.value?.session === cloud.session ? openedLink.value.login : '',
+);
 // Metadata only, parsed once per stored save (see townStorage.activeMeta).
 const activeMeta = computed(() => {
   void cloud.storageVersion;
@@ -256,7 +260,6 @@ function openCommunity() {
   } else communityOpen.value = true;
 }
 function signedIn() {
-  loginLink.value = '';
   if (accountSection.value === 'community') {
     communityOpen.value = true;
     accountOpen.value = false;
@@ -530,12 +533,7 @@ function schedule() {
 }
 // Follow the account stored for every tab.
 function followStoredAccount() {
-  const last = cloud.account?.id,
-    missed = missedSession();
   configureTownSync();
-  // A link opened before another player signed in here is not for the next one, also when that
-  // player has signed out again. It stays when only this player's own session ended.
-  if (missed && !(cloud.sessionExpired && cloud.account?.id === last)) loginLink.value = '';
   if (loadedKey !== townStorage.selectedKey()) activate();
   scheduler.schedule();
   if (cloud.account)
@@ -598,7 +596,7 @@ function readLink() {
   const login = hash.get('login'),
     email = hash.get('email');
   if (!login && !email) return;
-  if (login) loginLink.value = login;
+  if (login) openedLink.value = { login, session: cloud.session };
   if (email) emailLink.value = email;
   accountOpen.value = true;
   history.replaceState(null, '', location.pathname + location.search);

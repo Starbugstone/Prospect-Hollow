@@ -45,7 +45,8 @@
             t('Your session expired. Keep playing offline; sign in again to resume cloud saving.')
           }}
         </p>
-        <AccountSignIn :login-link="loginLink" />
+        <!-- Nor what somebody left in the form: an address, or a link pasted by hand. -->
+        <AccountSignIn :key="cloud.session" :login-link="loginLink" />
       </template>
       <!-- What a view holds, such as a half-filled form, is never carried to another account. -->
       <TownManage
