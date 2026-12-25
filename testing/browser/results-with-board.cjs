@@ -264,7 +264,9 @@ async function won(page, { name, connection, reducedMotion, insets }) {
     await clearOfNotch(page, name, insets, '.chest-controls');
     for (const part of parts) await clearOfNotch(page, name, insets, part, '.chest-stage');
   };
-  await chestInView('.chest-announcement', '.chest-trigger');
+  const caption = (await page.locator('.chest-value').isVisible()) ? ['.chest-value'] : [];
+  if (insets) assert.equal(caption.length > 0, page.viewportSize().width >= 800, name);
+  await chestInView('.chest-announcement', '.chest-trigger', ...caption);
   const chests = await page.evaluate(() => window.stores().get('game').levelRewards.length);
   assert(chests > 0, `${name}: no chest was won`);
   for (let index = 0; index < chests; index++) {

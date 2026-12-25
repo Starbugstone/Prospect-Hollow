@@ -764,6 +764,21 @@ onBeforeUnmount(clearTimers);
     display: none;
   }
 }
+/* Beside the heading and the chest, its caption wraps, or goes when there is no room left. */
+@media (max-height: 480px) and (min-width: 800px) {
+  .chest-center,
+  .chest-value {
+    flex-shrink: 1;
+  }
+  .chest-trigger {
+    flex-shrink: 0;
+  }
+}
+@media (max-height: 480px) and (min-width: 481px) and (max-width: 799px) {
+  .chest-value {
+    display: none;
+  }
+}
 .opening .prize-spark,
 .opened .prize-spark {
   animation: prize-explode 950ms calc(var(--i) * 7ms) ease-out both;
@@ -1191,7 +1206,6 @@ onBeforeUnmount(clearTimers);
   .chest-announcement h2 {
     font-size: 32px;
   }
-  .chest-value,
   .slot-marquee {
     display: none;
   }
