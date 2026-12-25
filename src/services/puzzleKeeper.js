@@ -80,11 +80,14 @@ export function createPuzzleKeeper({
   };
 }
 
-// Opens the puzzle stored with a town. A kept one that no longer fits the save (the town was
+// Opens the puzzle stored with a town, or returns false when it has to wait: the home page never
+// opens a kept one by itself, the player does by entering the game (appRoute.js). One handed
+// over from another window was asked for, so it opens anywhere. A kept one that no longer fits the save (the town was
 // corrected or played elsewhere since) is dropped: it must never stop the town from opening.
-export function restorePuzzle(game, store = townStorage) {
+export function restorePuzzle(game, { inGame = true, store = townStorage } = {}) {
   const puzzle = store.handoff();
-  if (!puzzle) return;
+  if (!puzzle) return true;
+  if (puzzle.kept && !inGame) return false;
   try {
     game.restoreHandoff(puzzle);
   } catch (error) {
@@ -95,4 +98,5 @@ export function restorePuzzle(game, store = townStorage) {
   } catch {
     // The keeper tries again; the town opens meanwhile.
   }
+  return true;
 }

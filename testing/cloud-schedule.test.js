@@ -388,3 +388,49 @@ it('saves a town marked missing again when it is opened and the account has it',
   await open(cloudTown);
   await vi.waitFor(() => expect(townStorage.activeMeta().missing).toBe(false));
 });
+
+// Loads the open town again, as a reload at this address does.
+async function reopen(path) {
+  shell.ready.value = false;
+  game.exitLevel();
+  location.pathname = path;
+  await shell.activate();
+}
+function keepPuzzle(kept = true) {
+  game.bootstrap();
+  expect(game.startLevel(1)).not.toBe(false);
+  game.moves = 7;
+  campaign.save();
+  const puzzle = game.captureHandoff();
+  shell.ready.value = false;
+  game.exitLevel();
+  townStorage.handoff({ ...puzzle, ...(kept ? { kept } : {}) });
+}
+
+it('resumes a kept puzzle in the game, and only once the player enters from the home page', async () => {
+  history.pushState = (state, title, url) => (location.href = new URL(url, location.href).href);
+  keepPuzzle();
+  await reopen('/');
+  expect(game.sessionActive).toBe(false);
+  // Hiding and showing the home page leaves the puzzle waiting.
+  document.hidden = true;
+  await comeBack();
+  document.hidden = false;
+  await comeBack();
+  expect(townStorage.handoff()?.kept).toBe(true);
+  expect(location.pathname).toBe('/');
+  expect(shell.resumePuzzle()).toBe(true);
+  expect(game).toMatchObject({ sessionActive: true, moves: 7 });
+  expect(townStorage.handoff()).toBeNull();
+  expect(shell.resumePuzzle()).toBe(false);
+
+  keepPuzzle();
+  await reopen('/play');
+  expect(game).toMatchObject({ sessionActive: true, moves: 7 });
+
+  // The player asked for a puzzle handed over by another window: the address follows it.
+  keepPuzzle(false);
+  await reopen('/');
+  expect(game).toMatchObject({ sessionActive: true, moves: 7 });
+  expect(location.pathname).toBe('/play');
+});

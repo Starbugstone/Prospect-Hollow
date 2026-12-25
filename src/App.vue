@@ -326,7 +326,7 @@
 </template>
 
 <script setup>
-const props = defineProps({ suspended: Boolean });
+const props = defineProps({ suspended: Boolean, resumePuzzle: Function });
 import MineTip from './components/MineTip.vue';
 import { t } from './i18n';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
@@ -377,8 +377,16 @@ const townVisited = ref(view.value === 'town');
 if (townVisited.value) campaign.visitVillage();
 const townActive = computed(() => !game.sessionActive && view.value === 'town');
 const returnToMuseum = ref(false);
+// Entering from the home page goes on with the puzzle that waits there, if any (CloudRoot).
+const resumedPuzzle = () => {
+  if (view.value !== 'landing' || !props.resumePuzzle?.()) return false;
+  view.value = 'town';
+  updateInputPause();
+  return true;
+};
 const showTown = () => {
   performanceMark('village-intent');
+  if (resumedPuzzle()) return;
   returnToMuseum.value = game.playMode === 'continuous';
   game.exitLevel();
   view.value = 'town';
@@ -406,7 +414,7 @@ const showMuseum = () => {
   returnToMuseum.value = true;
 };
 const goToMine = () => {
-  if (game.sessionActive) return;
+  if (game.sessionActive || resumedPuzzle()) return;
   if (!campaign.newLevelsLeft) {
     showMuseum();
   } else startLevel(campaign.nextLevel);

@@ -132,6 +132,7 @@
     v-if="ready"
     :key="viewVersion"
     :suspended="handingOver || accountOpen || communityOpen || recoveryOpen"
+    :resume-puzzle="resumePuzzle"
   />
   <SaveRecoveryDialog
     v-if="recoveryOpen && ready"
@@ -207,7 +208,7 @@ import {
   storedInFull,
   uploadBlocked,
 } from '../services/syncService';
-import { syncTownParam } from '../services/appRoute';
+import { isPlayRoute, navigate, syncTownParam } from '../services/appRoute';
 import { receivedDistinctions } from '../data/playerDistinctions';
 import GameIcon from './GameIcon.vue';
 const AccountPanel = defineAsyncComponent(() => import('./account/AccountPanel.vue'));
@@ -332,10 +333,24 @@ let stopMetadataObserver,
   loadedKey,
   activation = Promise.resolve(),
   lastResume = 0;
+// A kept puzzle waits on the home page until the player enters the game or starts another.
+let puzzleWaiting = false;
+watch(
+  () => game.sessionActive,
+  (active) => active && (puzzleWaiting = false),
+  { flush: 'sync' },
+);
 const puzzleKeeper = createPuzzleKeeper({
   game,
-  playing: () => ready.value && !handingOver.value && !campaign.readOnly,
+  playing: () => ready.value && !handingOver.value && !campaign.readOnly && !puzzleWaiting,
 });
+function resumePuzzle() {
+  if (!puzzleWaiting) return false;
+  puzzleWaiting = false;
+  restorePuzzle(game);
+  puzzleKeeper.sync();
+  return game.sessionActive;
+}
 const canSync = () => ready.value && !handingOver.value && !campaign.readOnly;
 const scheduler = createSyncScheduler({
   pending: () => {
@@ -391,7 +406,9 @@ function activate({ takeOver = false } = {}) {
         campaign.reloadLocal();
         if (!campaign.readOnly) {
           townStorage.ensure(campaign.profile());
-          restorePuzzle(game);
+          puzzleWaiting = !restorePuzzle(game, { inGame: isPlayRoute() });
+          // A puzzle is played at the game's address, where a reload finds it again.
+          if (game.sessionActive) navigate(true);
         }
         moved.value = false;
         ready.value = true;
