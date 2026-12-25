@@ -194,10 +194,13 @@ import {
   refreshAccount,
   syncNow,
   createAccountTown,
+  copySelectedTown,
+  selectedTownCheck,
   attachLocal,
   cacheTown,
 } from '../../services/cloudProfile';
 import { townStorage, townKey } from '../../services/townStorage';
+import { attachmentAttempt } from '../../services/attachmentAttempts';
 import { cardSummary, profileSummary } from '../../services/townSummary';
 import { receivedDistinctions } from '../../data/playerDistinctions';
 import { timeAgo } from '../../services/saveStatus';
@@ -229,20 +232,31 @@ const active = computed(() => {
 const localTown = computed(() =>
   props.writable && active.value && !active.value.meta.owner ? active.value : null,
 );
+// The account has this town, but the device could not finish attaching it: it can try again.
+const unfinishedLocal = computed(
+  () =>
+    !!attachmentAttempt(localTown.value?.meta, cloud.account?.id) &&
+    !townStorage.get(localTown.value.meta.id, cloud.account.id),
+);
 const registeredLocal = computed(() =>
-  localTown.value ? cloud.towns.find((town) => town.townId === localTown.value.meta.id) : null,
+  localTown.value && !unfinishedLocal.value
+    ? cloud.towns.find((town) => town.townId === localTown.value.meta.id)
+    : null,
 );
 const missingTown = computed(
   () =>
     props.writable && active.value?.meta.owner === cloud.account.id && active.value.meta.missing,
 );
-const full = computed(() => cloud.towns.length >= SLOT_LIMIT);
+const full = computed(() => cloud.towns.length >= SLOT_LIMIT && !unfinishedLocal.value);
 // The player's own distinctions, for the one each town card may show.
 const distinctions = computed(() => receivedDistinctions(cloud.account));
 const emptySlots = computed(() => {
   const free = Math.max(0, SLOT_LIMIT - cloud.towns.length);
-  const attach = localTown.value && !registeredLocal.value && free > 0 ? ['attach'] : [];
-  return [...attach, ...Array.from({ length: free - attach.length }, (_, i) => i)];
+  const attach =
+    localTown.value && !registeredLocal.value && (free > 0 || unfinishedLocal.value)
+      ? ['attach']
+      : [];
+  return [...attach, ...Array.from({ length: Math.max(0, free - attach.length) }, (_, i) => i)];
 });
 const saveState = computed(() => (account?.accountTown.value ? account.saveState.value : null));
 const isCurrent = (town) =>
@@ -310,16 +324,20 @@ async function submit() {
   creating.value = null;
   name.value = '';
 }
-async function switchTown(town) {
+async function switchTown(town, check = () => {}) {
   if (game.sessionActive) return;
   await cacheTown(town);
   if (props.writable) await syncNow({ pull: false });
+  // The dialog can be closed and a puzzle started meanwhile.
+  if (game.sessionActive)
+    throw new Error('Leave the mine before switching towns or resolving saves.');
+  check();
   townStorage.select(town.townId, cloud.account.id);
   changed();
 }
-async function openTown(town) {
+async function openTown(town, check) {
   if (game.sessionActive) return;
-  await switchTown(town);
+  await switchTown(town, check);
   close();
 }
 async function createTown() {
@@ -327,8 +345,9 @@ async function createTown() {
   await openTown(town);
 }
 async function copyMissingTown() {
-  const town = await createAccountTown(copyName.value, active.value.profile);
-  await openTown(town);
+  const check = selectedTownCheck();
+  const town = await copySelectedTown(copyName.value, check);
+  await openTown(town, check);
   copyName.value = '';
 }
 </script>

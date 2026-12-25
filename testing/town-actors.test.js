@@ -423,7 +423,16 @@ describe('A visible, articulated frontier encounter', () => {
     expect(renderer.buckets[0].mesh.count).toBe(1);
     root.visible = false;
     renderer.update();
-    expect(renderer.buckets[0].mesh.count).toBe(0);
+    const { mesh } = renderer.buckets[0];
+    expect(mesh.count).toBe(0);
+    // An empty batch is skipped: no draw, and no update range of 0, which WebGL reads as
+    // the entire buffer.
+    expect(mesh.visible).toBe(false);
+    expect(mesh.instanceMatrix.updateRanges.every(({ count }) => count > 0)).toBe(true);
+    root.visible = joint.visible = true;
+    renderer.update();
+    expect(mesh).toMatchObject({ visible: true, count: 2 });
+    expect(mesh.instanceMatrix.updateRanges).toEqual([{ start: 0, count: 32 }]);
     renderer.dispose();
     expect(renderer.group.parent).toBeNull();
   });
