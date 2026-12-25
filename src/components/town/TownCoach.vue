@@ -183,7 +183,6 @@ watch(selector, () => {
   .town-coach-bubble {
     left: max(10px, env(safe-area-inset-left));
     right: auto;
-    box-sizing: border-box;
     width: min(46vw, 380px);
   }
 }

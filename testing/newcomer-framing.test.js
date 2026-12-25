@@ -6,7 +6,9 @@ import TownScene from '../src/components/town/TownScene.vue';
 import { villageTutorial } from '../src/data/guidance';
 import { createTown } from '../src/data/town';
 import { PLOTS, visiblePlots } from '../src/game/town/TownLayout';
-import { CAMERA_MIN_DISTANCE, frameTown } from '../src/game/town/TownCamera';
+import { CAMERA_MIN_DISTANCE, focusTownPlace, frameTown } from '../src/game/town/TownCamera';
+import { createTownControls } from '../src/game/town/TownControls';
+import { keepCameraAboveTerrain } from '../src/game/town/TownLandscape';
 import { TownDiorama } from '../src/game/town/TownDiorama';
 import { projectLabelPositions } from '../src/game/town/TownLabelProjection';
 import { townLabelWidth } from '../src/game/town/TownLabelLayout';
@@ -162,6 +164,86 @@ it('leaves room for the bubble only while Ada guides', () => {
     return new Vector3(x, 0.2, z).project(camera).y;
   };
   expect(height(guided)).toBeGreaterThan(height(plain));
+});
+
+const listeners = () => ({ addEventListener() {}, removeEventListener() {} });
+const element = () => ({
+  ...listeners(),
+  style: {},
+  ownerDocument: listeners(),
+  getRootNode: listeners,
+  setPointerCapture() {},
+  releasePointerCapture() {},
+});
+// "Show me" after the player panned away, turned, and lowered the view almost to the ground,
+// with the real controls and the needs row under the header.
+it.each([
+  [568, 227],
+  [844, 217],
+  [375, 360],
+  [412, 822],
+])('shows her building from any view the player left at %s × %s', (width, height) => {
+  const aspect = width / height;
+  for (const plot of ['well', 'saloon'])
+    for (const angle of [0.1, 0.2, 0.78, 1.3])
+      for (const turn of [0, 1.6, 3.1]) {
+        const town = createTown();
+        if (plot === 'saloon') Object.assign(town.buildings, { well: 1, farm: 1, home: 1 });
+        let labels;
+        const camera = new PerspectiveCamera(
+          aspect < 0.7 ? 62 : aspect < 1.1 ? 48 : 40,
+          aspect,
+          0.1,
+          700,
+        );
+        const d = {
+          town,
+          camera,
+          coachPlot: plot,
+          hud: { needs: true },
+          availablePlots: new Set([plot]),
+          canvas: { clientWidth: width, clientHeight: height },
+          anchors: visiblePlots(town).map(({ id, position: [x, z] }) => ({
+            id,
+            width: id === 'mine' ? 160 : townLabelWidth(id),
+            position: new Vector3(x, 0.2, z + (id === 'mine' ? 1.65 : 1.85)),
+            collection: new Vector3(x, 5, z),
+          })),
+          controls: createTownControls(camera, element()),
+          onLabels: (value) => (labels = value),
+          render() {
+            camera.updateMatrixWorld();
+            projectLabelPositions(d);
+          },
+        };
+        Object.assign(d.controls, {
+          minDistance: CAMERA_MIN_DISTANCE,
+          maxDistance: 110,
+          minPolarAngle: 0.25,
+          maxPolarAngle: Math.PI / 2 - 0.02,
+        });
+        d.controls.addEventListener('change', () => {
+          if (keepCameraAboveTerrain(camera.position, d.controls.target)) d.controls.update();
+        });
+        d.controls.target.set(25, 0.7, 10);
+        const back = Math.cos(angle) * 32;
+        camera.position
+          .copy(d.controls.target)
+          .add(new Vector3(Math.sin(turn) * back, Math.sin(angle) * 32, Math.cos(turn) * back));
+        d.controls.update();
+        focusTownPlace(d, plot);
+        const view = `${plot} from ${angle} rad, turned ${turn}`;
+        const label = labels.find(({ id }) => id === plot);
+        const x = (label.x * width) / 100,
+          y = (label.y * height) / 100;
+        const [px, pz] = PLOTS[plot];
+        expect(d.controls.target.distanceTo(new Vector3(px, 0.7, pz)), view).toBeLessThan(30);
+        expect(label.visible && label.inView, `${view} is named`).toBe(true);
+        expect(y, `${view} is below the header`).toBeGreaterThan(112);
+        if (aspect > 1.4) expect(x, view).toBeGreaterThan(48 + Math.min(width * 0.46, 380));
+        else expect(y, view).toBeLessThan(height - 118);
+        d.controls.dispose();
+      }
 });
 
 it('names only the building Ada asks for, not another suggestion beside it', async () => {

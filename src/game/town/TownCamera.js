@@ -22,6 +22,8 @@ export const CAMERA_MIN_DISTANCE = 7;
 // The part of the map a framed town fills, from its middle (0) to its edges (±1). On a
 // newcomer's phone Ada's bubble covers the foot of the map and names hide there
 // (projectLabelPositions), so while she guides the first plots stand above it.
+// From the village towards the camera in every overview.
+const OVERVIEW_DIRECTION = point(0.28, 0.72, 0.64).normalize();
 const FRAME = { top: 0.92, bottom: -0.92 };
 const NEWCOMER_FRAME = { top: 0.92, bottom: -0.42 };
 
@@ -88,7 +90,7 @@ export function frameTown(d) {
     corners.push(river);
   }
   const target = bounds.getCenter(new THREE.Vector3());
-  const direction = point(0.28, 0.72, 0.64).normalize();
+  const direction = OVERVIEW_DIRECTION;
   const right = point(0, 1, 0).cross(direction).normalize();
   const up = direction.clone().cross(right).normalize();
   const frame = intimate && d.coachPlot ? NEWCOMER_FRAME : FRAME;
@@ -117,12 +119,7 @@ export function frameTown(d) {
     .addScaledVector(direction, Math.min(distance + lift, d.controls.maxDistance));
   settleFrame(d);
   // A short or wide map has no room for that frame above the bubble: her building alone does.
-  if (d.coachPlot && !coachedPlotClear(d)) {
-    const [x, z] = PLOTS[d.coachPlot];
-    d.controls.target.set(x, CAMERA_FOCUS_HEIGHT, z);
-    d.camera.position.copy(d.controls.target).addScaledVector(direction, COACHED_DISTANCE);
-    clearCoachedPlot(d);
-  }
+  if (d.coachPlot && !coachedPlotClear(d)) frameCoachedPlot(d);
 }
 function settleFrame(d) {
   d.framingTown = true;
@@ -175,9 +172,10 @@ function coachedPlotClear(d) {
   const offCentre = Math.min(Math.abs(x - width / 2), width / 2 - NAME.side - 9);
   return above || offCentre > Math.min(BUBBLE.width, width) / 2 + NAME.side;
 }
-// Slides the view over the ground, without turning or zooming, until the name of Ada's
-// building stands in the middle of the free part of the map.
-function clearCoachedPlot(d) {
+// Frames Ada's building alone, its name in the middle of the free part of the map. The view
+// slides over the ground from the overview's own heading and distance: from a view the
+// player lowered to the ground the same slide would run far out of the valley.
+function frameCoachedPlot(d) {
   const { clientWidth: width, clientHeight: height } = d.canvas;
   const free = freeArea(d);
   const middle = (free.top + height - BUBBLE.height + NAME.above - NAME.below) / 2;
@@ -187,6 +185,8 @@ function clearCoachedPlot(d) {
   const wantedX = free.side ? (free.left + free.right) / width - 1 : null;
   const view = Math.tan(THREE.MathUtils.degToRad(d.camera.fov / 2));
   const [x, z] = PLOTS[d.coachPlot];
+  d.controls.target.set(x, CAMERA_FOCUS_HEIGHT, z);
+  d.camera.position.copy(d.controls.target).addScaledVector(OVERVIEW_DIRECTION, COACHED_DISTANCE);
   settleFrame(d);
   // Sliding also changes the depth a little, so a few steps settle it.
   for (let step = 0; step < 6; step++) {
@@ -282,7 +282,7 @@ export function focusTownPlace(d, id) {
   const position = PLOTS[id] ?? area?.positions[0];
   if (!position || !focusCamera(d, position, area ? 32 : 19)) return false;
   if (id === d.coachPlot && !coachedPlotClear(d)) {
-    clearCoachedPlot(d);
+    frameCoachedPlot(d);
     d.render();
   }
   return true;
