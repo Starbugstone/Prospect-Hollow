@@ -26,7 +26,7 @@ function valley(width, height, places, hud, more) {
       id,
       position: at(point),
       collection: at(point),
-      width: 120,
+      width: point[2] ?? 120,
       span: 8,
     })),
     hud,
@@ -146,6 +146,14 @@ describe('valley names and the map chrome', () => {
         expect(valley(852, 313, place, plain, { [guide]: id })).toEqual({ [id]: true });
         expect(valley.x[id]).toBe(sides[id][0]);
       }
+  });
+
+  it('hides a name too wide for the room beside a notch, without moving it', () => {
+    const wide = { wide: [426, 180, 760] };
+    expect(valley(852, 313, wide, { left: 59, right: 59 })).toEqual({ wide: false });
+    expect(valley.x.wide).toBe(426);
+    expect(valley(852, 313, wide, { left: 12, right: 12 })).toEqual({ wide: true });
+    expect(valley.x.wide).toBe(426);
   });
 
   it('shares the header rows with the Moon', () => {

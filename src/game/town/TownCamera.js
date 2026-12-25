@@ -131,9 +131,10 @@ function settleFrame(d) {
 }
 
 // Ada's bubble (TownCoach.vue): at most 460 px wide at the foot of the map, 156 px high with
-// the gap below it for three lines and its buttons, or as high as it measures (`coachBubble`). A phone on its side has no rows left above it, so there it stands
-// at the left, 46% of the width and at most 380 px, beside a notch of up to 48 px. A name
-// hangs from 13 px above its place to 29 px below it.
+// the gap below it for three lines and its buttons, or as high as it measures (`coachBubble`).
+// A phone on its side has no rows left above it, so there it stands at the left, 46% of the
+// width and at most 380 px, beside a notch: 48 px are kept for one, or as far as it measures
+// (`hud`). A name hangs from 13 px above its place to 29 px below it.
 const COACHED_DISTANCE = 32,
   BUBBLE = { width: 460, height: 156, gap: 10 },
   SIDE_BUBBLE = { width: 380, share: 0.46 },
@@ -150,12 +151,13 @@ function freeArea(d) {
   const { clientWidth: width, clientHeight: height } = d.canvas;
   const { top } = mapHud(width, height, d.hud);
   const side = width > height * 1.4 && height < 420;
+  const notch = (inset = 0) => Math.max(NOTCH, inset);
   return {
     side,
     top,
     bottom: side ? height : height - bubbleHeight(d),
-    left: side ? NOTCH + Math.min(width * SIDE_BUBBLE.share, SIDE_BUBBLE.width) : 0,
-    right: side ? width - NOTCH : width,
+    left: side ? notch(d.hud?.left) + Math.min(width * SIDE_BUBBLE.share, SIDE_BUBBLE.width) : 0,
+    right: side ? width - notch(d.hud?.right) : width,
   };
 }
 function coachedPlotClear(d) {
