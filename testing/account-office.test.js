@@ -1,3 +1,4 @@
+import { ESLint } from 'eslint';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AccountPanel from '../src/components/account/AccountPanel.vue';
 import { cloud, configureSync, missedSession, refreshAccount } from '../src/services/cloudProfile';
@@ -76,10 +77,16 @@ beforeEach(async () => {
       }
       return reply(
         {
-          account: { account: { id: session }, towns: [], csrf: `csrf-${session}` },
+          account: {
+            account: { id: session, email: `${session}@example.test` },
+            towns: [],
+            csrf: `csrf-${session}`,
+          },
           'account/data': {
             publicName: `Mayor ${session}`,
             email: `${session}@example.test`,
+            pendingEmail: `new-${session}@example.test`,
+            lastIp: '203.0.113.7',
             createdAt: 10000,
             sessions: 2,
           },
@@ -93,7 +100,7 @@ beforeEach(async () => {
     }),
   );
   session = 'account-a';
-  townStorage.account({ id: session }, true);
+  townStorage.account({ id: session, email: `${session}@example.test` }, true);
   configureSync({});
   const Panel = clientComponent(AccountPanel, 'src/components/account/AccountPanel.vue');
   ({ root, unmount } = mountComponent(Panel, {
@@ -300,4 +307,104 @@ it('offers the sign-in form when the server says the session is another account�
   expect(nodeText(root)).not.toContain('Mayor account-a');
   // Every tab's account stays: the sign-in that replaced it is about to be stored.
   expect(townStorage.auth()).toEqual(stored);
+});
+
+// Players stream: an address on screen, whole or masked, shows them to everyone watching.
+const ALSO_READ = ['aria-label', 'title', 'alt', 'placeholder', 'value'];
+const everythingShown = (entry) =>
+  [
+    entry.text,
+    entry.value,
+    ...ALSO_READ.map((name) => entry.props[name]),
+    ...entry.children.map(everythingShown),
+  ]
+    .filter(Boolean)
+    .join(' ');
+it.each(['Profile', 'Your data', 'Devices', 'Delete'])(
+  'shows no part of the account’s addresses in the %s tab',
+  async (tab) => {
+    await press(tab);
+    await vi.waitFor(() => expect(nodeText(root)).not.toContain('Loading…'));
+    expect(cloud.account.email).toBe('account-a@example.test');
+    if (tab === 'Profile') {
+      expect(nodeText(root)).toContain('we sent to your new address');
+      await press('Change email');
+    }
+    expect(everythingShown(root)).toContain('Close account settings');
+    expect(everythingShown(root)).not.toMatch(/@|example\.test|•|203\.0/);
+  },
+);
+
+it('forgets a typed address once it is sent or cancelled', async () => {
+  const field = () => findNode(root, (node) => node.props.type === 'email');
+  const form = () =>
+    findNode(root, (node) => node.type === 'form' && !!findNode(node, (n) => n === field()));
+  const leave = {
+    cancel: () => press('Cancel'),
+    send: () => form().props.onSubmit({ preventDefault() {} }),
+  };
+  for (const [how, close] of Object.entries(leave)) {
+    await press('Change email');
+    expect(field().value, how).toBe('');
+    field().props['onUpdate:modelValue']('typed@example.test');
+    await settle();
+    expect(field().value, how).toBe('typed@example.test');
+    await close();
+    await vi.waitFor(() => expect(field()).toBeFalsy());
+  }
+  expect(sent).toEqual(['POST account/email on account-a']);
+  await press('Change email');
+  expect(field().value).toBe('');
+});
+
+it('keeps the form while a changed address is on its way', async () => {
+  await press('Change email');
+  const field = findNode(root, (node) => node.props.type === 'email');
+  field.props['onUpdate:modelValue']('typed@example.test');
+  await settle();
+  let answer;
+  fetch.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+  const form = findNode(
+    root,
+    (node) => node.type === 'form' && !!findNode(node, (n) => n === field),
+  );
+  form.props.onSubmit({ preventDefault() {} });
+  await vi.waitFor(() => expect(answer).toBeTypeOf('function'));
+  await settle();
+  // Not disabled: the field would lose the focus the player needs after a failure.
+  const locked = () => [!!field.props.readonly, !!button('Cancel').props.disabled];
+  expect(locked()).toEqual([true, true]);
+  expect(!!field.props.disabled).toBe(false);
+  answer({ ok: false, status: 503, json: async () => ({ error: 'Try again later.' }) });
+  await vi.waitFor(() => expect(locked()).toEqual([false, false]));
+  expect(field.value).toBe('typed@example.test');
+  expect(nodeText(root)).toContain('Try again later.');
+});
+
+it('keeps the game from reading an address to show it', async () => {
+  const lint = async (code, filePath = 'src/components/account/NewCard.vue') =>
+    (await new ESLint().lintText(code, { filePath }))[0].messages.filter(
+      ({ ruleId }) => ruleId === 'address/never-shown',
+    ).length;
+  const card = (template, script = '') =>
+    `<template><p>${template}</p></template>\n<script setup>\n${script}\n</script>\n`;
+  expect(await lint(card('{{ cloud.account?.email }}'))).toBe(1);
+  expect(await lint(card('{{ mask(summary.pendingEmail) }}'))).toBe(1);
+  expect(await lint(card('{{ summary.lastIp }}'))).toBe(1);
+  expect(await lint(card('{{ to }}', 'const to = summary.email;'))).toBe(1);
+  expect(await lint(card('{{ email }}', 'const { email } = cloud.account;'))).toBe(1);
+  expect(await lint(card('{{ to }}', "const { 'email': to } = cloud.account;"))).toBe(1);
+  expect(await lint(card('{{ data.account.pendingEmailChange }}'))).toBe(1);
+  expect(await lint(card('{{ data.activity.lastIpAddress }}'))).toBe(1);
+  expect(await lint(card('{{ form.lastIp }}'))).toBe(1);
+  const read = 'export const address = (cloud) => cloud.account.email;\n';
+  expect(await lint(read, 'src/composables/useAddress.js')).toBe(1);
+  expect(await lint(read, 'src/services/address.js')).toBe(1);
+  // The admin panel looks players up, and the player reads what they type themselves.
+  expect(await lint(read, 'src/admin/address.js')).toBe(0);
+  const typing = "const email = ref('');\nconst send = () => sendLogin(email.value);";
+  expect(await lint(card('{{ summary.emailSignIns }}', typing))).toBe(0);
+  expect(await lint(card('{{ errors.email }}', 'const send = () => sendLogin(form.email);'))).toBe(
+    0,
+  );
 });

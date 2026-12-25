@@ -46,6 +46,15 @@ export function adaptRenderQuality(d, frameTime) {
 }
 
 /**
+ * Draws the scene on the next frame, together with any camera movement waiting for it.
+ * Without frames (headless callers) it draws at once.
+ */
+export function renderSoon(d) {
+  if (typeof requestAnimationFrame === 'undefined') d.render();
+  else requestTownFrame(d);
+}
+
+/**
  * Camera, pointer and resize events can arrive faster than frames: a map draws only the
  * latest pose, once, on the next frame.
  */

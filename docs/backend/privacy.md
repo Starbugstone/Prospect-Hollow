@@ -71,7 +71,9 @@ sign-in does, refuses an address another account uses, and tells the old address
 not enforce (sign-in and email change links, sessions, active days, deleted towns, earlier
 saves) or when a notice or Mayor's Office string has no French text. When you add personal
 data, add a row to `PRIVACY_DATA`, include it in the export and overview, make sure
-erasure removes it, and raise `PRIVACY_UPDATED`.
+erasure removes it, and raise `PRIVACY_UPDATED`. Email and IP addresses go in the export
+only: players stream, so the overview says that they are hidden and no game screen shows
+them, not even masked. ESLint rule `address/never-shown` enforces it.
 
 The Ads section and the "No ads" line of the summary are true only while no real ad can be
 shown; `testing/puzzle-breaks.test.js` ties them to the page security policy and the

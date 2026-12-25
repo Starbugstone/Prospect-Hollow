@@ -13,7 +13,7 @@ import { eraEvolution } from '../../data/eras';
 import { electricLamps, hasElectricity } from '../../data/industrial';
 import { roadLevel } from './TownRules';
 import { PLOTS, townTracks, railEdges } from './TownLayout';
-import { addTownRoads } from './TownActivity';
+import { addTownRoads, townRoadSteps } from './TownActivity';
 import { addMineForecourt } from './TownMineForecourt';
 import { addMineSite } from './mine/addMineSite';
 import { addElectricLighting } from './buildings/industrial';
@@ -40,7 +40,8 @@ export class TownScenery {
   detach() {
     for (const { group } of this.entries.values()) group?.removeFromParent();
   }
-  // [id, signature, build] for each infrastructure root of `town`.
+  // [id, signature, build, steps?] for each infrastructure root of `town`; `steps` builds a
+  // large root resumably.
   definitions(view, town) {
     const tracks = JSON.stringify(townTracks(town));
     const built = Object.keys(PLOTS).filter((id) => town.buildings[id] > 0);
@@ -90,6 +91,7 @@ export class TownScenery {
         'roads',
         JSON.stringify([town.era, level, tracks, level >= 2 ? built : null]),
         () => addTownRoads(view, town, PLOTS),
+        () => townRoadSteps(view, town, PLOTS),
       ],
       ['streetscape', town.era, () => addEraStreetscape(view, town)],
       ['forecourt', pavedTown(town), () => addMineForecourt(view, town)],
@@ -139,28 +141,46 @@ export class TownScenery {
     if (changed.length) this.syncMovingParts(view);
     return changed;
   }
-  // Builds, off screen and one root per step, the plain geometry roots (roads, wires and
+  // Builds, off screen and in small steps, the plain geometry roots (roads, wires and
   // lamps) that `town` changes, into `prepared`. A layout-changing completion prepares
   // them while its reveal waits, so the full rebuild adopts them instead of building
   // them all in one frame. Roots with moving parts or other state are built by `update`.
   *prepare(view, town, prepared) {
     const staging = new Group();
-    for (const [id, signature, build] of this.definitions(view, town)) {
-      if (!PREPARED_ROOTS.has(id) || this.entries.get(id)?.signature === signature) continue;
-      const world = view.world,
-        current = view.town;
-      let group;
+    // The view shows the current town between steps: only a step itself sees the staging.
+    const staged = (step) => {
+      const { world, town: current } = view;
       try {
         view.world = staging;
         view.town = town;
-        group = build();
+        return step();
       } finally {
         view.world = world;
         view.town = current;
       }
-      group?.removeFromParent();
-      prepared.set(id, { signature, group });
-      yield;
+    };
+    try {
+      for (const [id, signature, build, steps] of this.definitions(view, town)) {
+        if (!PREPARED_ROOTS.has(id) || this.entries.get(id)?.signature === signature) continue;
+        let group;
+        if (steps) {
+          const work = staged(steps);
+          try {
+            let step;
+            while (!(step = staged(() => work.next())).done) yield;
+            group = step.value;
+          } finally {
+            // Cancelled halfway: a merge under way releases its copies.
+            staged(() => work.return());
+          }
+        } else group = staged(build);
+        group?.removeFromParent();
+        prepared.set(id, { signature, group });
+        yield;
+      }
+    } finally {
+      // Cancelled halfway through a root: release what it had drawn so far.
+      for (const group of [...staging.children]) view.clearGroup(group);
     }
   }
   // Roots may list moving parts (`userData.movingParts`, e.g. monument centerpieces).

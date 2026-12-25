@@ -197,6 +197,7 @@ you change the code it covers, and add a row when another mistake repeats.
 | Player data missing from the export, or left after erasure    | The table inventory and erasure scan in `backend/tests/player-data.php`                                                                            |
 | An event screen that closes only when the save works          | `acknowledge()` in the campaign store; `testing/save-failure-presentations.test.js`                                                                |
 | A cloud copy that replaces unsynced progress without a backup | The backup check when `syncService.js` commits a copy; `testing/integrity-sync.test.js`                                                            |
+| An account's email or IP address on a game screen             | ESLint rule `address/never-shown`; players stream, so only the data download has it. `testing/account-office.test.js`                              |
 
 ## Local checks run in Docker
 

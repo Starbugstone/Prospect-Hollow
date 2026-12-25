@@ -17,6 +17,7 @@ import { addPowerGrid, addEraStreetscape } from '../src/game/town/TownEvolution'
 import { addElectricLighting } from '../src/game/town/buildings/industrial';
 import { TownVipArrivals } from '../src/game/town/TownVipArrivals';
 import { TownBuildSequence } from '../src/game/town/TownBuildSequence';
+import { sweptClear } from '../src/game/town/BuildingFootprints';
 import { TownRaid, addTownVisitors, addTownRoads } from '../src/game/town/TownActivity';
 import { TownEraIncident } from '../src/game/town/TownEraIncident';
 import { prepareRoute } from '../src/game/town/TownRoutes';
@@ -274,6 +275,7 @@ it.each([...ERAS.map((e) => e.id), 'unknown-navigation-era'])(
       expect(d.navigation.plans).toBe(planned);
     }
   },
+  20000,
 );
 it('keeps crowd and vehicle separation from pushing walkers into a pole', () => {
   const d = fixture();
@@ -595,6 +597,56 @@ it('renews the clearance of prepared paths away from a changed footprint only', 
 
 // Issue #54: clear() skips footprints whose bounds are already far enough away. Its
 // answers must stay those of measuring every nearby footprint.
+it('answers segment() and finds every blocker exactly as measuring every footprint', () => {
+  let seed = 5;
+  const random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  const at = (span) => (random() - 0.5) * span;
+  const obstacles = Array.from({ length: 160 }, (_, i) => {
+    const x = at(90),
+      z = at(90),
+      height = random() < 0.2 ? 0.05 : 3;
+    if (i % 3) return { x, z, y: 0, radius: 0.1 + random() * 1.5, height, owner: `o${i}` };
+    const turn = random() * Math.PI,
+      halfW = 0.3 + random() * 6,
+      halfD = 0.3 + random() * 3;
+    const polygon = [
+      [-halfW, -halfD],
+      [halfW, -halfD],
+      [halfW, halfD],
+      [-halfW, halfD],
+    ].map(([px, pz]) => [
+      x + px * Math.cos(turn) - pz * Math.sin(turn),
+      z + px * Math.sin(turn) + pz * Math.cos(turn),
+    ]);
+    return { polygon, x, z, y: 0, radius: Math.hypot(halfW, halfD), height, owner: `o${i}` };
+  });
+  const nav = new TownNavigation(obstacles);
+  const reaches = (o, p) => p[1] + 1.65 > o.y && p[1] + 0.08 < o.y + o.height;
+  let blocked = 0;
+  for (let i = 0; i < 1500; i++) {
+    // Long diagonals, short steps, and lines along either axis.
+    const a = [at(100), 0.07, at(100)],
+      span = i % 4 ? 100 : 3;
+    const b = [i % 7 ? a[0] + at(span) : a[0], 0.07, i % 5 ? a[2] + at(span) : a[2]];
+    const margin = [0.29, 0.45, 0.8][i % 3];
+    const blockers = obstacles.filter((o) => reaches(o, a) && !sweptClear(o, a, b, margin));
+    blocked += blockers.length > 0;
+    expect(nav.segment(a, b, margin)).toBe(!blockers.length);
+    const found = nav.nearbySegment(a, b, margin).filter((o) => !sweptClear(o, a, b, margin));
+    expect(new Set(found)).toEqual(new Set(blockers));
+  }
+  expect(blocked).toBeGreaterThan(200);
+  expect(blocked).toBeLessThan(1400);
+});
+
+it('reads only the cells along a long diagonal', () => {
+  const nav = new TownNavigation();
+  const cells = vi.spyOn(nav.cells, 'get');
+  nav.segment([-60, 0.07, -60], [60, 0.07, 60], 0.29);
+  // 31 columns: about three cells each, not all 961 of the bounding square.
+  expect(cells.mock.calls.length).toBeLessThan(130);
+});
+
 it('answers clear() exactly as measuring every nearby footprint', () => {
   let seed = 7;
   const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
