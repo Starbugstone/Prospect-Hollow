@@ -148,7 +148,7 @@ export function rememberLevelTargets(history = emptyHistory(), previousRules, cu
       Number.isSafeInteger(rules.levelCount) &&
       rules.levels?.[rules.levelCount]?.id === rules.levelCount
     )
-      (remembered.campaignEnds ??= []).push(rules.levelCount);
+      (remembered.campaignEnds ??= []).push(...(rules.campaignEnds ?? []), rules.levelCount);
   }
   const previousLevels =
     previousRules?.version === 1 && object(previousRules.levels) ? previousRules.levels : {};
