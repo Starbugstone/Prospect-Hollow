@@ -5,6 +5,17 @@ import { createTown } from '../src/data/town';
 import { freshProfile } from '../src/stores/campaignStore';
 
 vi.mock('../src/services/syncIdle', () => ({ deferSync() {}, waitForSyncIdle: async () => {} }));
+vi.mock('howler', () => ({
+  Howl: class {
+    on() {}
+    play() {}
+    stop() {}
+    fade() {}
+    volume() {}
+    playing() {}
+  },
+  Howler: { codecs: () => true },
+}));
 const { backups } = vi.hoisted(() => ({ backups: [] }));
 vi.mock('../src/services/recoveryStore', () => ({
   recoveryStore: {
@@ -41,6 +52,7 @@ let cloudTown,
   unmount,
   beforePuzzle,
   cancelPuzzle,
+  puzzleEntry,
   shell,
   full,
   campaign,
@@ -76,6 +88,7 @@ async function open() {
       setup() {
         beforePuzzle = Vue.inject('beforePuzzle');
         cancelPuzzle = Vue.inject('cancelPuzzle');
+        puzzleEntry = Vue.inject('puzzleEntry');
         return () => null;
       },
     },
@@ -85,14 +98,17 @@ async function open() {
   game = (await import('../src/stores/gameStore')).useGameStore();
 }
 // A view of the open shell beside it, with what the shell would provide.
-async function mountView(component, path, props, provided) {
+async function mountView(component, path, props, provided, { key = () => 0, each } = {}) {
   const { clientComponent, mountComponent } = await import('./helpers/componentMount');
   let state;
-  const View = clientComponent(component, path, '<b>view</b>', (setup) => (state = setup));
+  const View = clientComponent(component, path, '<b>view</b>', (setup) => {
+    state = setup;
+    each?.(setup);
+  });
   const Shell = {
     setup() {
-      for (const [key, value] of Object.entries(provided)) Vue.provide(key, value);
-      return () => Vue.h(View, props);
+      for (const [name, value] of Object.entries(provided)) Vue.provide(name, value);
+      return () => Vue.h(View, { ...props, key: key() });
     },
   };
   const mounted = mountComponent(Shell, {}, { pinia: (await import('pinia')).getActivePinia() });
@@ -306,6 +322,45 @@ describe('a newer cloud save that cannot load yet', () => {
     await shell.syncNow();
     await refused();
   });
+  it('was found by a town without changes of its own, and loads when the puzzle ends', async () => {
+    game.startLevel(1);
+    campaign.recordVictory({ id: 1, score: 5000, target: 1, combo: 1, runId: game.runId });
+    // The win is uploaded; then another device saves with the newer version.
+    townStorage.mutate(cloudTown.townId, 'account-a', (r) => {
+      r.meta.dirty = false;
+    });
+    cloudSaves({ newer: true });
+    await shell.syncNow();
+    expect(townStorage.activeMeta().conflict).toBeNull();
+    expect(campaign.newerInCloud).toBe(true);
+    expect(reload).not.toHaveBeenCalled();
+    game.exitLevel();
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
+  });
+  it('stays known when another town opens in between', async () => {
+    game.startLevel(1);
+    cloudSaves({ newer: true });
+    await shell.syncNow();
+    navigator.onLine = false;
+    answer = async () => {
+      throw new TypeError('Failed to fetch');
+    };
+    game.exitLevel();
+    const other = '22222222-2222-4222-8222-222222222222';
+    localStorage.setItem(
+      townStorage.selectedKey().replace(cloudTown.townId, other),
+      localStorage.getItem(townStorage.selectedKey()).replaceAll(cloudTown.townId, other),
+    );
+    townStorage.select(other, 'account-a');
+    await shell.activate();
+    await settled();
+    expect(campaign.canPlay(1)).toBe(true);
+    townStorage.select(cloudTown.townId, 'account-a');
+    await shell.activate();
+    await settled();
+    expect(campaign.newerInCloud).toBe(true);
+    expect(campaign.canPlay(1)).toBe(false);
+  });
   it('no longer counts once the cloud town is deleted', async () => {
     game.startLevel(1);
     cloudSaves({ newer: true });
@@ -478,19 +533,58 @@ it('calls the puzzle off when the save menu opens meanwhile', async () => {
   close();
 });
 
+it('keeps the village closed between two puzzles when the check loads another save', async () => {
+  const { default: App } = await import('../src/App.vue');
+  window.scrollTo = () => {};
+  const provided = { beforePuzzle, cancelPuzzle, puzzleEntry };
+  // As in the page: a town that another save replaced gets a new App.
+  const mounts = [];
+  const opened = vi.fn();
+  const view = await mountView(App, 'src/App.vue', {}, provided, {
+    key: () => shell.viewVersion.value,
+    each: (state) => mounts.push(state) > 1 && follow(state),
+  });
+  const [first] = mounts;
+  game.startLevel(1);
+  Object.assign(game, { playMode: 'continuous', animationInProgress: false });
+  cloudTown = save(2, { records: { 1: record, 2: record } });
+  const follow = (state) =>
+    Vue.watch(state.townActive, (active) => active && opened(), { flush: 'sync', immediate: true });
+  first.startNextContinuousLevel();
+  follow(first);
+  expect(puzzleEntry).toEqual({ asked: true, between: true });
+  // Mine again, with a building to finish: no question may stay over the puzzle.
+  first.startLevel(1);
+  expect(first.pendingMineEntry.value).toBeNull();
+  await vi.waitFor(() => expect(puzzleEntry.asked).toBe(false));
+  await vi.waitFor(() => expect(game.sessionActive).toBe(true));
+  expect(campaign.records[2]).toBeTruthy();
+  expect(mounts).toHaveLength(2);
+  expect(opened).not.toHaveBeenCalled();
+  expect(puzzleEntry).toEqual({ asked: false, between: false });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(game.sessionActive).toBe(true);
+  view.unmount();
+});
+
 it('checks the cloud before the mine opens, and opens it once', async () => {
   const { default: App } = await import('../src/App.vue');
   let checked;
-  const check = vi.fn(() => new Promise((resolve) => (checked = resolve)));
+  const entry = Vue.reactive({ asked: false, between: false });
+  const check = vi.fn(async () => {
+    entry.asked = true;
+    const start = await new Promise((resolve) => (checked = resolve));
+    entry.asked = false;
+    return start;
+  });
   const cancel = vi.fn();
   window.scrollTo = () => {};
   const { state, unmount: close } = await mountView(
     App,
     'src/App.vue',
     {},
-    { beforePuzzle: check, cancelPuzzle: cancel },
+    { beforePuzzle: check, cancelPuzzle: cancel, puzzleEntry: entry },
   );
-  game.audioManager = null;
   const starts = vi.spyOn(game, 'startLevel');
   state.startLevel(1);
   expect(starts).not.toHaveBeenCalled();

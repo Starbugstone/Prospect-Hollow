@@ -98,7 +98,7 @@
     <TownView
       ref="townView"
       v-if="townVisited"
-      v-show="townActive || betweenPuzzles"
+      v-show="townActive || puzzleEntry.between"
       :active="townActive && !props.suspended"
       :mine-entry-pending="!!pendingMineEntry"
       :key="townVisit"
@@ -327,7 +327,7 @@
 const props = defineProps({ suspended: Boolean });
 import MineTip from './components/MineTip.vue';
 import { t } from './i18n';
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { asyncGameView } from './services/asyncGameView';
 const TownView = asyncGameView(
   () => import('./components/town/TownView.vue'),
@@ -371,20 +371,15 @@ const pendingMineEntry = ref(null);
 const townVisit = ref(0);
 const townVisited = ref(view.value === 'town');
 if (townVisited.value) campaign.visitVillage();
-// From one puzzle to the next: the village keeps its raids, income and letters for a visit.
-const betweenPuzzles = ref(false);
+// The shell checks the cloud before a puzzle starts; going elsewhere meanwhile calls it off.
+// From one puzzle to the next the village keeps its raids, income and letters for a visit.
+const beforePuzzle = inject('beforePuzzle', null);
+const cancelPuzzle = inject('cancelPuzzle', () => {});
+const puzzleEntry = inject('puzzleEntry', { asked: false, between: false });
 const townActive = computed(
-  () => !game.sessionActive && !betweenPuzzles.value && view.value === 'town',
+  () => !game.sessionActive && !puzzleEntry.between && view.value === 'town',
 );
 const returnToMuseum = ref(false);
-// The shell checks the cloud before a puzzle starts; going elsewhere meanwhile calls it off.
-const beforePuzzle = inject('beforePuzzle', null);
-const callOff = inject('cancelPuzzle', () => {});
-const cancelPuzzle = () => {
-  callOff();
-  betweenPuzzles.value = false;
-};
-provide('cancelPuzzle', cancelPuzzle);
 const showTown = () => {
   cancelPuzzle();
   performanceMark('village-intent');
@@ -483,7 +478,7 @@ const powerName = computed(
 const scoreTarget = computed(() => game.objectives.find((o) => o.type === 'score')?.target ?? 0);
 const buildingsReady = () => Object.values(campaign.town.projects).some(constructionReady);
 const startLevel = (id, mode = 'normal') => {
-  if (!campaign.canPlay(id, mode)) return;
+  if (puzzleEntry.asked || !campaign.canPlay(id, mode)) return;
   if (!game.sessionActive && buildingsReady()) {
     pendingMineEntry.value = { id, mode };
     return;
@@ -510,26 +505,25 @@ const returnToConstruction = () => {
   nextTick(() => townView.value?.showConstructionSites());
 };
 const enterMine = async (id, mode) => {
-  if (betweenPuzzles.value || !campaign.canPlay(id, mode)) return;
+  if (puzzleEntry.asked || !campaign.canPlay(id, mode)) return;
   // The last puzzle is left first, so a newer cloud save can load before the next one. In the
   // museum that also settles its last move.
   if (game.sessionActive && (game.levelCleared || game.playMode === 'continuous')) {
-    betweenPuzzles.value = true;
+    puzzleEntry.between = true;
     game.exitLevel();
   }
   try {
     if (beforePuzzle && !(await beforePuzzle())) return;
     if (!campaign.canPlay(id, mode)) return;
+    view.value = 'town';
+    returnToMuseum.value = false;
+    mobileDetailsOpen.value = false;
+    game.startLevel(id, mode);
+    campaign.markTipSeen('mine');
+    window.scrollTo({ top: 0, behavior: 'instant' });
   } finally {
-    // The puzzle starts in this same step, so the village never opens in between.
-    if (betweenPuzzles.value) nextTick(() => (betweenPuzzles.value = false));
+    puzzleEntry.between = false;
   }
-  view.value = 'town';
-  returnToMuseum.value = false;
-  mobileDetailsOpen.value = false;
-  game.startLevel(id, mode);
-  campaign.markTipSeen('mine');
-  window.scrollTo({ top: 0, behavior: 'instant' });
 };
 watch(
   () => [
