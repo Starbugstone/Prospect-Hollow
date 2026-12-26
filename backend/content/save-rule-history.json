@@ -4675,8 +4675,8 @@
     ],
     "607": [
       {
-        "chestTarget": 14000,
-        "starScoreTarget": 14800,
+        "chestTarget": 4000,
+        "starScoreTarget": 3200,
         "speedTargetMs": 95000
       }
     ],
@@ -4689,8 +4689,8 @@
     ],
     "609": [
       {
-        "chestTarget": 28000,
-        "starScoreTarget": 31400,
+        "chestTarget": 27000,
+        "starScoreTarget": 31600,
         "speedTargetMs": 115000
       }
     ],
@@ -4815,7 +4815,7 @@
     ],
     "627": [
       {
-        "chestTarget": 28000,
+        "chestTarget": 27000,
         "starScoreTarget": 33400,
         "speedTargetMs": 88000
       }

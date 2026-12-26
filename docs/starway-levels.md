@@ -11,7 +11,7 @@ town era.
 
 | Chapter | Levels  | Name                 | What the pairing asks                                                    | Median moves by stop | Three stars (held out) |
 | ------- | ------- | -------------------- | ------------------------------------------------------------------------ | -------------------- | ---------------------: |
-| 102     | 607–612 | Starbridges          | Two linked rings: charge them, then trade gems and cargo across the rock | 21 41 40 51 24 67    |                    55% |
+| 102     | 607–612 | Starbridges          | Two linked rings: charge them, then trade gems and cargo across the rock | 7 41 40 51 24 67     |                    55% |
 | 103     | 613–618 | The hourglass        | A narrow-necked cavern that a moon dial turns over                       | 39 40 41 44 19 58    |                    51% |
 | 104     | 619–624 | Stamped beds         | A copied match is a blast, so it cracks encased fossils                  | 17 26 28 37 16 47    |                    53% |
 | 105     | 625–630 | Lamp niches          | Lanterns behind gaps that only a spore burst or cross can span           | 21 38 29 36 19 46    |                    54% |
@@ -38,8 +38,10 @@ Rules and guards: `src/game/engine/Starbridges.js`. Drawing: `src/game/phaser/St
 - Three charges open a bridge of light for the rest of the level. The player taps one ring and then
   the other, and the two gems trade places. No match is needed: this is the only such swap.
 - Pearls and floatstones cross too, but only to a cell they can leave by (`cargoArrives`), so
-  cargo is never stranded. A trade can always be made the other way. Two pearls cannot trade.
-- A bonus fires where it lands. Two bonuses traded across fire separately; only touching ones fuse.
+  cargo is never stranded. A trade can always be made the other way. Two pearls cannot trade:
+  neither ring then marks the other, and trying it says which ring to free.
+- A bonus fires where it lands. Two bonuses traded across fire separately, and no
+  fusion is announced; only touching ones fuse.
 - Charging is no goal, so an unopened bridge never blocks a finished level, and an open one stays
   on the board like a portal. Pure trades do not count as legal matches: a board with no other
   move still gets its free reshuffle.
@@ -56,13 +58,13 @@ bonus. None lets the player choose what crosses, when, and in which direction.
 
 | Level   | What it adds                                                                   |
 | ------- | ------------------------------------------------------------------------------ |
-| 607     | One bridge, one pearl, nothing else                                            |
+| 607     | One bridge, one pearl and a handful of rubies: the delivery is the win         |
 | 608–609 | Two bridges at once; then a pearl down and a floatstone up                     |
 | 610     | Gates under the far rings: send a bonus over                                   |
 | 611–612 | A wide chasm to rest on; then a queue of pearls at one ring                    |
-| 630     | A closet where nothing can match, so its lantern needs a bonus sent across     |
+| 630     | A closet where nothing can match: send a bonus across, or reach it by a blast  |
 | 671     | An upside-down cavern: the pearl falls up to its ring and on from the far side |
-| 675     | Two islands of four cells, each lit by one bomb sent across                    |
+| 675     | Two islands of four cells; one bomb sent across lights a whole island          |
 | 682     | Two bridges in a chain, down three landings                                    |
 | 690     | The finale: a trail cut in two by rock, and the last pearl crossing it         |
 
@@ -88,13 +90,13 @@ would open on the first move.
 - **Completion.** All 2,520 calibration runs and all 1,680 held-out runs (seeds 101–120) finish,
   hint-led and without inventory powers.
 - **Moves.** Median 31, 90th percentile 61, longest 237; 46 of 2,520 runs passed 100 moves, most of
-  them where cargo waits for a dial or a ring (609, 612, 614, 639, 642). Free reshuffles: 383 in
+  them where cargo waits for a dial or a ring (612, 614, 639, 642). Free reshuffles: 383 in
   2,520 runs, most on 618, 676 and 678, whose rock leaves narrow columns.
 - **Chest targets** are 80% of the median score over seeds 1–30, to the nearest 500
   (`testing/levels/starway-calibration.test.js`).
 - **Star targets.** 53% of held-out runs earn three stars. 634, 653 and 664 left only 3–5
   runs of 20 and were lowered to 6–7. 611, 623, 648 and 656 keep 5 of 20 as challenges.
-- **Coins.** The summed median is 6.12M for 84 boards, about 73k each, against 77k on chapter 101.
+- **Coins.** The summed median is 6.1M for 84 boards, about 73k each, against 77k on chapter 101.
   The payout rule is unchanged ([economy balance](economy-balance.md)).
 
 Drafts that were changed rather than accepted: panes no beam could reach (632, 633, 635, 636),
@@ -104,6 +106,10 @@ An independent review then found a chamber with no wall (682) and stamps that co
 what their tip promised (now 624, and 650, 656, 657, 660, 685). Those boards were redrawn or, with starbridges, replaced (682 and the first Stamped beds,
 which moved from chapter 102 to 104), 681 eased, and
 `testing/starway-levels.test.js` checks walls and print reach.
+
+A second review, of the starbridges, measured 15 ordinary moves after the first delivery on 607 and
+a 193-move run on 609. 607 now asks for 10 rubies instead of 30 (median 7 moves) and 609's floatstone
+waits in a wider room (longest of 30 runs: 80).
 
 ## Players who had finished 606 levels
 

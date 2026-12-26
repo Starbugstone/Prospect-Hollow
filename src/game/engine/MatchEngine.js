@@ -65,9 +65,12 @@ export class MatchEngine {
     const swapGems = { a: nextBoard[aIndex], b: nextBoard[bIndex] };
     const usesBonus =
       bonusActivator.isBonus(swapGems.a.type) || bonusActivator.isBonus(swapGems.b.type);
-    // Keep the swapped pair separate from bonuses caught in the chain reaction.
+    // Keep the swapped pair separate from bonuses caught in the chain reaction. Two bonuses
+    // traded over a starbridge do not fuse: each fires where it lands, with no fusion shown.
     const bonusSwap =
-      bonusActivator.isBonus(swapGems.a.type) && bonusActivator.isBonus(swapGems.b.type)
+      bonusActivator.isBonus(swapGems.a.type) &&
+      bonusActivator.isBonus(swapGems.b.type) &&
+      !bridged(tiles, aIndex, bIndex)
         ? [aIndex, bIndex].map((index) => ({ index, type: nextBoard[index].type }))
         : null;
     // Remember the original pair before a matched jewel becomes a new bonus.

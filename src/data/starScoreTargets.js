@@ -114,7 +114,7 @@ export const STAR_SCORE_TARGETS = Object.freeze([
   20000, 61800, 75600, 53600, 24400, 45600,
   // The way to First light, levels 607–690 (same calibration, appended; docs/starway-levels.md).
   // Held-out seeds 101–120 lowered 634, 653, 664 and 690 from 3–5 three-star runs of 20 to 6–7.
-  14800, 32400, 31400, 44600, 17000, 47200,
+  3200, 32400, 31600, 44600, 17000, 47200,
   50200, 53200, 49800, 47000, 29200, 62600,
   33000, 49000, 45400, 62400, 33000, 65200,
   17400, 20800, 33400, 43000, 17400, 40200,

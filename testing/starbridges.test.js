@@ -16,6 +16,8 @@ import {
 import { TileManager } from '../src/game/engine/TileManager';
 import { canSwapCells, layerCount } from '../src/game/engine/TileRules';
 import { BoardInput } from '../src/game/phaser/BoardInput';
+import { describeBonusCombo } from '../src/game/phaser/BonusComboEffects';
+import { StarbridgeView } from '../src/game/phaser/StarbridgeView';
 import { STARWAY_PLANS } from '../src/data/starwayLevels';
 import { useCampaignStore } from '../src/stores/campaignStore';
 import { useGameStore } from '../src/stores/gameStore';
@@ -185,6 +187,30 @@ describe('crossing a starbridge', () => {
   });
 });
 
+describe('two bonuses over a starbridge', () => {
+  const kinds = ['bomb', 'cross', 'rainbow'];
+  const pairs = kinds.flatMap((a, n) => kinds.slice(n).map((b) => [a, b]));
+  it.each(pairs)('fires a %s and a %s apart, and announces no fusion', (a, b) => {
+    const { board, tiles } = cavern({ [TOP]: a, [BOTTOM]: b });
+    const result = engine.evaluateSwap(board, COLS, ROWS, TOP, BOTTOM, tiles);
+    expect(result.matches[0].type).toBe('bonus-activation');
+    expect(result.matches[0].fusion).toBeUndefined();
+    const effects = [a, b].map((type, n) => ({ type, index: n ? TOP : BOTTOM }));
+    const step = { matches: result.matches, cleared: [], bonusSwap: result.bonusSwap };
+    expect(describeBonusCombo(step, effects)).toBeNull();
+    // The same pair side by side still fuses, and says so.
+    const near = engine.evaluateSwap(
+      cavern({ [TOP]: a, [TOP + 1]: b }).board,
+      COLS,
+      ROWS,
+      TOP,
+      TOP + 1,
+      tiles,
+    );
+    expect(near.bonusSwap).toHaveLength(2);
+  });
+});
+
 describe('hints on a board with a starbridge', () => {
   const hints = new HintEngine();
   const best = ({ board, tiles }) => hints.findBestMove(board, tiles, COLS, ROWS);
@@ -340,12 +366,14 @@ describe('playing one through the store', () => {
 });
 
 describe('choosing the rings by touch or keyboard', () => {
-  const make = (charge) => {
-    const { tiles, board } = cavern({ charge });
+  const make = (charge, cells = {}) => {
+    const { tiles, board } = cavern({ charge, ...cells });
     const animator = { highlightCell: vi.fn(), clearCellHighlights: vi.fn() };
     const gameStore = {
       tiles,
       board,
+      boardCols: COLS,
+      boardRows: ROWS,
       sessionActive: true,
       notifyPlayerActivity: vi.fn(),
       resolveSwap: vi.fn(),
@@ -376,5 +404,27 @@ describe('choosing the rings by touch or keyboard', () => {
     input.activateCell(BOTTOM);
     expect(animator.highlightCell).toHaveBeenLastCalledWith(BOTTOM);
     expect(gameStore.resolveSwap).not.toHaveBeenCalled();
+  });
+
+  it('marks no way across while both rings carry a pearl, and says which one to free', () => {
+    const { input, gameStore, animator } = make(0, { [TOP]: 'relic', [BOTTOM]: 'relic' });
+    input.activateCell(TOP);
+    expect(animator.highlightCell).toHaveBeenLastCalledWith(TOP);
+    const callout = vi.fn();
+    const view = new StarbridgeView({
+      tiles: gameStore.tiles,
+      cellSize: 60,
+      indexToGemId: [],
+      gemSprites: new Map(),
+      position: (index) => ({ x: index, y: 0 }),
+      ring: vi.fn(),
+      bonuses: { callout },
+    });
+    view.refuse(TOP, BOTTOM, gameStore.board);
+    expect(callout).toHaveBeenCalledWith('FREE THIS RING FIRST', { x: BOTTOM, y: 0 }, 0x86ecff);
+    // One pearl can cross, so any other refusal (a held gem) needs no such words.
+    callout.mockClear();
+    view.refuse(TOP, BOTTOM, cavern({ [TOP]: 'relic' }).board);
+    expect(callout).not.toHaveBeenCalled();
   });
 });

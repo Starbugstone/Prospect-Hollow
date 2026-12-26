@@ -81,7 +81,7 @@ export class StarbridgeView {
         }
         graphic.strokePath();
       };
-      arc(0, 1, Math.max(4, size * 0.13), TRACK, 0.92);
+      arc(0, 1, Math.max(5, size * 0.17), TRACK, 0.95);
       const open = isOpenBridge(tile),
         lit = tile.bridgeMax - tile.bridgeCharge,
         gap = open ? 0 : 0.028;
@@ -254,6 +254,20 @@ export class StarbridgeView {
         count: 8,
       });
     animator.onImpact?.({ color: glow, type: 'bridge' });
+  }
+
+  // Nothing can cross just now. Two pearls facing each other say why: the far one has to
+  // move on before the next can take its ring.
+  refuse(aIndex, bIndex, board) {
+    const { animator } = this;
+    const sprites = [aIndex, bIndex]
+      .map((index) => animator.gemSprites?.get(animator.indexToGemId[index]))
+      .filter(Boolean);
+    animator.juice?.refuse(sprites, 150);
+    if (![aIndex, bIndex].every((index) => board[index]?.type === 'relic')) return;
+    const { color } = pairOf(animator.tiles[bIndex]);
+    animator.ring(animator.position(bIndex), color, animator.cellSize * 0.8);
+    animator.bonuses.callout(t('FREE THIS RING FIRST'), animator.position(bIndex), color);
   }
 
   // The two traded gems fly along the bridge in separate lanes and pass in the middle.

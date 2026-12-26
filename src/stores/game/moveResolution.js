@@ -11,6 +11,7 @@ import { BonusActivator } from '../../game/engine/BonusActivator';
 import { HintEngine } from '../../game/engine/HintEngine';
 import { blastLog } from '../../game/engine/LensBeams';
 import { applyBonuses, detectBonusFromMatches } from '../../game/engine/MatchPatterns';
+import { bridged } from '../../game/engine/Starbridges';
 import {
   BOARD_BONUSES,
   canSwapCells,
@@ -367,6 +368,8 @@ export async function settleMove(store, boardUpdated) {
 // A swap that makes no match bounces back; the board and move count stay unchanged.
 export async function rejectSwap(store, aIndex, bIndex, session) {
   const animator = store.renderer?.animator;
+  if (bridged(tilesOf(store), aIndex, bIndex))
+    animator?.bridges?.refuse(aIndex, bIndex, boardOf(store));
   if (animator && isAdjacent(aIndex, bIndex, store.boardCols)) {
     store.animationInProgress = true;
     try {

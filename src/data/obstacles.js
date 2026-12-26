@@ -221,7 +221,7 @@ export const OBSTACLES = [
     name: 'Starbridges',
     art: '/art/obstacles/starbridge.svg',
     instruction:
-      'Two rings of the same shape share one bridge. Match on or beside either ring, or blast one, to charge both. Three charges open a bridge of light: tap one ring, then the other, and what is on them changes places, with no match needed. Pearls and floatstones can cross, and a bonus fires where it lands.',
+      'Two rings of the same shape share one bridge. Match on or beside either ring, or blast one, to charge both. Three charges open a bridge of light: tap one ring, then the other, and what is on them changes places, with no match needed. Pearls and floatstones can cross, and a bonus fires where it lands. If both rings carry a pearl, let the far one move on before you send the next.',
     present: (tile) => Number.isInteger(tile.bridgeTo),
   },
   {

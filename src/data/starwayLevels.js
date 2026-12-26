@@ -21,8 +21,8 @@ export const STARWAY_PLANS = [
       {
         board: '.R...../......./......./.A...../_______/.....A./......./......./.....E.',
         ice: 0,
-        orders: [['ruby', 30]],
-        chestTarget: 14000,
+        orders: [['ruby', 10]],
+        chestTarget: 4000,
         tip: 'Solid rock lies between the pearl and its basket. Match on or beside either ring to charge both; three charges open a bridge of light. Let the pearl settle on its ring, then tap it and tap the other ring to send it across.',
       },
       {
@@ -30,13 +30,13 @@ export const STARWAY_PLANS = [
         ice: 0,
         orders: [['sapphire', 40]],
         chestTarget: 32500,
-        tip: 'Two bridges cross over the rock: round rings lead to round ones, square rings to square ones. Each pair keeps its own charge, and a match on either side of the rock fills it.',
+        tip: 'Two bridges cross over the rock: round rings lead to round ones, square rings to square ones. Each pair keeps its own charge: match on or beside either of its rings to fill it.',
       },
       {
-        board: '.....E./.R...../.A...../____.H./.H.____/.F...../.....A./......./.....E.',
+        board: '.....E./.R...../.A...../____.H./.H..___/.F...../.....A./......./.....E.',
         ice: 0,
         orders: [['emerald', 45]],
-        chestTarget: 28000,
+        chestTarget: 27000,
         tip: 'The pearl has to come down and the floatstone has to go up, with a slab of rock in between. Each one comes to rest on its own ring and waits there. A crossing takes no match, so send them over as soon as the bridges are open.',
       },
       {
@@ -221,7 +221,7 @@ export const STARWAY_PLANS = [
         coreBonuses: ['cross'],
         coreCharges: 4,
         orders: [['emerald', 45]],
-        chestTarget: 28000,
+        chestTarget: 27000,
         tip: 'The lower niche on the left has no mushroom of its own. Charge the brazier beside it: its cross sweeps the whole row. Everything else can be reached with matches and spores.',
       },
       {
@@ -249,7 +249,7 @@ export const STARWAY_PLANS = [
         coreBonuses: ['cross', 'bomb'],
         orders: [['sapphire', 60]],
         chestTarget: 35000,
-        tip: 'Six lanterns, and one of them in a closet where nothing can be matched. A starbridge leads there. Open it from the room above, then send a bonus over: it fires where it lands. The rest are for spores, columns and braziers.',
+        tip: 'Six lanterns, and one of them in a closet where nothing can be matched. A starbridge leads there: open it from the room above and send a bonus over, or find a blast that reaches in. The rest are for spores, columns and braziers.',
       },
     ],
   },
@@ -745,7 +745,7 @@ export const STARWAY_PLANS = [
         ice: 0,
         orders: [['ruby', 55]],
         chestTarget: 45500,
-        tip: 'Two islands of four cells, too small for any match, with three lanterns each. Open the bridge to an island and swap a bonus on to it: a bomb lights the whole island at once. The braziers give you bombs.',
+        tip: 'Two islands of four cells, too small for any match, with three lanterns each. A bridge is the short way in: open it and swap a bonus on to the island, where a bomb lights every lantern at once. The braziers give you bombs.',
       },
       {
         board: 'L..o..L/......./..._.../.D_l_D./..._.../.._l_../..._.../......./L..o..L',
