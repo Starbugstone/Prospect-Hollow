@@ -60,6 +60,7 @@ export async function request(
       throw error;
     }
   };
+  const owner = cloud.account?.id;
   const generation = epoch,
     storedGeneration = storedAuth();
   const townId = path.match(/^towns\/([^/]+)/)?.[1] ?? (path === 'towns' ? body?.townId : null);
@@ -111,6 +112,7 @@ export async function request(
     (data.townId ?? data.cloud?.townId) !== townId
   )
     throw new Error('The server returned a different town. Your local save has been kept.');
+  if (townId && !authentication) noticeCloudCopy(townId, owner, path, method, response, data);
   if (!response.ok) {
     if (response.status === 401 && !authentication) {
       resetSession();
@@ -138,10 +140,22 @@ export function rememberDistinctions(distinctions) {
   cloud.account = { ...cloud.account, distinctions };
   townStorage.account(cloud.account);
 }
+// Every copy of a town the server shows, whatever was asked, or null once it has none.
+let cloudRead = () => {};
+function noticeCloudCopy(id, owner, path, method, response, data) {
+  const { profile } = data.cloud ?? data;
+  if (profile) cloudRead(id, owner, profile);
+  else if (
+    path === `towns/${id}` &&
+    (response.status === 404 || (response.ok && method === 'DELETE'))
+  )
+    cloudRead(id, owner, null);
+}
 // Saves again after a failure: nothing else does until the player's next action.
 let retrySave = () => {};
 export function configureSync(options) {
   retrySave = options.retrySave ?? (() => {});
+  cloudRead = options.cloudRead ?? (() => {});
   const stored = townStorage.auth().account;
   if (stored?.id !== cloud.account?.id || sessionGeneration !== townStorage.auth().generation) {
     resetSession();

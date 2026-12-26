@@ -66,8 +66,6 @@ export function createSyncService({
   canApply = () => true,
   applied = () => {},
   integrityApplied = () => {},
-  // Every cloud copy the server sends, also one that can only load later; null once it has none.
-  cloudRead = () => {},
   eligible = () => true,
   targets = (owner) => storage.records(owner),
   run = (id, owner, operation) => serialize(storage, `${owner}:${id}`, operation),
@@ -335,7 +333,6 @@ export function createSyncService({
       await accept(id, owner, result, pending.sequence, false, pending, body.profile?.integrity);
     } catch (error) {
       if (error.status === 409 && error.data?.cloud) {
-        if (current(owner)) cloudRead(error.data.cloud.townId, owner, error.data.cloud.profile);
         await conflict(id, owner, error.data.cloud, pending);
         if (pending.recoveryOverride)
           throw new Error(
@@ -343,7 +340,6 @@ export function createSyncService({
             { cause: error },
           );
       } else if (error.status === 404 && current(owner)) {
-        cloudRead(id, owner, null);
         await storage.mutate(id, owner, (r) => {
           if (r.meta.pending?.body.uploadId !== pending.body.uploadId) return false;
           r.meta.missing = true;
@@ -380,11 +376,9 @@ export function createSyncService({
   async function readCloud(id, owner) {
     try {
       const cloud = await request(`towns/${id}`);
-      if (current(owner)) cloudRead(cloud.townId, owner, cloud.profile);
       return cloud;
     } catch (error) {
       if (error.status !== 404) throw error;
-      if (current(owner)) cloudRead(id, owner, null);
       if (current(owner))
         await storage.mutate(id, owner, (r) => {
           r.meta.missing = true;

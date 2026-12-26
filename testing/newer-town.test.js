@@ -46,6 +46,7 @@ const save = (revision, { newer = false, records = { 1: record } } = {}) => ({
 });
 let cloudTown,
   answer,
+  status,
   storing,
   reload,
   session,
@@ -150,13 +151,14 @@ beforeEach(async () => {
   });
   cloudTown = save(1);
   answer = async () => cloudTown;
+  status = 200;
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url) => {
       const body = url.endsWith('/account')
         ? { account: { id: 'account-a' }, towns: [cloudTown], csrf: 'test' }
         : await answer(url);
-      return { ok: true, status: 200, json: async () => structuredClone(body) };
+      return { ok: status < 400, status, json: async () => structuredClone(body) };
     }),
   );
   await open();
@@ -372,6 +374,44 @@ describe('a newer cloud save that cannot load yet', () => {
     expect(campaign.newerInCloud).toBe(true);
     campaign.resetProgress();
     await refused();
+  });
+  it('was in the answer to a change of the town settings', async () => {
+    const { request } = await import('../src/services/cloudProfile');
+    cloudSaves({ newer: true });
+    status = 409;
+    answer = async () => ({ error: 'Changed elsewhere.', code: 'save_conflict', cloud: cloudTown });
+    const path = `towns/${cloudTown.townId}/settings`;
+    await expect(request(path, { name: 'New name' }, 'PATCH')).rejects.toThrow('Changed');
+    status = 200;
+    answer = async () => cloudTown;
+    await refused();
+  });
+  it('no longer counts once this device deleted the cloud town from another one', async () => {
+    const { deleteAccountTown } = await import('../src/services/cloudProfile');
+    storing = async () => {
+      throw new DOMException('Full', 'QuotaExceededError');
+    };
+    earn();
+    cloudSaves({ newer: true });
+    await shell.syncNow();
+    expect(campaign.newerInCloud).toBe(true);
+    const deleted = cloudTown;
+    const other = '22222222-2222-4222-8222-222222222222';
+    localStorage.setItem(
+      townStorage.selectedKey().replace(deleted.townId, other),
+      localStorage.getItem(townStorage.selectedKey()).replaceAll(deleted.townId, other),
+    );
+    navigator.onLine = false;
+    townStorage.select(other, 'account-a');
+    await shell.activate();
+    await settled();
+    answer = async () => ({ ok: true });
+    await deleteAccountTown(deleted, deleted.name);
+    townStorage.select(deleted.townId, 'account-a');
+    await shell.activate();
+    await settled();
+    expect(townStorage.activeMeta().missing).toBe(true);
+    expect(campaign.canPlay(1)).toBe(true);
   });
   it('no longer counts once the cloud town is deleted', async () => {
     game.startLevel(1);
