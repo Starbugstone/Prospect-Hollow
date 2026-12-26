@@ -184,10 +184,51 @@ describe('chapters 102–115, levels 607–690', () => {
       expect(guide(id, 'floatstone'), `level ${id}`).toContain('against gravity');
       expect(guide(id, 'relic'), `level ${id}`).toBeUndefined();
     }
+    // The picture and the words name the exits the cargo really reaches in play.
+    const drawn = (id, obstacle) =>
+      obstaclesInLevel(levels[id - 1].tiles, levels[id - 1].theme)
+        .find((item) => item.id === obstacle)
+        ?.exits.map(({ up }) => (up ? 'up' : 'down'));
+    const upsideDown = levels.filter(({ tiles }) =>
+      tiles.some((tile) => tile.exit && (tile.fall === 'up' || tile.gravitySwitch)),
+    );
+    expect(upsideDown.length).toBeGreaterThan(5);
+    for (const { id } of upsideDown)
+      for (const obstacle of ['pearl', 'relic', 'moon-gem', 'floatstone'])
+        if (drawn(id, obstacle))
+          expect(drawn(id, obstacle), `level ${id} ${obstacle}`).not.toEqual([]);
+    const played = [397, 409, 604, 613, 639, 667, 669, 688].map((id) => levels[id - 1]);
+    for (const level of played) {
+      const reached = { relic: new Set(), floatstone: new Set() };
+      simulateCampaignLevel(level, 101, {
+        observe: ({ steps }) =>
+          steps.forEach(({ collectedRelics = [] }) =>
+            collectedRelics.forEach(({ index, gem }) =>
+              reached[gem.float ? 'floatstone' : 'relic'].add(
+                level.tiles[index].hatch ? 'up' : 'down',
+              ),
+            ),
+          ),
+      });
+      for (const item of obstaclesInLevel(level.tiles, level.theme).filter(({ exits }) => exits)) {
+        const kind = item.id === 'floatstone' ? 'floatstone' : 'relic';
+        const exits = drawn(level.id, item.id);
+        for (const exit of reached[kind])
+          expect(exits, `level ${level.id} ${item.id}`).toContain(exit);
+        if (exits.length === 1) expect([...reached[kind]], `level ${level.id}`).toEqual(exits);
+        // Whatever leaves the usual way has a guide that says so.
+        if (exits.includes(kind === 'relic' ? 'up' : 'down'))
+          expect(item.instruction, `level ${level.id} ${item.id}`).toMatch(
+            /basket at the bottom|hatch at the top|down or up/,
+          );
+      }
+    }
+    // A sloped board is only told about a blast gate where one may stand.
+    expect(guide(503, 'pearl')).toContain('If a blast gate');
     for (const { tiles, theme, id } of levels)
       for (const { instruction } of obstaclesInLevel(tiles, theme))
         expect(fr[instruction], `level ${id}: ${instruction}`).toBeTruthy();
-  });
+  }, 60000);
 
   // Three full games per level need headroom on slower Docker workers.
   it('completes every level in hint-led play on held-out seeds', () => {

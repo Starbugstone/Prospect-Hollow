@@ -247,7 +247,7 @@ export const OBSTACLES = [
     instruction:
       'Floatstones rise. Clear the gems directly above one and it floats up into the gap while other gems sink past it. Bring each one to a sky hatch on the top row. Swap a bonus gem with a floatstone to fire it in its place.',
     turnedInstruction:
-      'Floatstones go against gravity: they rise where gems fall down and sink where gems fall up. Clear the gems ahead of one and bring it to a hatch. Swap a bonus gem with a floatstone to fire it in its place.',
+      'Floatstones go against gravity: they rise where gems fall down and sink where gems fall up. Clear the gems ahead of one and bring it to its exit: a hatch at the top or a basket at the bottom. Swap a bonus gem with a floatstone to fire it in its place.',
     present: (tile) => tile.floatStart === true,
   },
   // Themes reskin the relic (pearls); the default appearance holds the shared text.
@@ -271,6 +271,23 @@ const boardInstruction = (obstacle, tiles) =>
   (tiles.some((tile) => tile?.fall === 'up' || tile?.gravitySwitch) &&
     obstacle.turnedInstruction) ||
   obstacle.instruction;
+// The exits a board's cargo travels to, as the guide draws them: up to a hatch on the top row,
+// down to the theme's basket. Relics follow gravity and floatstones go against it; a dial can
+// turn both either way.
+const cargoExits = (tiles, theme, floats) => {
+  const turns = tiles.some((tile) => tile?.gravitySwitch);
+  const basket =
+    mineRelicAppearance(theme).exitTexture === 'tile-pearl-exit' ? 'pearl-exit' : 'exit';
+  return [
+    { up: true, art: '/art/obstacles/hatch.svg' },
+    { up: false, art: `/art/obstacles/${basket}.svg` },
+  ].filter(({ up }) =>
+    tiles.some(
+      (tile) =>
+        tile?.exit && !!tile.hatch === up && (turns || ((tile.fall === 'up') !== floats) === up),
+    ),
+  );
+};
 export const obstaclesInLevel = (tiles, theme) =>
   OBSTACLES.filter((obstacle) => tiles.some((tile) => tile && obstacle.present(tile))).map(
     (obstacle) => {
@@ -279,6 +296,12 @@ export const obstaclesInLevel = (tiles, theme) =>
           ? mineRelicAppearance(theme)
           : mineSignalAppearance(theme, obstacle.id === 'charge-core' ? 'core' : obstacle.id);
       const shown = { ...obstacle, ...skin };
-      return { ...shown, instruction: boardInstruction(shown, tiles) };
+      return {
+        ...shown,
+        instruction: boardInstruction(shown, tiles),
+        ...(['relic', 'floatstone'].includes(obstacle.id) && {
+          exits: cargoExits(tiles, theme, obstacle.id === 'floatstone'),
+        }),
+      };
     },
   );

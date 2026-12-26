@@ -46,23 +46,24 @@
                   src="/art/ruby.svg"
                   alt=""
               /></span>
-              <img :src="obstacle.art" alt="" /><b>↑</b
-              ><img src="/art/obstacles/hatch.svg" alt="" /><b class="demo-check">✓</b>
+              <img :src="obstacle.art" alt="" />
+              <template v-for="exit in obstacle.exits" :key="exit.art"
+                ><b>{{ exit.up ? '↑' : '↓' }}</b
+                ><img :src="exit.art" alt=""
+              /></template>
+              <b class="demo-check">✓</b>
             </template>
             <template v-else-if="obstacle.id === 'portal'">
               <img src="/art/ruby.svg" alt="" /><b>↓</b><img :src="obstacle.art" alt="" /><b>→</b
               ><img :src="obstacle.art" alt="" /><b>↓</b><img src="/art/ruby.svg" alt="" />
             </template>
             <template v-else-if="['relic', 'pearl', 'moon-gem'].includes(obstacle.id)">
-              <img :src="obstacle.art" alt="" /><b>↓</b
-              ><img
-                :src="
-                  obstacle.id === 'pearl'
-                    ? '/art/obstacles/pearl-exit.svg'
-                    : '/art/obstacles/exit.svg'
-                "
-                alt=""
-              /><b class="demo-check">✓</b>
+              <img :src="obstacle.art" alt="" />
+              <template v-for="exit in obstacle.exits" :key="exit.art"
+                ><b>{{ exit.up ? '↑' : '↓' }}</b
+                ><img :src="exit.art" alt=""
+              /></template>
+              <b class="demo-check">✓</b>
             </template>
             <template v-else-if="['charge-core', 'brazier'].includes(obstacle.id)">
               <img :src="obstacle.art" alt="" /><b>●●●</b><b>→</b
