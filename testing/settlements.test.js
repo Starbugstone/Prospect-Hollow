@@ -35,7 +35,7 @@ it('places every building and site in the settlement it declares', () => {
     expect(placeSettlement(building.id)).toBe(building.settlement ?? 'valley');
   for (const area of PERSONAL_AREAS) expect(placeSettlement(area.id)).toBe(area.settlement);
   expect(placeSettlement('no-such-place')).toBe('valley');
-  expect(areasForSettlement('moon').map(({ id }) => id)).toEqual([
+  const shipped = [
     'earthrise-plaza',
     'moonrock-court',
     'earthlight-conservatory',
@@ -43,7 +43,13 @@ it('places every building and site in the settlement it declares', () => {
     'hollowborn-square',
     'schoolyard-court',
     'crew-yard',
-  ]);
+  ];
+  const sites = areasForSettlement('moon');
+  expect(sites.map(({ id }) => id).filter((id) => shipped.includes(id))).toEqual(shipped);
+  // A later era may add sites, each on the Moon as well.
+  expect(sites).toHaveLength(
+    PERSONAL_AREAS.filter(({ settlement }) => settlement === 'moon').length,
+  );
 });
 
 it('derives the moonstone buildings from the registry: every Moon lot, nothing else', () => {
