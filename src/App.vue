@@ -107,7 +107,7 @@
       @home="showHome"
       @mine="startLevel(campaign.nextLevel)"
       @replay="startLevel"
-      @continuous="startLevel($event, 'continuous')"
+      @continuous="startContinuousLevel"
     />
 
     <TownDialog
@@ -479,34 +479,41 @@ const scoreTarget = computed(() => game.objectives.find((o) => o.type === 'score
 const buildingsReady = () => Object.values(campaign.town.projects).some(constructionReady);
 // A newer save in the cloud closes the mine until it is loaded, which the way in tries first.
 const mayAsk = (id, mode) => campaign.newerInCloud || campaign.canPlay(id, mode);
-const startLevel = (id, mode = 'normal') => {
+// `after`: any unfinished museum level will do, the first one past this one.
+const startLevel = (id, mode = 'normal', after = null) => {
   if (puzzleEntry.asked || !mayAsk(id, mode)) return;
   if (!game.sessionActive && buildingsReady()) {
-    pendingMineEntry.value = { id, mode };
+    pendingMineEntry.value = { id, mode, after };
     return;
   }
-  enterMine(id, mode);
+  enterMine(id, mode, after);
 };
+// The museum asks for one level, or for the next unfinished one.
+const startContinuousLevel = (id) =>
+  id === null
+    ? startLevel(campaign.nextContinuousLevel(), 'continuous', 0)
+    : startLevel(id, 'continuous');
 const startNextContinuousLevel = () => {
   if (!game.sessionActive || game.playMode !== 'continuous' || game.animationInProgress) return;
-  const id = campaign.nextContinuousLevel(game.currentLevelId);
+  const after = game.currentLevelId;
+  const id = campaign.nextContinuousLevel(after);
   if (id === null) return;
-  if (!buildingsReady()) return enterMine(id, 'continuous');
+  if (!buildingsReady()) return enterMine(id, 'continuous', after);
   // Exit settles the last committed move and ends its run before the village asks.
   showVillage();
-  startLevel(id, 'continuous');
+  startLevel(id, 'continuous', after);
 };
 const confirmMineEntry = () => {
   const entry = pendingMineEntry.value;
   pendingMineEntry.value = null;
-  if (entry) enterMine(entry.id, entry.mode);
+  if (entry) enterMine(entry.id, entry.mode, entry.after);
 };
 const returnToConstruction = () => {
   pendingMineEntry.value = null;
   showVillage();
   nextTick(() => townView.value?.showConstructionSites());
 };
-const enterMine = async (id, mode) => {
+const enterMine = async (id, mode, after = null) => {
   if (puzzleEntry.asked || !mayAsk(id, mode)) return;
   const nextLevel = mode === 'normal' && !campaign.records[id];
   // The last puzzle is left first, so a newer cloud save can load before the next one. In the
@@ -522,6 +529,7 @@ const enterMine = async (id, mode) => {
       if (!campaign.newLevelsLeft) return;
       id = campaign.nextLevel;
     }
+    if (after !== null) id = campaign.nextContinuousLevel(after) ?? id;
     if (!campaign.canPlay(id, mode)) return;
     view.value = 'town';
     returnToMuseum.value = false;

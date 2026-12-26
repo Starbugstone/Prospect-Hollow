@@ -609,6 +609,31 @@ it('starts the level that is next once the check loaded a save with that level d
   close();
 });
 
+it('starts the next museum level that the loaded save has left unfinished', async () => {
+  const { default: App } = await import('../src/App.vue');
+  const { CONTINUOUS_COIN_CAP } = await import('../src/data/rewards');
+  window.scrollTo = () => {};
+  const provided = { beforePuzzle, cancelPuzzle, puzzleEntry };
+  const { state, unmount: close } = await mountView(App, 'src/App.vue', {}, provided, {
+    key: () => shell.viewVersion.value,
+  });
+  expect(campaign.nextContinuousLevel()).toBe(1);
+  cloudSaves();
+  cloudTown.profile.continuousRecords = { 1: { coins: CONTINUOUS_COIN_CAP, score: 1 } };
+  state.startContinuousLevel(null);
+  await vi.waitFor(() => expect(game.currentLevelId).toBe(2));
+  game.exitLevel();
+  // The one the player chose opens, finished or not.
+  state.startContinuousLevel(1);
+  await vi.waitFor(() => expect(game.currentLevelId).toBe(1));
+  game.exitLevel();
+  // A newer save that waits leaves the museum's list as it was.
+  campaign.newerInCloud = true;
+  expect(campaign.nextContinuousLevel()).toBe(2);
+  expect(campaign.canPlay(2, 'continuous')).toBe(false);
+  close();
+});
+
 it('opens no other town over a win the device could not store', async () => {
   const { selectAccountTown } = await import('../src/components/account/accountContext');
   const other = '22222222-2222-4222-8222-222222222222';

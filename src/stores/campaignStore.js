@@ -393,7 +393,7 @@ export const useCampaignStore = defineStore('campaign', {
       const gemCap =
         MOONSTONE_ECONOMY.continuousGemsPerPuzzle * MOONSTONE_ECONOMY.continuousPuzzlesPerLevel;
       return Array.from({ length: LEVEL_COUNT }, (_, index) => index + 1).filter((id) => {
-        if (!this.canPlay(id, 'continuous')) return false;
+        if (!this.canReplay || !this.isUnlocked(id)) return false;
         const record = this.continuousRecords[id];
         return (
           (record?.coins ?? 0) < CONTINUOUS_COIN_CAP ||
