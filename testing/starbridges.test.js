@@ -414,6 +414,8 @@ describe('choosing the rings by touch or keyboard', () => {
     const view = new StarbridgeView({
       tiles: gameStore.tiles,
       cellSize: 60,
+      boardCols: gameStore.boardCols,
+      boardRows: gameStore.boardRows,
       indexToGemId: [],
       gemSprites: new Map(),
       position: (index) => ({ x: index, y: 0 }),
@@ -422,6 +424,9 @@ describe('choosing the rings by touch or keyboard', () => {
     });
     view.refuse(TOP, BOTTOM, gameStore.board);
     expect(callout).toHaveBeenCalledWith('FREE THIS RING FIRST', { x: BOTTOM, y: 0 }, 0x86ecff);
+    // The pearl below is the one with a way out, also when it is tapped first.
+    view.refuse(BOTTOM, TOP, gameStore.board);
+    expect(callout).toHaveBeenLastCalledWith('FREE THIS RING FIRST', { x: BOTTOM, y: 0 }, 0x86ecff);
     // One pearl can cross, so any other refusal (a held gem) needs no such words.
     callout.mockClear();
     view.refuse(TOP, BOTTOM, cavern({ [TOP]: 'relic' }).board);

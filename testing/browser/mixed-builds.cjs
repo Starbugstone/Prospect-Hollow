@@ -105,17 +105,39 @@ const takeOver = async (page) => {
   await page.getByRole('button', { name: 'Play here instead', exact: true }).click();
   await ready(page);
 };
-// Moves the town from `holder` to `page`. Builds up to format 5 keep a town they opened
-// read-only until their tab closes; then this closes it. Whether that was needed.
+// Moves the town from `holder` to `page`. Builds up to format 5 try to save a town they opened
+// read-only and then keep it until their tab closes; only that known refusal is worked around
+// here, by closing the tab. Whether that was needed. (`testing/cloud-schedule.test.js` checks
+// how this build gives up a read-only town.)
+const LEGACY_REFUSAL = 'Your progress could not be saved. Keep playing in the original window.';
 async function movesHere(page, holder) {
   await page.getByRole('button', { name: 'Play here instead', exact: true }).click();
   await page.locator('.save-pill, .town-tab-notice [role="alert"]').first().waitFor();
   const refused = (await page.locator('.town-tab-notice [role="alert"]').count()) > 0;
   if (!refused) return false;
+  assert.equal(await page.locator('.town-tab-notice [role="alert"]').innerText(), LEGACY_REFUSAL);
+  assert.equal(await holder.evaluate(`${campaign}.readOnly`), true, 'Only a read-only town stays');
   await holder.close();
   await takeOver(page);
   return true;
 }
+const seen = (profile, tips) => tips.every((tip) => profile.seenTips.includes(tip));
+// The unfinished puzzle stored beside the town.
+const puzzle = (raw) => JSON.parse(raw)._cloud?.active.handoff ?? null;
+// Every save this device keeps as a backup, read as the "Download this device's data" does.
+const backups = (page) =>
+  page.evaluate(
+    () =>
+      new Promise((resolve, reject) => {
+        const request = indexedDB.open('prospect-recovery-v1');
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const all = request.result.transaction('copies').objectStore('copies').getAll();
+          all.onsuccess = () => resolve(all.result.map(({ profile }) => profile));
+          all.onerror = () => reject(all.error);
+        };
+      }),
+  );
 // Everything a player or the page could do that might write: none of it may.
 async function staysReadOnly(page, key, name) {
   assert.equal(await page.evaluate(`${campaign}.readOnly`), true, `${name}: opens read-only`);
@@ -167,10 +189,13 @@ async function rehearse(browser, { level, account }) {
     );
     return context;
   };
-  const uploaded = (format) =>
+  const uploaded = (after, tips, what = 'the upload') =>
     until(
-      `${name}: an upload in format ${format}`,
-      () => host.town.profile.schemaVersion === format,
+      `${name}: ${what}`,
+      () =>
+        host.town.revision > after &&
+        host.town.profile.schemaVersion === host.formats.new &&
+        seen(host.town.profile, tips),
     );
   const records = (raw) => Object.keys(JSON.parse(raw).records).length;
 
@@ -196,6 +221,7 @@ async function rehearse(browser, { level, account }) {
   host.live = 'new';
   const page = await open(context, errors);
   const reopened = await movesHere(page, stale);
+  const arrived = host.town.revision;
   assert.equal(await page.evaluate(`${campaign}.readOnly`), false);
   assert.equal(await progressMade(page, 'bonus'), true, `${name}: the new build saves`);
   const upgraded = await stored(page, key);
@@ -205,7 +231,7 @@ async function rehearse(browser, { level, account }) {
     `${name}: any save by the new build writes the new format`,
   );
   assert.equal(records(upgraded), level - 1);
-  if (account) await uploaded(host.formats.new);
+  if (account) await uploaded(arrived, ['bonus']);
 
   // The stale tab takes the town back with the old code it still runs.
   if (reopened) {
@@ -223,7 +249,11 @@ async function rehearse(browser, { level, account }) {
       async () => JSON.parse(await stored(other, key)).schemaVersion === host.formats.new,
     );
     const kept = JSON.parse(await stored(other, key))._cloud.active.recovery;
-    assert.ok(kept, `${name}: the other device keeps its own progress as a backup`);
+    assert.ok(kept, `${name}: the other device points at a backup`);
+    assert.ok(
+      (await backups(other)).some((profile) => seen(profile, ['supplies'])),
+      `${name}: that backup holds the progress the other device could not upload`,
+    );
     await staysReadOnly(other, key, `${name}, other device`);
   }
 
@@ -232,14 +262,38 @@ async function rehearse(browser, { level, account }) {
   console.log(`${name}: the stale tab ${closed ? 'had to be closed' : 'gave the town back'}`);
 
   // The code is rolled back. The new build may still be open somewhere: its upload is refused.
-  if (account) await until('a quiet sync', () => page.evaluate(`!${campaign}.saveWarning`));
+  // A puzzle is under way in it.
+  const board = await page.evaluate(`(async () => {
+    const g = window.stores().get('game');
+    g.startLevel(${level});
+    await new Promise((done) => setTimeout(done, 1500));
+    g.computeHintMove();
+    const { swap } = g.hintMove;
+    await g.resolveSwap(swap.aIndex, swap.bIndex);
+    return { level: g.currentLevelId, runId: g.runId, moves: g.moves, score: g.score };
+  })()`);
+  assert.ok(board.moves > 0, `${name}: a move is played`);
+  const boardKept = (raw) => {
+    const { state } = puzzle(raw) ?? {};
+    return state?.runId === board.runId && state.moves === board.moves;
+  };
+  await until(`${name}: the unfinished puzzle to be stored`, async () =>
+    boardKept(await stored(page, key)),
+  );
   host.live = 'old';
   assert.equal(await progressMade(page, 'fusion'), true, `${name}: the open new tab still saves`);
+  const refusedAt = host.town.revision;
   if (account)
-    await until(`${name}: the rolled-back server to refuse`, () =>
-      host.puts.some(({ live, accepted }) => live === 'old' && !accepted),
+    // The refusal is stored with the town, so nothing but the player's retry sends it again.
+    await until(
+      `${name}: the refused upload to be recorded`,
+      async () =>
+        host.puts.some(({ live, accepted }) => live === 'old' && !accepted) &&
+        JSON.parse(await stored(page, key))._cloud.active.uploadError?.code ===
+          'save_format_unsupported',
     );
   const last = await stored(page, key);
+  assert.ok(boardKept(last), `${name}: the unfinished puzzle is still stored`);
   await page.close();
   stale = await open(context, errors);
   await ready(stale);
@@ -251,6 +305,7 @@ async function rehearse(browser, { level, account }) {
     });
   await staysReadOnly(stale, key, `${name}, rolled back`);
   assert.deepEqual(progress(await stored(stale, key)), progress(last));
+  assert.deepEqual(puzzle(await stored(stale, key)), puzzle(last), `${name}: puzzle untouched`);
   if (other) {
     await other.reload();
     await ready(other);
@@ -262,20 +317,28 @@ async function rehearse(browser, { level, account }) {
   await stale.reload();
   await ready(stale);
   assert.equal(await stale.evaluate(`${campaign}.readOnly`), false, `${name}: writable again`);
+  assert.deepEqual(
+    await stale.evaluate(`(() => {
+      const g = window.stores().get('game');
+      return { level: g.currentLevelId, runId: g.runId, moves: g.moves, score: g.score };
+    })()`),
+    board,
+    `${name}: the unfinished puzzle is back on the board`,
+  );
+  await stale.evaluate(`window.stores().get('game').exitLevel()`);
   assert.equal(await progressMade(stale, 'powers'), true, `${name}: saving resumes`);
   const final = progress(await stored(stale, key));
   assert.deepEqual(final.records, progress(upgraded).records, `${name}: every record is kept`);
+  const made = [...(newer ? [] : ['mine']), 'bonus', 'fusion', 'powers'];
+  assert.ok(seen(final, made), `${name}: this device has everything played: ${final.seenTips}`);
   assert.equal(await stale.evaluate(`${campaign}.nextLevel`), level);
   if (account) {
-    const retry = stale.getByRole('button', { name: 'Retry cloud saving', exact: true });
-    const resumes = async () => host.town.profile.seenTips.includes('powers');
-    const alone = await until('an upload', resumes, 15000).catch(() => false);
-    if (!alone) {
-      await retry.click();
-      await until(`${name}: uploads to resume`, resumes);
-    }
-    assert.deepEqual(Object.keys(host.town.profile.records).length, level - 1);
-    console.log(`${name}: uploads resume ${alone ? 'by themselves' : 'with Retry cloud saving'}`);
+    await stale.waitForTimeout(6000);
+    assert.equal(host.town.revision, refusedAt, `${name}: a refused upload waits for the player`);
+    await stale.getByRole('button', { name: 'Retry cloud saving', exact: true }).click();
+    await uploaded(refusedAt, made, 'uploads to resume with everything played');
+    assert.equal(Object.keys(host.town.profile.records).length, level - 1);
+    console.log(`${name}: uploads resume with Retry cloud saving, nothing missing`);
   }
   for (const list of errors) assert.deepEqual(list, [], `${name}: page errors`);
   await context.close();

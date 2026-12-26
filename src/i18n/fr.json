@@ -1814,6 +1814,7 @@
   "This browser cannot transfer between windows. Close the other window, then try again.": "Ce navigateur ne permet pas le transfert entre fenêtres. Fermez l’autre fenêtre, puis réessayez.",
   "The other window did not respond. Bring it to the front or close it, then try again.": "L’autre fenêtre ne répond pas. Affichez-la au premier plan ou fermez-la, puis réessayez.",
   "The current move is still finishing. Try again shortly.": "Le coup en cours se termine. Réessayez dans un instant.",
+  "The other window has progress that cannot be saved. Finish there and close it, then try again.": "L’autre fenêtre contient une progression qui ne peut pas être sauvegardée. Terminez-y votre partie, fermez-la, puis réessayez.",
   "Your progress could not be saved. Keep playing in the original window.": "Votre progression n’a pas pu être sauvegardée. Continuez dans la fenêtre d’origine.",
   "The selected town changed. Try opening it again.": "La ville sélectionnée a changé. Réessayez de l’ouvrir.",
   "This puzzle transfer could not be restored. Its saved copy has been kept.": "Cette partie n’a pas pu être restaurée. Sa copie sauvegardée a été conservée.",

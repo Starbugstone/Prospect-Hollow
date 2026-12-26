@@ -425,6 +425,7 @@ function activate({ takeOver = false } = {}) {
         }
         release();
         campaign.reloadLocal();
+        openedWith = campaign.readOnly ? playedHere() : '';
         if (!campaign.readOnly) {
           townStorage.ensure(campaign.profile());
           puzzleWaiting = !restorePuzzle(game, { inGame: isPlayRoute() });
@@ -456,6 +457,17 @@ function activate({ takeOver = false } = {}) {
     });
   return activation;
 }
+// What a player earns, spends or builds; income that grows by itself is not theirs to lose yet.
+const playedHere = () => {
+  const { records, powers, builderHammers, pendingChests, settledRun, town } = campaign.profile();
+  const { coins, moonstones, completedRuns, buildings, buildingEras, landmarks } = town;
+  return JSON.stringify([
+    [records, powers, builderHammers, pendingChests, settledRun],
+    [coins, moonstones, completedRuns, buildings, buildingEras, landmarks, town.era],
+  ]);
+};
+// How a read-only town looked when it was opened here.
+let openedWith = '';
 async function prepareHandoff(key, checkDeadline) {
   const check = () => {
     checkDeadline();
@@ -491,9 +503,14 @@ async function prepareHandoff(key, checkDeadline) {
     }
     await townCoordinator.drain(key);
     check();
-    // A read-only town has nothing to store: this build may not touch the save, and refusing
-    // would keep the window that can save it out.
-    if (!campaign.readOnly) {
+    // A read-only town is given up untouched, so the window that can save it gets it. Anything
+    // played here lives in this window only: then the player closes it when they are done.
+    if (campaign.readOnly) {
+      if (game.sessionActive || playedHere() !== openedWith)
+        throw new Error(
+          'The other window has progress that cannot be saved. Finish there and close it, then try again.',
+        );
+    } else {
       game.syncContinuous();
       campaign.accrueSaloonIncome();
       const puzzle = game.captureHandoff();

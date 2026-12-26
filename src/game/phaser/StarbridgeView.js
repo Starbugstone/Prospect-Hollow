@@ -1,4 +1,4 @@
-import { isBridge, isOpenBridge } from '../engine/Starbridges.js';
+import { cargoArrives, isBridge, isOpenBridge } from '../engine/Starbridges.js';
 import { t } from '../../i18n';
 
 // A starbridge on the board: a ring round each of its two cells, split into one arc per
@@ -256,8 +256,8 @@ export class StarbridgeView {
     animator.onImpact?.({ color: glow, type: 'bridge' });
   }
 
-  // Nothing can cross just now. Two pearls facing each other say why: the far one has to
-  // move on before the next can take its ring.
+  // Nothing can cross just now. Two pearls facing each other say why: the one with a way on
+  // to an exit has to take it before the other can have its ring, whichever was tapped first.
   refuse(aIndex, bIndex, board) {
     const { animator } = this;
     const sprites = [aIndex, bIndex]
@@ -265,9 +265,15 @@ export class StarbridgeView {
       .filter(Boolean);
     animator.juice?.refuse(sprites, 150);
     if (![aIndex, bIndex].every((index) => board[index]?.type === 'relic')) return;
-    const { color } = pairOf(animator.tiles[bIndex]);
-    animator.ring(animator.position(bIndex), color, animator.cellSize * 0.8);
-    animator.bonuses.callout(t('FREE THIS RING FIRST'), animator.position(bIndex), color);
+    const { tiles, boardCols, boardRows } = animator;
+    const ends = [bIndex, aIndex];
+    const next =
+      ends.find((index) =>
+        cargoArrives(board, tiles, index, boardCols, boardRows, board[index], ends),
+      ) ?? bIndex;
+    const { color } = pairOf(tiles[next]);
+    animator.ring(animator.position(next), color, animator.cellSize * 0.8);
+    animator.bonuses.callout(t('FREE THIS RING FIRST'), animator.position(next), color);
   }
 
   // The two traded gems fly along the bridge in separate lanes and pass in the middle.

@@ -84,8 +84,13 @@ written in format 6 as soon as the 690-level build stores anything.
 Rolling the code back therefore does **not** give those players their saving back:
 
 - The older build opens such a town read-only and says that the save needs a newer version. The
-  player can look around, but nothing is stored or uploaded, and the older server refuses format 6
-  with `save_format_unsupported`. No progress is lost or overwritten.
+  **stored** save and its unfinished puzzle keep every byte, on the device and in the account.
+  Nothing is stored or uploaded from that window, so whatever is played in it is gone when it
+  closes: tell players to look around but not to play on until the repair is out.
+- A newer build that is still open keeps saving on its device, but the older server refuses its
+  uploads with `save_format_unsupported`. An older format sent over a town that is already newer
+  in the account is refused separately with `save_rules_unsupported`, except for the restore of a
+  save the server itself knows.
 - It affects everyone who opened the newer build, on every device that has synced since.
 - Never edit the format number of saves, in browsers or in the database, to unlock them. The
   older build would then drop records and boards it does not know.
@@ -97,15 +102,24 @@ Rolling the code back therefore does **not** give those players their saving bac
 2. If the fault is in the new content itself, keep its levels and switch off the part that
    fails. Records that point at it stay valid.
 3. Use `rollback RELEASE_ID` past a format change only to stop active damage, for as long as the
-   forward build takes. Saving resumes by itself on this device when that build loads; an upload
-   that the rolled-back server refused goes out with **Retry cloud saving**.
+   forward build takes.
+
+Once the repair is live, a device saves again as soon as it loads that build, with two cases that
+still need the player:
+
+- A window of the old build that is still open may hold the town. Up to format 5 it does not give a
+  read-only town back through **Play here instead**, so it has to be closed.
+- An upload the rolled-back server refused waits for **Retry cloud saving**. When the account copy
+  did not change meanwhile, that sends everything played on the device. When another device saved
+  first, the newer account copy loads and this device's version is kept as a backup under
+  **Compare saves**; the player chooses there, and nothing is merged.
 
 A release that raises the format also needs the previous one to be ready for it: the build players
 have now must already keep the level records it does not know. **#122 has to be live in production
 on its own before any build with level 607 or later goes there.** Before such a release, run
 `testing/browser/mixed-builds.cjs` with a build of the live commit and one of the release. It
-replays the upgrade, a stale tab, a second device, the rollback and the repair, for signed-out and
-signed-in towns:
+replays the upgrade, a stale tab, a second device with progress it could not upload, the rollback
+with an unfinished puzzle and the repair, for signed-out and signed-in towns:
 
 ```bash
 docker run --rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp \

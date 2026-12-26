@@ -10,7 +10,8 @@ const {
 // Starbridge journey: opens a starbridge level at phone sizes, plays hinted moves until its
 // bridge opens and its pearl waits on a ring, then sends the pearl across with two real taps.
 // The pearl must be delivered once or still be on the far side after gravity settles. The
-// journey then finishes the level, reloads and checks that the win was stored and paid once.
+// journey then finishes the level: every pearl is collected exactly once at an exit, the win is
+// stored once, pays exactly the mining payout, and a reload adds exactly what its chests held.
 // PH_SHOTS=<folder> also saves the ring, the opening light, the bridge and the crossing.
 // PH_LEVEL picks another level, PH_LOCALE=fr-FR the French copy and PH_REDUCED=1 less motion.
 const origin = testOrigin();
@@ -54,6 +55,23 @@ const SAVE_KEY = 'crystal-cascade-profile-v3';
       await page.waitForFunction(
         `(() => { const g = ${store}; return g.renderer?.animator && !g.animationInProgress; })()`,
       );
+      // The collection steps the board plays, with the cell each pearl was collected on.
+      await page.evaluate(() => {
+        const { renderer } = window.stores().get('game');
+        const { animator } = renderer;
+        const play = animator.playSteps;
+        window.collected = [];
+        animator.playSteps = function (steps, ...rest) {
+          for (const step of steps)
+            for (const { gem, index } of step.collectedRelics ?? [])
+              window.collected.push({ id: gem.id, index, exit: !!animator.tiles[index]?.exit });
+          return play.call(this, steps, ...rest);
+        };
+      });
+      const start = await page.evaluate(`({
+        coins: window.stores().get('campaign').town.coins,
+        pearls: ${store}.board.flatMap((gem) => (gem?.type === 'relic' ? [gem.id] : [])),
+      })`);
       await page.waitForTimeout(600);
       await shot('guide');
       for (let i = 0; i < 12 && (await page.evaluate(`${store}.inputPaused`)); i++) {
@@ -159,7 +177,11 @@ const SAVE_KEY = 'crystal-cascade-profile-v3';
       const landed = after.pearls.find(({ id }) => id === pearl);
       const cols = await page.evaluate(`${store}.boardCols`);
       // Crossing puts the pearl on the far ring; gravity then takes it along that column.
-      const delivered = gone.length === 1 && gone[0].id === pearl;
+      const collected = await page.evaluate(`window.collected.map(({ id }) => id)`);
+      const delivered =
+        gone.length === 1 &&
+        gone[0].id === pearl &&
+        collected.filter((id) => id === pearl).length === 1;
       const across = !gone.length && landed && landed.index % cols === ends.to % cols;
       if (!delivered && !across)
         failures.push(
@@ -194,6 +216,8 @@ const SAVE_KEY = 'crystal-cascade-profile-v3';
               settled: save.settledRun,
               coins: save.town.coins,
               chests: (save.pendingChests ?? []).map((chest) => chest.id),
+              payout: window.stores().get('game').coinReward,
+              opened: window.stores().get('campaign').recoveredChests,
             };
           },
           [SAVE_KEY, level],
@@ -201,6 +225,15 @@ const SAVE_KEY = 'crystal-cascade-profile-v3';
       if (!(await cleared())) failures.push(`${size}: the level never finished`);
       else {
         const won = await stored();
+        const taken = await page.evaluate(`window.collected`);
+        const ids = taken.map(({ id }) => id).sort();
+        if (JSON.stringify(ids) !== JSON.stringify([...start.pearls].sort()))
+          failures.push(`${size}: pearls ${start.pearls} were collected as ${ids}`);
+        if (!taken.every(({ exit }) => exit))
+          failures.push(`${size}: a pearl was collected off an exit ${JSON.stringify(taken)}`);
+        if (!(won.payout > 0) || won.coins !== start.coins + won.payout)
+          failures.push(`${size}: ${start.coins} + ${won.payout} coins became ${won.coins}`);
+        if (!won.chests.length) failures.push(`${size}: the win stored no chest`);
         await page.waitForTimeout(1500);
         await shot('finished');
         if (!won.record?.stars || won.next || won.runs !== runs + 1 || won.settled !== 1)
@@ -211,11 +244,19 @@ const SAVE_KEY = 'crystal-cascade-profile-v3';
         await page.waitForFunction(`!!window.stores?.()?.get('campaign')`);
         await page.waitForTimeout(1500);
         const again = await stored();
-        // A reload opens the unclaimed chests, so coins may only grow by what they held.
+        // A reload opens the unclaimed chests: each one once, and nothing else is paid.
+        const held = Object.values(again.opened).reduce(
+          (sum, { kind, quantity, overflowCoins = 0 }) =>
+            sum + overflowCoins + (kind === 'coins' ? quantity : 0),
+          0,
+        );
         if (
           again.runs !== won.runs ||
           again.settled !== won.settled ||
-          again.coins < won.coins ||
+          again.chests.length ||
+          JSON.stringify(Object.keys(again.opened).sort()) !==
+            JSON.stringify([...won.chests].sort()) ||
+          again.coins !== won.coins + held ||
           JSON.stringify(again.record) !== JSON.stringify(won.record)
         )
           failures.push(
