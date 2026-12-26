@@ -137,7 +137,7 @@ export function createSyncService({
     // The server only counts a win it can check: a copy without a signed start, or with a
     // damaged journal, keeps its wins to itself.
     const kinds = Array.isArray(journal?.actions) ? journal.actions.map((a) => a?.kind) : [null];
-    const damaged = !kinds.every((kind) => typeof kind === 'string');
+    const damaged = !kinds.every((kind) => kind && typeof kind === 'string');
     if (!damaged && !kinds.includes('victory')) return none;
     if (damaged || !journal.checkpoint) return { ...none, missed: true };
     const { integrity } = prepareIntegritySnapshot(profile);

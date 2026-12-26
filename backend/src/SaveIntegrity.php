@@ -2140,13 +2140,9 @@ final class SaveIntegrity
         // What this device had completed before each win: only then was it a replay. The merged
         // town cannot tell, because the cloud's own win may be what opened its replays.
         $completed = $signed['state']['records'] ?? [];
-        // The replay the server had let start, perhaps before new levels came. The list below
-        // knows every win since then, so that start still pays once.
+        // The replay the server had let start, perhaps before new levels came. It still pays
+        // once, while the list knows every win since then: one that made room may be its own.
         $start = $signed['context']['run'] ?? null;
-        $admitted =
-            ($start['replay'] ?? false) && $signed['sequence'] >= $counted['from']
-                ? $start['runId']
-                : null;
         $finished = [];
         foreach ($played as $action) {
             $level = $action['data']['levelId'] ?? null;
@@ -2172,8 +2168,10 @@ final class SaveIntegrity
             $finished[] = $run;
             $resumed =
                 $replay &&
-                $run === $admitted &&
+                ($start['replay'] ?? false) &&
+                $start['runId'] === $run &&
                 $start['levelId'] === $level &&
+                $signed['sequence'] >= $counted['from'] &&
                 !in_array($run, array_column($counted['ids'], 2), true);
             try {
                 $answers[] = $this->carryWin(

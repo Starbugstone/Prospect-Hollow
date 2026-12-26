@@ -399,6 +399,9 @@ const scheduler = createSyncScheduler({
 });
 const RESCUE_WAIT = 4000;
 let rescuing = false;
+// Whether the campaign holds the selected town. Until it does, a sync result must not reach the
+// town that was open before: its progress would be stored as the next town's.
+let townOpen = false;
 function activate({ takeOver = false } = {}) {
   activation = activation
     .catch(() => {})
@@ -409,6 +412,7 @@ function activate({ takeOver = false } = {}) {
       transferError.value = '';
       blocked.value = false;
       ready.value = false;
+      townOpen = false;
       puzzleWaiting = false;
       const release = localProfile.suspendWrites();
       try {
@@ -482,6 +486,7 @@ const playedHere = () => {
 let openedWith = '';
 function openTown() {
   campaign.reloadLocal();
+  townOpen = true;
   noteNewerSave();
   openedWith = campaign.readOnly ? playedHere() : '';
 }
@@ -545,6 +550,7 @@ async function prepareHandoff(key, checkDeadline) {
     const resumeWrites = localProfile.suspendWrites();
     try {
       ready.value = false;
+      townOpen = false;
       puzzleWaiting = false;
       blocked.value = true;
       moved.value = true;
@@ -658,7 +664,8 @@ function configureTownSync() {
     eligible: (id, owner) =>
       (rescuing || canSync()) && townStorage.selectedKey() === townKey(id, owner),
     run: (id, owner, operation) => townCoordinator.run(townKey(id, owner), operation),
-    canApply: (id) => townStorage.activeMeta().id !== id || storedInFull(game, campaign),
+    canApply: (id) =>
+      !townOpen || townStorage.activeMeta().id !== id || storedInFull(game, campaign),
     cloudRead: (id, owner, profile, revision) => {
       const key = townKey(id, owner);
       if (!profile) cloudCopies.delete(key);
@@ -668,7 +675,8 @@ function configureTownSync() {
       if (key === loadedKey) noteNewerSave();
     },
     integrityApplied: (id) => {
-      if (townStorage.activeMeta()?.id === id) campaign.reloadLocal({ integrityOnly: true });
+      if (townOpen && townStorage.activeMeta()?.id === id)
+        campaign.reloadLocal({ integrityOnly: true });
     },
     applied: (id) => {
       if (townStorage.activeMeta().id === id) reload();

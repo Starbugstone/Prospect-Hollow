@@ -1076,6 +1076,51 @@ foreach (['a carried' => $joined['profile'], 'an uploaded' => $uploaded] as $nam
         'the start of ' . $name . ' win does not pay another one',
     );
 }
+// Nor once the list forgot that win: both devices completed the same new levels since, and the
+// first completions of this one make room for themselves.
+$long = $rules;
+foreach (range($end + 1, $end + 33) as $id) {
+    $long['levels'][$id] = [...$rules['levels'][1], 'id' => $id];
+}
+$long['levelCount'] = $end + 33;
+$long['campaignEnds'][] = $long['levelCount'];
+$long['contentDigest'] = $future['contentDigest'];
+$longCampaign = new SaveIntegrity($long);
+$newLevels = function (int $firstId) use ($forged, $end): array {
+    $win = $forged['integrity']['actions'][0];
+    return array_map(
+        fn($n) => [
+            'sequence' => $n + 1,
+            'id' => integrityUuid($firstId + $n),
+            'data' =>
+                ['runId' => $win['data']['runId'] + $n, 'levelId' => $end + $n] + $win['data'],
+        ] + $win,
+        range(1, 32),
+    );
+};
+$crowd = $forged;
+$crowd['integrity']['actions'] = $newLevels(9100);
+$crowded = $longCampaign->carryWins(
+    $joined['profile'],
+    integrityObject($crowd)->integrity,
+    $now,
+    '',
+);
+assertIntegrity($crowded['wins'] === array_fill(0, 32, 'added'), 'another device plays on');
+$last = ['sequence' => 34, 'id' => integrityUuid(9300)] + $forged['integrity']['actions'][0];
+$crowd['integrity']['actions'] = [...$newLevels(9200), $last];
+$reused = $longCampaign->carryWins(
+    $crowded['profile'],
+    integrityObject($crowd)->integrity,
+    $now,
+    '',
+);
+assertIntegrity(
+    $reused['wins'] === array_fill(0, 33, 'best') &&
+        $reused['profile']->town->completedRuns === $crowded['profile']->town->completedRuns &&
+        $reused['profile']->town->coins === $crowded['profile']->town->coins,
+    'a start whose win the list forgot does not pay another one',
+);
 $unasked = $finish;
 $unasked['integrity']['actions'][0]['data']['runId']++;
 assertIntegrity(

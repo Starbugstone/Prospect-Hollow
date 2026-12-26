@@ -1269,7 +1269,7 @@ describe('copies whose wins never reached the cloud', () => {
     expect(storage.active().meta).toMatchObject({ desyncNotice: false, winsKept: false });
   });
 
-  it.each([[null], [{ kind: 42 }]])(
+  it.each([[null], [{ kind: 42 }], [{ kind: '' }]])(
     'are not announced while a damaged copy holds others: %j',
     async (entry) => {
       remote = { ...remote, revision: remote.revision + 1 };

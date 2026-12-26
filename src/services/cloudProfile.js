@@ -48,6 +48,14 @@ function resetSession() {
   bearer = '';
   cloud.csrf = '';
 }
+// The server ended this session. The player stays, with the town that is open.
+function expireSession() {
+  resetSession();
+  cloud.sessionExpired = true;
+  townStorage.expireSession();
+  followSession();
+  cloud.storageVersion++;
+}
 // A signed-in request belongs to one account: `account`, the one a page shows, or this tab's.
 // Another tab may have signed in to a different one since, and the browser's session is then
 // that account's. The request is refused here when the stored account says so, and by the
@@ -150,13 +158,7 @@ export async function request(
     throw new Error('The server returned a different town. Your local save has been kept.');
   if (townId && !authentication) noticeCloudCopy(townId, owner, path, method, response, data);
   if (!response.ok) {
-    if (response.status === 401 && !authentication) {
-      resetSession();
-      cloud.sessionExpired = true;
-      townStorage.expireSession();
-      followSession();
-      cloud.storageVersion++;
-    }
+    if (response.status === 401 && !authentication) expireSession();
     // Nothing here can work until the player signs in, so the pages of this account close.
     if (response.status === 409 && data.code === 'account_changed') leaveAccount();
     const error = new Error(data.error ?? 'Cloud save unavailable. Your local progress is safe.');
@@ -250,10 +252,14 @@ export const tapHiddenFind = (id, find, townId, account) =>
 // One read at a time. With `late()` (see request) it may end unsent; who still needs it asks again.
 export function refreshAccount(late) {
   const generation = townStorage.auth().generation;
-  if (accountRefresh?.generation === generation)
-    return accountRefresh.late && !late
-      ? accountRefresh.promise.catch(() => refreshAccount())
-      : accountRefresh.promise;
+  if (accountRefresh?.generation === generation) {
+    if (!accountRefresh.late || late) return accountRefresh.promise;
+    return accountRefresh.promise.catch((error) => {
+      if (error.name !== 'TimeoutError' || generation !== townStorage.auth().generation)
+        throw error;
+      return refreshAccount();
+    });
+  }
   const promise = fetchAccount(late).finally(() => {
     if (accountRefresh?.promise === promise) accountRefresh = undefined;
   });
@@ -444,9 +450,17 @@ export function disconnect() {
   townStorage.logout();
   followSession();
 }
-export async function logout(account, all = false) {
+// `storeTown` throws while the open town holds progress this device cannot store: a puzzle may
+// have been won while the server answered. That town then stays, with its session over.
+export async function logout(account, all = false, storeTown = () => {}) {
   // Revocation must succeed before claiming the server session is signed out.
   await accountRequest(account, all ? 'auth/revoke-all' : 'auth/logout', {});
+  try {
+    storeTown();
+  } catch (error) {
+    expireSession();
+    throw error;
+  }
   disconnect();
 }
 // Work that waited for a lock belongs to the session that asked for it: another account may

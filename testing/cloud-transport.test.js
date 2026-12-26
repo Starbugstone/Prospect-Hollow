@@ -130,6 +130,28 @@ it('still reads the account for who joined a read that ended unsent', async () =
   expect(cloud.csrf).toBe('test');
   expect(fetch).toHaveBeenCalledOnce();
 });
+it.each([
+  ['the server failed', () => {}, 'Failed'],
+  [
+    'another account signed in',
+    () => townStorage.account({ id: 'account-b' }, true),
+    'The account changed',
+  ],
+])('reads the account once for who joined a read when %s', async (_, meanwhile, reason) => {
+  townStorage.account({ id: 'account-a' });
+  configureSync({});
+  const { refreshAccount } = await import('../src/services/cloudProfile');
+  let fail;
+  fetch.mockReturnValue(new Promise((resolve) => (fail = resolve)));
+  const reads = [refreshAccount(() => false), refreshAccount()].map((read) =>
+    expect(read).rejects.toThrow(reason),
+  );
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+  meanwhile();
+  fail({ ok: false, status: 503, json: async () => ({ error: 'Failed' }) });
+  await Promise.all(reads);
+  expect(fetch).toHaveBeenCalledOnce();
+});
 it('does not ask for the account any more once the town opened without it', async () => {
   vi.useFakeTimers();
   try {

@@ -132,7 +132,8 @@ beforeEach(async () => {
     key: (index) => [...values.keys()][index] ?? null,
     getItem: (key) => values.get(key) ?? null,
     setItem: (key, value) => {
-      if (full && values === saves) throw new DOMException('Full', 'QuotaExceededError');
+      if (values === saves && (full === true || (full && value.length > 1000)))
+        throw new DOMException('Full', 'QuotaExceededError');
       values.set(key, value);
     },
     removeItem: (key) => values.delete(key),
@@ -330,6 +331,77 @@ it('adds the wins of a replaced copy as the town opens, after its own changes ar
   expect(asked.indexOf('wins')).toBeGreaterThan(asked.indexOf(cloudTown.townId));
   const { recovery, winsChecked, winsKept } = townStorage.activeMeta();
   expect({ winsChecked, winsKept }).toEqual({ winsChecked: recovery.id, winsKept: true });
+});
+
+describe('switching to a town with wins to rescue', () => {
+  const other = '22222222-2222-4222-8222-222222222222';
+  let asked;
+  beforeEach(() => {
+    asked = [];
+    const [here, there] = [cloudTown.townId, other];
+    // Written as another tab would have left it: this one may only change the town it opened.
+    const town = JSON.parse(
+      localStorage.getItem(townStorage.selectedKey()).replaceAll(here, there),
+    );
+    const replaced = structuredClone(townStorage.active().profile);
+    replaced.integrity.checkpoint = 'signed';
+    replaced.integrity.actions = [{ sequence: 1, id: 'win', kind: 'victory', data: {} }];
+    backups.push({
+      id: 'replaced',
+      reason: 'desync',
+      createdAt: 1,
+      townId: other,
+      profile: replaced,
+    });
+    town._cloud.active.recovery = { id: 'replaced', reason: 'desync', createdAt: 1 };
+    // The last puzzle there ended with its chest still closed.
+    town.town.coins = 777;
+    town.settledRun = town.issuedRun = 1;
+    town.pendingChests = [
+      { id: '1-score', source: 'score', runId: 1, levelId: 1, items: [{ id: 'coins' }] },
+    ];
+    localStorage.setItem(townStorage.selectedKey().replace(here, there), JSON.stringify(town));
+    const { profile: opened, meta } = townStorage.get(other, 'account-a');
+    answer = async (url) => {
+      asked.push(url.split('/towns/')[1]);
+      const saved = { ...cloudTown, townId: other, revision: meta.baseRevision, profile: opened };
+      if (!url.endsWith('/wins')) return saved;
+      // Both devices had completed that level: only the journal is another one.
+      const integrity = { ...opened.integrity, checkpoint: 'signed-again' };
+      return {
+        ...saved,
+        revision: saved.revision + 1,
+        profile: { ...opened, integrity },
+        wins: ['best'],
+      };
+    };
+  });
+  const switchTown = async () => {
+    townStorage.select(other, 'account-a');
+    await shell.activate();
+    await settled();
+  };
+
+  it('never stores the last town over it', async () => {
+    const [level] = Object.keys(campaign.records);
+    campaign.records = { ...campaign.records, [level]: { score: 4321, stars: 3 } };
+    const before = campaign.town.coins;
+    await switchTown();
+    expect(asked).toContain(`${other}/wins`);
+    const { profile, meta } = townStorage.get(other, 'account-a');
+    expect(meta).toMatchObject({ winsChecked: 'replaced' });
+    expect(profile.records[level]).toMatchObject(record);
+    expect(profile.town.coins).toBeGreaterThanOrEqual(777);
+    expect(profile.town.coins).not.toBe(before);
+    expect(campaign.town.coins).toBe(profile.town.coins);
+  });
+  it('rescues them also when the last town had a save warning', async () => {
+    campaign.saveWarning = 'Your progress is not saving. Keep this page open to continue.';
+    expect(campaign.saveWarning).not.toBe('');
+    await switchTown();
+    expect(asked).toContain(`${other}/wins`);
+    expect(townStorage.get(other, 'account-a').meta).toMatchObject({ winsChecked: 'replaced' });
+  });
 });
 
 it('blocks trial boards on a newer town too', async () => {
@@ -888,6 +960,29 @@ it('signs out only once a win the device could not store is stored', async () =>
   full = false;
   await signOut('account-a');
   expect(townStorage.auth().account).toBeFalsy();
+  expect(JSON.parse(localStorage.getItem(playing)).records[1].score).toBe(5000);
+});
+
+it('keeps a win that could not be stored while the server was signing out', async () => {
+  const { signOut } = await import('../src/components/account/accountContext');
+  const playing = townStorage.selectedKey();
+  game.startLevel(1);
+  answer = async () => {
+    full = true;
+    campaign.recordVictory({ id: 1, score: 5000, target: 1, combo: 1, runId: game.runId });
+    game.exitLevel();
+    // Room for the account's own small record, not for the town.
+    full = 'towns';
+    return { ok: true };
+  };
+  await expect(signOut('account-a')).rejects.toThrow('not saving');
+  expect(townStorage.selectedKey()).toBe(playing);
+  expect(campaign.records[1].score).toBe(5000);
+  // The server ended the session all the same.
+  expect(shell.cloud.sessionExpired).toBe(true);
+  expect(townStorage.auth()).toMatchObject({ expired: true, account: { id: 'account-a' } });
+  full = false;
+  expect(campaign.save()).toBe(true);
   expect(JSON.parse(localStorage.getItem(playing)).records[1].score).toBe(5000);
 });
 
