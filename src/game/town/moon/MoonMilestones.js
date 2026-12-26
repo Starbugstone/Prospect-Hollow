@@ -130,25 +130,28 @@ function wake(
     geometry.attributes.color.needsUpdate = true;
   };
 }
-/** Turns the ship along its flight: bow first, climbing with it and leaning into turns. */
+/**
+ * Turns the ship along its flight: bow first, climbing with it and leaning into turns. Returns
+ * how far it has a course to follow, 0 to 1: a ship going straight up has none, nor a turn.
+ */
 function steer(ship, positionAt, time) {
   const here = positionAt(time, V(0, 0, 0)),
     ahead = positionAt(time + 0.25, V(0, 0, 0)).sub(here),
     behind = here.clone().sub(positionAt(Math.max(0, time - 0.25), V(0, 0, 0)));
   ship.position.copy(here);
   const run = Math.hypot(ahead.x, ahead.z);
-  if (run < 0.02) return false;
+  if (run < 0.02) return 0;
   const yaw = Math.atan2(-ahead.z, ahead.x);
   const turning = Math.atan2(
     behind.x * ahead.z - behind.z * ahead.x,
     behind.x * ahead.x + behind.z * ahead.z,
   );
   ship.rotation.set(
-    THREE.MathUtils.clamp(turning * 2.2, -0.5, 0.5),
+    THREE.MathUtils.clamp(turning * 2.2, -0.5, 0.5) * smooth01(clamp01((run - 0.4) / 3)),
     yaw,
     THREE.MathUtils.clamp(Math.atan2(ahead.y, run), -0.5, 0.6),
   );
-  return true;
+  return smooth01(clamp01((run - 0.2) / 0.8));
 }
 /** The short way round from one heading to another. */
 const heading = (from, to, t) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * t;
@@ -279,9 +282,9 @@ class WayfarerDeparture extends Milestone {
       this.ship.rotation.set(Math.sin(at * 1.3) * 0.02, -Math.PI / 2, 0);
     } else {
       const settled = -Math.PI / 2;
-      steer(this.ship, this.path, at);
-      this.ship.rotation.y = heading(settled, this.ship.rotation.y, ramp(at, 5, 1.8));
-      this.ship.rotation.z *= ramp(at, 5, 1.8);
+      const turn = steer(this.ship, this.path, at) * ramp(at, 5, 1.8);
+      this.ship.rotation.y = heading(settled, this.ship.rotation.y, turn);
+      this.ship.rotation.z *= turn;
     }
     this.ship.userData.setSails(ramp(at, 4, 2.6));
     for (const { line, y } of this.lines) {
@@ -405,7 +408,7 @@ class WayfarerHomecoming extends Milestone {
     if (at < 11.4) steer(ship, this.path, at);
     else this.path(at, ship.position);
     // It comes to rest at its mooring's own heading.
-    const rest = ramp(at, 9.6, 2.2);
+    const rest = ramp(at, 9.2, 2.2);
     ship.rotation.set(
       ship.rotation.x * (1 - rest),
       at < 11.4 ? heading(ship.rotation.y, MOORED_HEADING, rest) : MOORED_HEADING,

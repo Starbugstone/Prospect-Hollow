@@ -66,7 +66,8 @@ describe.each(Object.keys(MOON_MILESTONES))('%s', (id) => {
     const { ship } = scene.effect;
     const turned = new Quaternion(),
       stood = new Vector3(),
-      sailed = new Vector3();
+      sailed = new Vector3(),
+      leaned = new Quaternion();
     let speed = 0;
     for (let frame = 0; frame <= definition.duration * 60; frame++) {
       const time = frame / 60;
@@ -78,12 +79,17 @@ describe.each(Object.keys(MOON_MILESTONES))('%s', (id) => {
         const degrees = (d.camera.quaternion.angleTo(turned) * 180) / Math.PI;
         expect(degrees, `camera turn at ${at}`).toBeLessThan(1);
         expect(d.camera.position.distanceTo(stood), `camera move at ${at}`).toBeLessThan(0.5);
-        if (ship.visible) expect(Math.abs(run - speed), `ship at ${at}`).toBeLessThan(0.25);
+        if (ship.visible) {
+          const roll = (ship.quaternion.angleTo(leaned) * 180) / Math.PI;
+          expect(roll, `ship turn at ${at}`).toBeLessThan(4);
+          expect(Math.abs(run - speed), `ship at ${at}`).toBeLessThan(0.25);
+        }
       }
       speed = run;
       turned.copy(d.camera.quaternion);
       stood.copy(d.camera.position);
       sailed.copy(ship.position);
+      leaned.copy(ship.quaternion);
     }
     scene.dispose();
   });
