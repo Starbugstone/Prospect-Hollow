@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SAVE_KEY, createTownStorage, progressKey } from '../src/services/townStorage';
 import { checksCloudOnReturn, createSyncService } from '../src/services/syncService';
 import { createHonours } from '../src/data/honours';
+import { SAVE_SCHEMA_VERSION } from '../src/data/saveFormat';
 import {
   GUEST_JOURNAL_LIMIT,
   appendIntegrityAction,
@@ -975,6 +976,67 @@ describe('copies whose wins never reached the cloud', () => {
     expect(storage.active().meta).toMatchObject({ baseRevision: 4, dirty: false, winsKept: true });
     expect(wonLevels(storage.active().profile)).toEqual(['607', '608']);
     expect(storage.active().profile.seenTips).toEqual(['mine']);
+  });
+
+  it('join also when another device saved while the town’s own changes were sent', async () => {
+    takeUploads();
+    // An honour only this device earned stays, and has to be saved again after each other save.
+    const { profile } = storage.active();
+    storage.save({ ...profile, honours: { ...createHonours(), backfilled: 99 } });
+    const other = { ...remote.profile, records: { ...remote.profile.records, 612: { score: 1 } } };
+    remote = { ...remote, revision: remote.revision + 1, profile: other };
+    await rescue();
+    expect(wonLevels(storage.active().profile)).toEqual(['607', '608', '612']);
+    expect(storage.active().meta).toMatchObject({ dirty: false, desyncNotice: true });
+    expect(recoveriesOf().filter((entry) => !entry.winsSettled)).toEqual([]);
+    expect(cloud.asked).toHaveLength(1);
+  });
+
+  it('wait for a newer version of the game when only that one can save the town', async () => {
+    takeUploads();
+    const { profile } = storage.active();
+    storage.save({ ...profile, honours: { ...createHonours(), backfilled: 99 } });
+    remote = {
+      ...remote,
+      revision: remote.revision + 1,
+      profile: { ...remote.profile, schemaVersion: SAVE_SCHEMA_VERSION + 1 },
+    };
+    uploads.clear();
+    for (let opening = 0; opening < 2; opening++) await rescue();
+    expect(storage.active().profile.schemaVersion).toBe(SAVE_SCHEMA_VERSION + 1);
+    expect(storage.active().meta.winsChecked).toBeUndefined();
+    expect(recoveriesOf().filter((entry) => !entry.winsSettled)).toHaveLength(1);
+    // Nothing is stored for an upload that this version may not send.
+    expect(uploads.size).toBe(0);
+    expect(cloud.asked).toEqual([]);
+  });
+
+  it('are asked for at once in a town without changes that only a newer version can open', async () => {
+    remote = {
+      ...remote,
+      revision: remote.revision + 1,
+      profile: { ...remote.profile, schemaVersion: SAVE_SCHEMA_VERSION + 1 },
+    };
+    await service.sync();
+    expect(storage.active()).toMatchObject({
+      profile: { schemaVersion: SAVE_SCHEMA_VERSION + 1 },
+      meta: { dirty: false },
+    });
+    cloud.asked.length = 0;
+    await rescue().catch(() => {});
+    expect(cloud.asked).toHaveLength(1);
+    expect(wonLevels(remote.profile)).toEqual(['607', '608']);
+  });
+
+  it('read the cloud once for a town whose upload was refused', async () => {
+    const { profile } = storage.active();
+    storage.save({ ...profile, seenTips: ['mine'] });
+    storage.mutate(storage.active().meta.id, owner.id, (r) => {
+      r.meta.uploadError = { code: 'refused', sequence: r.meta.sequence };
+    });
+    request.mockClear();
+    await rescue();
+    expect(request).toHaveBeenCalledOnce();
   });
 
   // Copies of a town replaced again and again, each with one more win.

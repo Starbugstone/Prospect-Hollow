@@ -2,6 +2,7 @@ import { recoveryStore } from './recoveryStore';
 import { acknowledgeIntegrity, prepareIntegritySnapshot } from './saveIntegrity';
 import { jsonCopy } from './jsonCopy';
 import { keepHonours } from '../data/honours';
+import { SAVE_SCHEMA_VERSION } from '../data/saveFormat';
 import { progressKey } from './townStorage';
 const applicationKey = (profile) => progressKey(profile, { includeIncomeCheckpoint: true });
 const queues = new WeakMap();
@@ -574,8 +575,13 @@ export function createSyncService({
         };
         const busy = ({ meta }) => meta.dirty || meta.pending || meta.conflict;
         let local = await waiting();
-        // Its own changes go first: often only the honours kept from the replaced copy.
-        if (local && busy(local)) {
+        // Its own changes go first: often only the honours kept from the replaced copy. Once more
+        // when that loaded what another device saved meanwhile: they then join that save too.
+        for (let turn = 0, base; turn < 2 && local && busy(local); turn++) {
+          // An upload of a newer version's town cannot be stored here: that version sends it.
+          if (local.meta.baseRevision === base || local.profile.schemaVersion > SAVE_SCHEMA_VERSION)
+            break;
+          base = local.meta.baseRevision;
           await syncTown(id, owner, true, late);
           local = await waiting();
         }
