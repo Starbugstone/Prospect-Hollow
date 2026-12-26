@@ -95,19 +95,12 @@ export function createPuzzleKeeper({
 // corrected or played elsewhere since) is dropped: it must never stop the town from opening.
 export function restorePuzzle(
   game,
-  { inGame = true, store = townStorage, saveProgress = () => useCampaignStore().save() } = {},
+  { inGame = true, store = townStorage, profile = () => useCampaignStore().profile() } = {},
 ) {
   const puzzle = store.handoff();
   if (!puzzle) return true;
   if (puzzle.kept && !inGame) {
-    // Loading brought the save up to date (its format, new honours) and nothing has been played
-    // since. That is written now, with the board beside it: at the next save it would look like
-    // progress made without the board, which drops it (townStorage).
-    try {
-      if (saveProgress() && !store.handoff()) store.handoff(puzzle);
-    } catch {
-      // Full storage loses only the unfinished board.
-    }
+    store.noteLoaded(profile());
     return false;
   }
   try {

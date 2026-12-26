@@ -490,7 +490,13 @@ it.each([SAVE_SCHEMA_VERSION - 2, SAVE_SCHEMA_VERSION - 1])(
     // An update can also bring new honours to catch up on.
     delete saved.honours;
     localStorage.setItem(key, JSON.stringify({ ...saved, schemaVersion: format }));
+    const upgraded = localStorage.getItem(key);
+    // The update alone writes nothing, so it uploads nothing either and needs no free space.
+    full = true;
     await reopen('/');
+    expect(campaign.save()).toBe(false);
+    full = false;
+    expect(localStorage.getItem(key)).toBe(upgraded);
     await giveUp();
     expect(townStorage.handoff()).toEqual(puzzle);
     expect(JSON.parse(localStorage.getItem(key)).schemaVersion).toBe(SAVE_SCHEMA_VERSION);
@@ -501,6 +507,9 @@ it.each([SAVE_SCHEMA_VERSION - 2, SAVE_SCHEMA_VERSION - 1])(
 
 it('still drops a waiting puzzle once the town spends or earns without it', async () => {
   keepPuzzle();
+  const key = townStorage.selectedKey(),
+    saved = JSON.parse(localStorage.getItem(key));
+  localStorage.setItem(key, JSON.stringify({ ...saved, schemaVersion: SAVE_SCHEMA_VERSION - 1 }));
   await reopen('/');
   campaign.town.coins += 50;
   expect(campaign.save()).toBe(true);

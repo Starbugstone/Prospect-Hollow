@@ -43,15 +43,14 @@ export const progressKey = (profile, { includeIncomeCheckpoint = false } = {}) =
       return sorted;
     },
   );
-// Everything a puzzle can pay for or spend. Only the saloon's income moves without the player.
+// Everything a puzzle can pay for or spend. Only the saloon's income moves without the player,
+// and honours are worth nothing here beyond what they count.
 const paidKey = (profile) =>
-  progressKey({ ...profile, town: profile.town && { ...profile.town, income: undefined } });
-// A kept puzzle (puzzleKeeper.js) belongs to the progress it was stored with: a write that
-// changes that progress drops the board, so the same move can never pay twice.
-function dropPaidPuzzle(meta, before, after) {
-  if (meta.handoff?.kept && before !== after && paidKey(before) !== paidKey(after))
-    delete meta.handoff;
-}
+  progressKey({
+    ...profile,
+    honours: profile.honours?.counts,
+    town: profile.town && { ...profile.town, income: undefined },
+  });
 // Account towns only accept their own backups; the import screens show this as written.
 export const OTHER_TOWN_BACKUP =
   'This backup belongs to another town. Sign out to load it into the local slot, then attach it to an available account slot.';
@@ -94,6 +93,8 @@ export function createTownStorage({
 } = {}) {
   let fallbackSelection = SAVE_KEY,
     previousStorage,
+    // A stored town beside the same progress as this version loads it.
+    loaded = null,
     progressCache,
     preparedLoad,
     metadataObservers = 0,
@@ -101,6 +102,15 @@ export function createTownStorage({
   // Parsed once per stored string: the account record is read by every selection
   // check, and the active town's metadata after every save. Neither is mutated.
   const parsed = new Map();
+  // A kept puzzle (puzzleKeeper.js) belongs to the progress it was stored with: a write that
+  // changes that progress drops the board, so the same move can never pay twice. An update
+  // that only rewrites the town, for a new save format, changes nothing it was worth.
+  function dropPaidPuzzle(meta, before, after) {
+    if (!meta.handoff?.kept || before === after) return;
+    const stored = paidKey(before),
+      now = paidKey(after);
+    if (stored !== now && !(loaded?.stored === stored && loaded.now === now)) delete meta.handoff;
+  }
   function parsedOnce(key, raw, parse) {
     const cached = parsed.get(key);
     if (cached && cached.store === storage() && cached.raw === raw) return cached.value;
@@ -226,6 +236,12 @@ export function createTownStorage({
       if (snapshot === null) delete entry.meta.handoff;
       else entry.meta.handoff = jsonCopy(snapshot);
       persist(entry);
+    },
+    // What the stored town became when this version loaded it, before anything was played: the
+    // first save after an update must not cost the player a waiting puzzle.
+    noteLoaded(profile) {
+      const stored = paidKey(this.active().profile);
+      loaded = { stored, now: paidKey(profile) };
     },
     selectedKey: selected,
     hasSelection() {
