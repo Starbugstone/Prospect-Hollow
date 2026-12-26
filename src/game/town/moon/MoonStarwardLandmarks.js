@@ -204,8 +204,13 @@ function starCompass(d, g, tier, move) {
       crystal(d, g, Math.sin(a) * 4.1, face + 0.35, Math.cos(a) * 4.1, 0.2, 0.36, GLASS);
     }
   }
-  // Its needle has never pointed at home: from here on it follows the sky.
-  if (tier >= 3) move(needle, 'turn', 'y', 0.07);
+  if (tier >= 3) {
+    // Its needle has never pointed at home: from here on it follows the sky, over a gold hour ring.
+    move(needle, 'turn', 'y', 0.07);
+    const hours = d.mesh(g, hoop(d), [2.75, 2.75, 0.9], [0, face + 0.04, 0], GOLD);
+    hours.rotation.x = Math.PI / 2;
+    hours.name = 'Hour ring';
+  }
   if (tier >= 4)
     // Two great gimbals stand over the face.
     for (const [size, turn, colour] of [

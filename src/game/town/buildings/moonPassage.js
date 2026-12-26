@@ -10,7 +10,7 @@ import { GROUND, glassVault, orchardTree, planter } from './moonRising';
 // The Starward Passage: Departure Sound's buildings, gathered round the cradle where The
 // Wayfarer is built. Local +z is each lot's front and faces the cradle. They keep New
 // Hollow's lunar kit and add the harbour's own colours: copper ribs, night-blue roofs and
-// gold sailcloth. At most nine materials, hatch and public path (MOON_LOT_TABLE) clear.
+// gold sailcloth. At most eight materials, hatch and public path (MOON_LOT_TABLE) clear.
 
 /** A star deck: timber boards, a rail and, once `scope` is set, a telescope on its stand. */
 function starDeck(d, g, x, y, z, w, dep, scope) {
@@ -242,7 +242,8 @@ export const PASSAGE_FORMS = {
   },
   // Food for the harbour: bean towers and a vault of peas, and stores for the voyage.
   provisionGardens(d, g, level) {
-    module(d, g, 0, 1.6, 1.5, 1.3, 1.1);
+    // Steel-blue windows here and at the kites: clear and opaque glass would be a ninth material.
+    module(d, g, 0, 1.6, 1.5, 1.3, 1.1, 0, p.roof);
     d.box(g, 1.6, 0.1, 1.4, 0, GROUND + 1.15, 1.6, p.deep);
     glassVault(d, g, 0, -1.2, 5.4, { half: 1.2, height: 1.4 });
     for (const x of [-1.9, -0.7, 0.6, 1.8]) orchardTree(d, g, x, -1.2, 0.95, x > 0);
@@ -456,7 +457,7 @@ export const PASSAGE_FORMS = {
   },
   // Instruments flown on long lines.
   kiteObservatory(d, g, level) {
-    module(d, g, 0, -0.4, 2.2, 2.6, 1.3);
+    module(d, g, 0, -0.4, 2.2, 2.6, 1.3, 0, p.roof);
     d.box(g, 2.3, 0.12, 2.7, 0, GROUND + 1.36, -0.4, NIGHT);
     starDeck(d, g, 0, GROUND + 1.44, -0.6, 2, 1.8, level >= 3);
     const winch = (x, z) => {
@@ -473,7 +474,7 @@ export const PASSAGE_FORMS = {
       d.box(g, 1.3, 0.14, 0.36, -2.6, 0.42, 2.6, p.timber).name = 'Kite watchers’ bench';
     }
     if (level >= 3) {
-      kite(d, g, -0.8, 7.2, -3.4, winch(-2.5, -2.2), 3.6, p.glass);
+      kite(d, g, -0.8, 7.2, -3.4, winch(-2.5, -2.2), 3.6, p.shell);
       // A wind vane that has never had any wind.
       d.rod(g, [3.7, GROUND, 0.4], [3.7, 2.5, 0.4], 0.045, p.deep);
       const vane = d.group(g, 3.7, 2.55, 0.4);

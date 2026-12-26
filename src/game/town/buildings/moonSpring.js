@@ -22,24 +22,24 @@ import { GROUND, glassVault, orchardTree, planter } from './moonRising';
 // The Returning Spring: Glasswater Vale's buildings, in a ring round the First Grove. Local
 // +z is each lot's front and faces the tree. New Hollow's lunar kit softens here: amber
 // roofs, silver branches that carry water and light, and beds of green up to every step. At
-// most nine materials, hatch and public path (MOON_LOT_TABLE) clear.
+// most eight materials, hatch and public path (MOON_LOT_TABLE) clear.
 const TAU = Math.PI * 2;
 
-/** A silver branch: a stem that forks once and ends in small lights or drops. */
-function branch(d, g, [x, y, z], turn, height, reach, tip = p.light) {
+/** A branch, silver by default: a stem that forks once and ends in small lights or drops. */
+function branch(d, g, [x, y, z], turn, height, reach, tip = p.light, stem = SILVER) {
   const bend = [
     x + Math.sin(turn) * reach * 0.3,
     y + height * 0.62,
     z + Math.cos(turn) * reach * 0.3,
   ];
-  d.rod(g, [x, y, z], bend, 0.06, SILVER).name = 'Silver branch';
+  d.rod(g, [x, y, z], bend, 0.06, stem).name = 'Silver branch';
   for (const fork of [-0.55, 0.5]) {
     const end = [
       bend[0] + Math.sin(turn + fork) * reach * 0.7,
       y + height * (fork > 0 ? 1 : 0.88),
       bend[2] + Math.cos(turn + fork) * reach * 0.7,
     ];
-    d.rod(g, bend, end, 0.04, SILVER);
+    d.rod(g, bend, end, 0.04, stem);
     d.ball(g, end[0], end[1], end[2], 0.09, tip, 'rock');
   }
 }
@@ -100,13 +100,13 @@ function groveTree(d, parent, x, z, scale) {
     g = d.group(parent, x, foot, z);
   g.name = FIRST_TREE;
   d.rod(g, [0, 0, 0], [0, 2.3 * scale, 0], 0.17 * scale, SILVER).name = 'First tree trunk';
-  for (const [n, [turn, reach, y, size]] of [
+  for (const [turn, reach, y, size] of [
     [0.3, 0.95, 1.7, 0.85],
     [2.4, 1.05, 1.95, 0.9],
     [4.5, 0.95, 1.8, 0.85],
     [1.4, 0.45, 2.55, 0.95],
     [3.6, 0.4, 2.8, 0.8],
-  ].entries()) {
+  ]) {
     const at = [Math.sin(turn) * reach * scale, y * scale, Math.cos(turn) * reach * scale];
     d.rod(g, [0, (y - 0.7) * scale, 0], at, 0.07 * scale, SILVER);
     d.ball(
@@ -125,7 +125,7 @@ function groveTree(d, parent, x, z, scale) {
         at[1] + 0.52 * scale,
         at[2] + 0.45 * scale,
         0.1 * scale,
-        n % 2 ? AMBER : p.light,
+        p.light,
         'rock',
       ).name = 'First tree seed';
   }
@@ -258,7 +258,7 @@ function terraceCrown(d, g, y, z) {
   ].entries()) {
     d.ball(g, x, y + up, z + dz, [size, size * 0.6, size], p.green, futureShape(d, 'leafy')).name =
       'Terrace tree crown';
-    d.ball(g, x * 1.2, y + up - 0.1, z + dz + 0.5, 0.1, n % 2 ? p.light : AMBER, 'rock').name =
+    d.ball(g, x * 1.2, y + up - 0.1, z + dz + 0.5, 0.1, n % 2 ? p.light : p.flower, 'rock').name =
       'Terrace fruit';
   }
 }
@@ -267,7 +267,7 @@ export const SPRING_FORMS = {
   // The drifting nursery, brought down: a ring of glass rooms on silver stilts.
   receivingDock(d, g, level) {
     const z = -1.6;
-    module(d, g, 0, 1.75, 1.6, 1.4, 1.1);
+    module(d, g, 0, 1.75, 1.6, 1.4, 1.1, 0, p.deep);
     d.box(g, 1.7, 0.1, 1.5, 0, GROUND + 1.14, 1.75, AMBER);
     for (const [x, rz] of nurseryRooms())
       d.rod(g, [x, GROUND, z + rz], [x, NURSERY_BERTH.y - 0.15, z + rz], 0.05, p.deep);
@@ -303,7 +303,7 @@ export const SPRING_FORMS = {
   // then one broad tree. Water climbs past them as mist and comes down the middle as a stair.
   mistTerraces(d, g, level) {
     module(d, g, 0, 2.6, 1.3, 1, 1);
-    d.box(g, 1.4, 0.1, 1.1, 0, GROUND + 1.04, 2.6, AMBER);
+    d.box(g, 1.4, 0.1, 1.1, 0, GROUND + 1.04, 2.6, p.light);
     d.box(g, 2.1, 0.16, 0.62, 0, GROUND + 0.08, 1.62, SILVER);
     d.box(g, 1.9, 0.05, 0.44, 0, GROUND + 0.17, 1.62, p.glass).name = 'Cascade pool';
     for (const [n, step] of TERRACES.entries()) {
@@ -370,7 +370,7 @@ export const SPRING_FORMS = {
     for (const side of [-1, 1]) litWindow(d, g, 0.6, 0.55, side * 1.15, GROUND + 0.95, 0.57);
     airlock(d, g, 0, 0.72, 0.57);
     d.box(g, 0.5, 1.2, 0.5, 1.1, GROUND + 2.3, -1.5, p.shell).name = 'Kitchen chimney';
-    d.box(g, 0.6, 0.12, 0.6, 1.1, GROUND + 2.9, -1.5, p.flower);
+    d.box(g, 0.6, 0.12, 0.6, 1.1, GROUND + 2.9, -1.5, AMBER);
     // The table starts on one side of the path.
     const table = (x, z, length) => {
       d.box(g, length, 0.08, 0.7, x, GROUND + 0.62, z, p.timber).name = 'Long table';
@@ -384,7 +384,7 @@ export const SPRING_FORMS = {
           'cylinder',
           [0.12, 0.05, 0.12],
           [x - length / 2 + 0.35 + n * 0.55, GROUND + 0.69, z + (n % 2 ? 0.17 : -0.17)],
-          n % 3 ? p.shell : p.flower,
+          n % 3 ? p.shell : AMBER,
         );
     };
     table(-2.7, 2.3, 2.9);
@@ -392,13 +392,8 @@ export const SPRING_FORMS = {
       table(2.7, 2.3, 2.9);
       // The bread oven, always warm.
       d.mesh(g, 'cylinder', [0.95, 0.6, 0.95], [3.1, GROUND + 0.3, -1.2], p.shell);
-      d.mesh(
-        g,
-        futureShape(d, 'dome'),
-        [0.95, 0.85, 0.95],
-        [3.1, GROUND + 0.6, -1.2],
-        p.flower,
-      ).name = 'Bread oven';
+      d.mesh(g, futureShape(d, 'dome'), [0.95, 0.85, 0.95], [3.1, GROUND + 0.6, -1.2], AMBER).name =
+        'Bread oven';
       litWindow(d, g, 0.4, 0.3, 3.1, GROUND + 0.78, -0.24);
       bed(d, g, -3.2, -0.9, 1.6, 0.9);
       bed(d, g, -3.2, -2.3, 1.6, 0.9);
@@ -419,7 +414,7 @@ export const SPRING_FORMS = {
           ).name = 'Table light';
         d.rod(g, [side * 1.1, 2.45, 2.3], [side * 4.1, 2.45, 2.3], 0.01, p.deep);
       }
-      orchardTree(d, g, 0.2, -3.7, 1.3, true);
+      orchardTree(d, g, 0.2, -3.7, 1.3);
       orchardTree(d, g, -1.7, -3.6, 1.1);
       planter(d, g, 1.3, 1.1, 0.7);
     }
@@ -440,11 +435,11 @@ export const SPRING_FORMS = {
     }
     if (level >= 3) {
       // A glazed porch, a climbing silver branch and trees of the homes' own.
-      orchardTree(d, g, -4.4, -1.6, 1.4, true);
+      orchardTree(d, g, -4.4, -1.6, 1.4);
       orchardTree(d, g, 4.4, -1.6, 1.4);
       for (const side of [-1, 1]) branch(d, g, [side * 1.55, GROUND, 0.6], side * 0.9, 2.4, 0.9);
       for (const x of [-3.7, -2.9, -2.1, 2.1, 2.9, 3.7])
-        d.ball(g, x, GROUND + 0.46, 1.8, 0.09, p.flower, 'rock').name = 'Pea flower';
+        d.ball(g, x, GROUND + 0.46, 1.8, 0.09, p.light, 'rock').name = 'Pea flower';
       d.box(g, 1.3, 0.14, 0.36, -3.6, 0.42, 2.7, p.timber).name = 'Garden bench';
     }
   },
@@ -551,12 +546,14 @@ export const SPRING_FORMS = {
     }
     if (level >= 3) {
       // The tree that took: half valley apple, half stranger, with its ribbon still on.
-      d.mesh(g, 'cylinder', [0.7, 0.3, 0.7], [-3.6, GROUND + 0.15, 3.5], SILVER);
+      d.mesh(g, 'cylinder', [0.7, 0.3, 0.7], [-3.6, GROUND + 0.15, 3.5], p.roof);
       d.rod(g, [-3.6, GROUND + 0.2, 3.5], [-3.6, 1.5, 3.5], 0.08, p.timber).name = 'Grafted tree';
       d.mesh(g, 'cylinder', [0.12, 0.12, 0.12], [-3.6, 1.1, 3.5], p.flower);
       d.ball(g, -3.88, 1.8, 3.5, [0.5, 0.42, 0.5], p.green, futureShape(d, 'leafy'));
       d.ball(g, -3.3, 1.9, 3.5, [0.46, 0.4, 0.46], p.light, futureShape(d, 'leafy'));
-      for (const x of [-3.9, 3.9]) branch(d, g, [x, GROUND, -1.6], x > 0 ? -2.4 : 2.4, 2.9, 1.1);
+      // Steel stems, like the frame of the second house.
+      for (const x of [-3.9, 3.9])
+        branch(d, g, [x, GROUND, -1.6], x > 0 ? -2.4 : 2.4, 2.9, 1.1, p.light, p.roof);
       lamp(d, g, 1.3, 3.3, GROUND);
     }
   },
@@ -610,7 +607,7 @@ export const SPRING_FORMS = {
           GROUND + 0.42,
           z + Math.cos(a) * reach,
           size,
-          AMBER,
+          p.light,
           'rock',
         );
         seed.name = 'Glowing seed';
@@ -636,7 +633,7 @@ export const SPRING_FORMS = {
       [0.9, -2.8],
       [0.2, -3.7],
     ])
-      d.mesh(g, futureShape(d, 'octagon'), [0.42, 0.08, 0.42], [x, GROUND + 0.04, z], p.roof).name =
+      d.mesh(g, futureShape(d, 'octagon'), [0.42, 0.08, 0.42], [x, GROUND + 0.04, z], SILVER).name =
         'Stepping stone';
     for (const [x, z, s] of [
       [-3.7, 0.6, 0.55],

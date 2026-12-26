@@ -112,7 +112,7 @@ describe.each([
     }
   });
 
-  it('changes every building at every level within nine materials', () => {
+  it('changes every building at every level within eight materials', () => {
     const d = new TownPrimitives();
     try {
       for (const kind of lotsOf(id)) {
@@ -126,7 +126,7 @@ describe.each([
             parts++;
             for (const material of [node.material].flat()) materials.add(material);
           });
-          expect(materials.size, `${kind} level ${level}`).toBeLessThanOrEqual(9);
+          expect(materials.size, `${kind} level ${level}`).toBeLessThanOrEqual(8);
           return parts;
         });
         expect(shapes[1], kind).toBeGreaterThan(shapes[0]);
