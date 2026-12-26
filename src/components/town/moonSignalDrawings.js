@@ -18,6 +18,7 @@ import {
   rect,
   risingDrawing,
 } from './moonRisingDrawings';
+import { starwardDrawing } from './moonStarwardDrawings';
 
 // Front-view drawings of The Quiet Signal's buildings in the Far Rim, as plain shapes in
 // the Moon palette, like the outer ring's (moonRisingDrawings.js). Each is seen from the
@@ -339,7 +340,7 @@ const SIGNAL_FINISHES = {
 
 /** A Moon building's shapes at a level, from whichever era drew it, or null. */
 export const moonDrawing = (kind, level) =>
-  risingDrawing(kind, level) ?? signalDrawing(kind, level);
+  risingDrawing(kind, level) ?? signalDrawing(kind, level) ?? starwardDrawing(kind, level);
 /** A modernized finish's shapes, `{ era, level, behind, front }`, from whichever era adds it. */
 export const moonFinishDrawing = (kind, finish) =>
   finishDrawing(kind, finish) ?? finishDrawing(kind, finish, SIGNAL_FINISHES);

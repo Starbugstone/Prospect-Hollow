@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { inject, nextTick } from 'vue';
+import { SAVE_SCHEMA_VERSION } from '../src/data/saveFormat';
 import { createTown } from '../src/data/town';
 import { KEEP_PROGRESS, UNSAVED, UNSAVED_SESSION } from '../src/composables/usePageReload';
 import { freshProfile } from '../src/stores/campaignStore';
@@ -477,6 +478,44 @@ it('resumes a kept puzzle in the game, and only once the player enters from the 
   expect(location.pathname).toBe('/play');
 });
 
+// The first save after an update rewrites the town in the new format. That is not progress, so
+// it must not cost the player the puzzle that waits on the home page.
+it.each([SAVE_SCHEMA_VERSION - 2, SAVE_SCHEMA_VERSION - 1])(
+  'keeps a waiting puzzle when a format %i town is upgraded and moves to another window',
+  async (format) => {
+    keepPuzzle();
+    const puzzle = townStorage.handoff(),
+      key = townStorage.selectedKey(),
+      saved = JSON.parse(localStorage.getItem(key));
+    // An update can also bring new honours to catch up on.
+    delete saved.honours;
+    localStorage.setItem(key, JSON.stringify({ ...saved, schemaVersion: format }));
+    const upgraded = localStorage.getItem(key);
+    // The update alone writes nothing, so it uploads nothing either and needs no free space.
+    full = true;
+    await reopen('/');
+    expect(campaign.save()).toBe(false);
+    full = false;
+    expect(localStorage.getItem(key)).toBe(upgraded);
+    await giveUp();
+    expect(townStorage.handoff()).toEqual(puzzle);
+    expect(JSON.parse(localStorage.getItem(key)).schemaVersion).toBe(SAVE_SCHEMA_VERSION);
+    await reopen('/play');
+    expect(game).toMatchObject({ sessionActive: true, moves: 7 });
+  },
+);
+
+it('still drops a waiting puzzle once the town spends or earns without it', async () => {
+  keepPuzzle();
+  const key = townStorage.selectedKey(),
+    saved = JSON.parse(localStorage.getItem(key));
+  localStorage.setItem(key, JSON.stringify({ ...saved, schemaVersion: SAVE_SCHEMA_VERSION - 1 }));
+  await reopen('/');
+  campaign.town.coins += 50;
+  expect(campaign.save()).toBe(true);
+  expect(townStorage.handoff()).toBeNull();
+});
+
 // "Play here instead": this window gives the town up, and the other one opens it.
 const giveUp = () => shell.prepareHandoff(townStorage.selectedKey(), () => {});
 const earnIncome = () => {
@@ -510,7 +549,6 @@ it.each([
 });
 
 it('gives up a town that a cloud refresh replaced with a newer version’s save', async () => {
-  const { SAVE_SCHEMA_VERSION } = await import('../src/data/saveFormat');
   const { syncNow } = await import('../src/services/cloudProfile');
   const newer = remote(2, 20);
   cloudTown = { ...newer, profile: { ...newer.profile, schemaVersion: SAVE_SCHEMA_VERSION + 1 } };
@@ -525,7 +563,6 @@ it('gives up a town that a cloud refresh replaced with a newer version’s save'
 describe.each(['a newer version saved', 'that could not be read'])('a town %s', (cause) => {
   let key, kept;
   beforeEach(async () => {
-    const { SAVE_SCHEMA_VERSION } = await import('../src/data/saveFormat');
     key = townStorage.selectedKey();
     kept =
       cause === 'that could not be read'

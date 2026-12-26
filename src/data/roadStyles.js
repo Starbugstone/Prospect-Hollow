@@ -121,6 +121,26 @@ const ROAD_STYLES = Object.freeze(
         crossing: 'pavers',
         crossingColor: '#56648a',
       },
+      // The Starward Passage: pale stone with two copper rails and night-blue crossings.
+      'compass-lane': {
+        color: '#aaa49b',
+        edge: '#efe8da',
+        line: 'dash',
+        paint: '#e8b84a',
+        inlay: '#b8734a',
+        crossing: 'pavers',
+        crossingColor: '#3f5080',
+      },
+      // The Returning Spring: a soft grey-green lane with leaf-green rails and amber pavers.
+      'leaf-lane': {
+        color: '#a3aa9c',
+        edge: '#ecefe2',
+        line: 'dash',
+        paint: '#f1eee0',
+        inlay: '#8fb58a',
+        crossing: 'pavers',
+        crossingColor: '#cfa35c',
+      },
       'glow-lane': {
         color: '#a2aba6',
         edge: '#dcd6c4',

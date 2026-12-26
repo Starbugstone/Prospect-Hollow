@@ -93,10 +93,16 @@ export function createPuzzleKeeper({
 // opens a kept one by itself, the player does by entering the game (appRoute.js). One handed
 // over from another window was asked for, so it opens anywhere. A kept one that no longer fits the save (the town was
 // corrected or played elsewhere since) is dropped: it must never stop the town from opening.
-export function restorePuzzle(game, { inGame = true, store = townStorage } = {}) {
+export function restorePuzzle(
+  game,
+  { inGame = true, store = townStorage, profile = () => useCampaignStore().profile() } = {},
+) {
   const puzzle = store.handoff();
   if (!puzzle) return true;
-  if (puzzle.kept && !inGame) return false;
+  if (puzzle.kept && !inGame) {
+    store.noteLoaded(profile());
+    return false;
+  }
   try {
     game.restoreHandoff(puzzle);
   } catch (error) {

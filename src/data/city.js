@@ -652,6 +652,188 @@ const signalBuildings = [
 }));
 for (const building of signalBuildings) CITY_FAMILIES[building.kind] = building.family;
 
+// The Starward Passage: Departure Sound, a harbour in the highlands east of the crater, built
+// round the cradle The Wayfarer leaves from.
+const passageBuildings = [
+  {
+    id: 'chartHouse',
+    name: 'Chart house',
+    shortName: 'Chart house',
+    purpose: 'Where the stone’s map is read, one named star at a time',
+    family: 'research',
+    effects: { visitors: 2, comfort: 2 },
+  },
+  {
+    id: 'condenserField',
+    name: 'Condenser field',
+    shortName: 'Condensers',
+    purpose: 'Copper fins that gather the night’s frost for the harbour',
+    family: 'water',
+    effects: { water: 16, comfort: 1 },
+  },
+  {
+    id: 'provisionGardens',
+    name: 'Provision gardens',
+    shortName: 'Provisions',
+    purpose: 'Food for the harbour, and stores packed for a long voyage',
+    family: 'farm',
+    effects: { food: 16, comfort: 1 },
+  },
+  {
+    id: 'navigatorsRow',
+    name: 'Navigators’ row',
+    shortName: 'Navigators’ row',
+    purpose: 'Tall houses with a star deck on every roof',
+    family: 'residence',
+    effects: { housing: 6, comfort: 1 },
+    unlock: [{ id: 'chartHouse', level: 1 }],
+  },
+  {
+    id: 'sailLoft',
+    name: 'Sail loft',
+    shortName: 'Sail loft',
+    purpose: 'Gold sails, thin as breath, sewn and folded by hand',
+    family: 'depot',
+    effects: { visitors: 2, comfort: 2 },
+    unlock: [
+      { id: 'chartHouse', level: 1 },
+      { id: 'provisionGardens', level: 1 },
+    ],
+  },
+  {
+    id: 'departureBerth',
+    name: 'Departure berth',
+    shortName: 'Berth',
+    purpose: 'The cradle where The Wayfarer is built, and where its light is kept',
+    family: 'culture',
+    effects: { visitors: 6, comfort: 3 },
+    unlock: [
+      { id: 'sailLoft', level: 2 },
+      { id: 'navigatorsRow', level: 1 },
+    ],
+  },
+  {
+    id: 'kiteObservatory',
+    name: 'Kite observatory',
+    shortName: 'Kites',
+    purpose: 'Instruments flown on long lines, up where the view is clearest',
+    family: 'park',
+    effects: { comfort: 3 },
+    requiredForEraCompletion: false,
+    unlock: [
+      { id: 'chartHouse', level: 2 },
+      { id: 'condenserField', level: 1 },
+    ],
+  },
+].map(({ id, ...building }) => ({
+  id,
+  kind: id,
+  introducedEra: 'starward-passage',
+  color: '#c08a5a',
+  settlement: MOON_SETTLEMENT,
+  // The harbour road opens once New Hollow has sent its answer.
+  unlock: [{ id: 'signalTerrace', level: 3 }],
+  ...building,
+}));
+for (const building of passageBuildings) CITY_FAMILIES[building.kind] = building.family;
+
+// The Returning Spring: Glasswater Vale, terraces and greenhouses round the First Grove, for
+// the seeds The Wayfarer brought home.
+const springBuildings = [
+  {
+    id: 'receivingDock',
+    name: 'Receiving dock',
+    shortName: 'Dock',
+    purpose: 'Where the drifting nursery was brought down and gently opened',
+    family: 'depot',
+    effects: { visitors: 4, comfort: 1 },
+  },
+  {
+    id: 'mistTerraces',
+    name: 'Mist terraces',
+    shortName: 'Mist terraces',
+    purpose: 'Water that climbs as mist and comes down as rain',
+    family: 'water',
+    effects: { water: 18, comfort: 1 },
+  },
+  {
+    id: 'seedKitchen',
+    name: 'Seed kitchen',
+    shortName: 'Seed kitchen',
+    purpose: 'Bread, soup and one long table for everyone who digs',
+    family: 'farm',
+    effects: { food: 18, comfort: 1 },
+  },
+  {
+    id: 'gardenHomes',
+    name: 'Garden homes',
+    shortName: 'Garden homes',
+    purpose: 'Amber roofs, and a garden bed under every window',
+    family: 'residence',
+    effects: { housing: 6, comfort: 2 },
+    unlock: [{ id: 'receivingDock', level: 1 }],
+  },
+  {
+    id: 'seedArchive',
+    name: 'Seed archive',
+    shortName: 'Archive',
+    purpose: 'Every seed has a drawer, a drawing and somebody who looks in on it',
+    family: 'research',
+    effects: { visitors: 2, comfort: 2 },
+    unlock: [
+      { id: 'receivingDock', level: 1 },
+      { id: 'mistTerraces', level: 1 },
+    ],
+  },
+  {
+    id: 'graftingHall',
+    name: 'Grafting hall',
+    shortName: 'Grafting hall',
+    purpose: 'Where a valley branch and a stranger’s learn to grow as one',
+    family: 'civic',
+    effects: { visitors: 2, comfort: 2 },
+    unlock: [
+      { id: 'seedArchive', level: 1 },
+      { id: 'seedKitchen', level: 1 },
+    ],
+  },
+  {
+    id: 'firstGrove',
+    name: 'First grove',
+    shortName: 'First grove',
+    purpose: 'One tree from a very long way off, and room round it for more',
+    family: 'culture',
+    effects: { visitors: 4, comfort: 3 },
+    unlock: [
+      { id: 'graftingHall', level: 2 },
+      { id: 'gardenHomes', level: 2 },
+    ],
+  },
+  {
+    id: 'fireflyWalk',
+    name: 'Firefly walk',
+    shortName: 'Firefly walk',
+    purpose: 'A path to take slowly, after the lamps go out',
+    family: 'park',
+    effects: { comfort: 3 },
+    requiredForEraCompletion: false,
+    unlock: [
+      { id: 'mistTerraces', level: 2 },
+      { id: 'seedKitchen', level: 2 },
+    ],
+  },
+].map(({ id, ...building }) => ({
+  id,
+  kind: id,
+  introducedEra: 'returning-spring',
+  color: '#7fa86f',
+  settlement: MOON_SETTLEMENT,
+  // The vale opens once The Wayfarer has left, and come home.
+  unlock: [{ id: 'departureBerth', level: 3 }],
+  ...building,
+}));
+for (const building of springBuildings) CITY_FAMILIES[building.kind] = building.family;
+
 // Each level's benefit line follows the building's effects, so a balance change
 // can never leave an outdated number in the text.
 export function cityBenefit({ housing, visitors, food, water, comfort }, level) {
@@ -910,6 +1092,8 @@ export const CITY_BUILDINGS = [
   ...twinBuildings,
   ...risingBuildings,
   ...signalBuildings,
+  ...passageBuildings,
+  ...springBuildings,
 ].map((building) => ({
   ...building,
   stages: [

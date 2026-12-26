@@ -79,6 +79,8 @@ it('orders rebuilding after Electric and before cars, with two saved, idempotent
     'twin-hollows',
     'hollow-rising',
     'quiet-signal',
+    'starward-passage',
+    'returning-spring',
   ]);
   for (const from of ['industrial', 'motor-age']) {
     let c = useCampaignStore();

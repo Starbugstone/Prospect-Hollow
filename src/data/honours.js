@@ -23,7 +23,7 @@ import { PERSONAL_AREAS } from './townLandmarks';
 // The saved block's shape and the catch-up generation: saves from an older generation
 // are re-evaluated once on load. It is not a requirement version (see `version` on a
 // rank) and a new rank or family raises it so existing saves earn what they prove.
-export const HONOURS_VERSION = 10;
+export const HONOURS_VERSION = 11;
 // Ranks in ladder order. A family may stop early; new ranks only ever append.
 export const RANK_METALS = Object.freeze(['bronze', 'silver', 'gold', 'diamond', 'starlight']);
 const METAL_DIFFICULTY = Object.freeze({
@@ -309,6 +309,10 @@ export const NON_MILESTONE_ERAS = Object.freeze([
   'hollow-rising',
   // The Far Rim has its own family, Far Rim Listener.
   'quiet-signal',
+  // Departure Sound and Glasswater Vale have their own families: Passage Builder and Keeper
+  // of Spring.
+  'starward-passage',
+  'returning-spring',
 ]);
 // Fixed membership is part of a shipped measure. Future content extends the
 // collection through another rank/family, never by silently changing these lists.
@@ -352,6 +356,27 @@ const FAR_RIM_HONOUR_BUILDINGS = Object.freeze([
   'signalTerrace',
   'patternGarden',
 ]);
+// The Starward Passage's buildings round Departure Sound, and The Returning Spring's in
+// Glasswater Vale. Two more fixed lists.
+const PASSAGE_HONOUR_BUILDINGS = Object.freeze([
+  'chartHouse',
+  'condenserField',
+  'provisionGardens',
+  'sailLoft',
+  'navigatorsRow',
+  'kiteObservatory',
+  'departureBerth',
+]);
+const SPRING_HONOUR_BUILDINGS = Object.freeze([
+  'receivingDock',
+  'mistTerraces',
+  'seedKitchen',
+  'seedArchive',
+  'graftingHall',
+  'gardenHomes',
+  'fireflyWalk',
+  'firstGrove',
+]);
 // Building and monument ladders. Bronze asks for one, in the singular (`first`).
 const ladder = (goals, since, first) =>
   goals.map((goal, index) => ({
@@ -373,6 +398,9 @@ const HONOUR_MONUMENT_SITES = Object.freeze([
   'moonstone-garden',
   'moonrock-court',
 ]);
+// The monument sites of the two eras after The Quiet Signal: a list of their own, since
+// Landmark Patron's is fixed.
+const HORIZON_HONOUR_SITES = Object.freeze(['mariners-reach', 'garden-of-departures']);
 // Commissioner's sites, fixed when it shipped. A later commission joins a new rank whose
 // own measure lists every site so far, never this list.
 const COMMISSION_HONOUR_SITES = Object.freeze(['earthlight-conservatory', 'homecoming-commons']);
@@ -875,6 +903,44 @@ export function honourFamilies({
       }),
     },
     {
+      id: 'starward-passage',
+      tab: 'town',
+      name: 'Passage Builder',
+      art: { image: '/art/rewards/moon-homestead.svg' },
+      measure: {
+        kind: 'buildingLevels',
+        settlement: 'moon',
+        buildings: PASSAGE_HONOUR_BUILDINGS,
+      },
+      requirement: 'Complete {goal} building levels at Departure Sound.',
+      popup: '{goal} Departure Sound building levels completed',
+      progress: '{value} / {goal} Departure Sound building levels',
+      ranks: ladder([1, 9, 18], 11, {
+        requirement: 'Complete a building level at Departure Sound.',
+        popup: 'Your first Departure Sound building level is complete',
+        progress: '{value} / {goal} Departure Sound building level',
+      }),
+    },
+    {
+      id: 'returning-spring',
+      tab: 'town',
+      name: 'Keeper of Spring',
+      art: { image: '/art/rewards/moon-homestead.svg' },
+      measure: {
+        kind: 'buildingLevels',
+        settlement: 'moon',
+        buildings: SPRING_HONOUR_BUILDINGS,
+      },
+      requirement: 'Complete {goal} building levels in Glasswater Vale.',
+      popup: '{goal} Glasswater Vale building levels completed',
+      progress: '{value} / {goal} Glasswater Vale building levels',
+      ranks: ladder([1, 12, 21], 11, {
+        requirement: 'Complete a building level in Glasswater Vale.',
+        popup: 'Your first Glasswater Vale building level is complete',
+        progress: '{value} / {goal} Glasswater Vale building level',
+      }),
+    },
+    {
       id: 'saucer-welcome',
       tab: 'town',
       name: 'Shuttle Host',
@@ -912,6 +978,21 @@ export function honourFamilies({
         requirement: 'Sponsor a monument at any of the listed sites.',
         popup: 'Your first monument site is sponsored',
         progress: '{value} / {goal} monument site sponsored',
+      }),
+    },
+    {
+      id: 'two-horizons',
+      tab: 'town',
+      name: 'Two Horizons',
+      art: { image: '/art/rewards/monument.svg' },
+      measure: { kind: 'landmarks', areas: HORIZON_HONOUR_SITES },
+      requirement: 'Sponsor monuments at both Mariners’ Reach and the Garden of Departures.',
+      popup: 'Mariners’ Reach and the Garden of Departures sponsored',
+      progress: '{value} / {goal} horizon sites sponsored',
+      ranks: ladder([1, 2], 11, {
+        requirement: 'Sponsor a monument at Mariners’ Reach or the Garden of Departures.',
+        popup: 'Your first horizon monument is sponsored',
+        progress: '{value} / {goal} horizon site sponsored',
       }),
     },
     {

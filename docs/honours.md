@@ -996,3 +996,21 @@ Starbridges get no family: like portals they are tools, charged but never consum
 (`NON_MASTERY_ELEMENTS`). Trail Surveyor (75 of 57, 1.32), Topaz (1.20), Amethyst (1.37) and Moonstone (1.29) keep their tops.
 Gems per campaign add the 546-level figures above, six seeds of levels 547–606 and thirty of
 607–690. They are estimates from normal play; continuous play counts too and shortens them.
+
+## The Starward Passage and The Returning Spring: generation 11 (2026-12-26)
+
+`HONOURS_VERSION` rises from 10 to 11. Shipped goals are unchanged and everything below has
+`since: 11`, so an existing save catches up once.
+
+| Content                                      | Decision                                                                |
+| -------------------------------------------- | ----------------------------------------------------------------------- |
+| Departure Sound, seven buildings             | **Passage Builder**: 1 / 9 / 18 of 21 levels                            |
+| Glasswater Vale, eight buildings             | **Keeper of Spring**: 1 / 12 / 21 of 24 levels                          |
+| Mariners' Reach and the Garden of Departures | **Two Horizons**: sponsor one, then both                                |
+| Both eras as era milestones                  | `NON_MILESTONE_ERAS`: Through the Ages still ends on Two Towns, One Sky |
+| The three milestone scenes                   | No honour: they mark a building level the families already count        |
+
+Each family reads a fixed list, so a later building never changes it. Gold in both building
+families is what the required buildings alone earn: 18 without the Kite Observatory, 21 without
+the Firefly Walk. Two Horizons counts a site once its first stage is paid, as Landmark Patron
+does; that family's own list shipped fixed, so these sites never join it.

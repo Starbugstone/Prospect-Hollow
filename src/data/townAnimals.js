@@ -94,6 +94,8 @@ export const TOWN_ANIMALS = {
     idle: 'pecking',
     flying: true,
   },
+  // The bird with the longest journey of all, home for the season.
+  tern: { name: 'Passage tern', speed: 4.5, radius: 0.55, rest: 7, idle: 'pecking', flying: true },
   duck: {
     name: 'Millpond duck',
     speed: 0.4,
@@ -182,6 +184,17 @@ export const TOWN_ANIMALS = {
     seed: 457,
     home: [-6, 28],
   },
+  sheep: {
+    name: 'Spring sheep',
+    speed: 0.5,
+    radius: 0.7,
+    height: 1.1,
+    rest: 8,
+    idle: 'foraging',
+    model: 'garden',
+    seed: 463,
+    home: [-20, 29],
+  },
   willowkin: {
     name: 'Willowkin sapling',
     speed: 0.5,
@@ -269,6 +282,24 @@ export const ANIMAL_LOOKS = {
     { form: 'owl', coat: '#a9855c', light: '#7d6040', neck: '#ecdcc0', size: 1 },
     { form: 'owl', coat: '#e9e2d2', light: '#c9b592', neck: '#f6f1e6', size: 0.96 },
   ],
+  tern: [
+    {
+      form: 'tern',
+      coat: '#f6f4ee',
+      light: '#c3ccd3',
+      neck: '#f6f4ee',
+      dark: '#2f3338',
+      size: 0.94,
+    },
+    {
+      form: 'tern',
+      coat: '#ece9e1',
+      light: '#a9b4bd',
+      neck: '#ece9e1',
+      dark: '#3b3f45',
+      size: 0.88,
+    },
+  ],
   duck: [
     { coat: '#a98863', light: '#e3d5b8', dark: '#3f7358', size: 1 },
     { coat: '#b89a72', light: '#e8dcc2', dark: '#8f7353', size: 0.94 },
@@ -310,6 +341,12 @@ export const ANIMAL_LOOKS = {
   lynx: [
     { coat: '#c2a47c', light: '#efe4cc', dark: '#5a4636', size: 1 },
     { coat: '#a9a69c', light: '#ecebe4', dark: '#4b4a46', size: 0.94 },
+  ],
+  sheep: [
+    { coat: '#f1ebdc', light: '#fbf7ec', dark: '#4a443d', size: 1 },
+    { form: 'ram', coat: '#ddd0b6', light: '#efe6d2', dark: '#7a634b', size: 1 },
+    { form: 'lamb', coat: '#f8f4ea', light: '#ffffff', dark: '#e6d6c4', size: 0.68 },
+    { coat: '#6b5a4a', light: '#8a7762', dark: '#332d28', size: 0.95 },
   ],
   bluebird: [
     { coat: '#7296ad', light: '#e8dfc8', size: 1 },
@@ -368,6 +405,8 @@ export const WILLOWKIN_KEEPSAKES = {
   twin: 'twinLights',
   tramline: 'cap',
   listening: 'longScarf',
+  wayfarer: 'spyglass',
+  gardener: 'seedling',
 };
 
 // The space-helmet easter egg debuts on the village dog in Tomorrow City and moves
@@ -398,6 +437,7 @@ export const SPACE_HELMET = {
     'swan',
     'goat',
     'lynx',
+    'sheep',
   ],
   // Suit colors for wearers whose own coat would hide the white suit.
   suits: {
@@ -406,6 +446,7 @@ export const SPACE_HELMET = {
     crane: '#e5873a',
     swan: '#e5873a',
     goat: '#e5873a',
+    sheep: '#e5873a',
   },
   // Finding the wearer pays this share of an hour of saloon takings: a full hour in the
   // owner's own town, half an hour to a visitor's own town.
@@ -462,6 +503,8 @@ const moonTown = joinedBy(starTown, 'crane');
 const twinTown = joinedBy(moonTown, 'swan');
 const tramTown = joinedBy(twinTown, 'goat');
 const signalTown = joinedBy(tramTown, 'lynx');
+const passageTown = joinedBy(signalTown, 'tern', 271);
+const springTown = joinedBy(passageTown, 'sheep');
 export const TOWN_FAUNA = {
   standard,
   meadow,
@@ -481,6 +524,8 @@ export const TOWN_FAUNA = {
   'twin-town': twinTown,
   'tram-town': tramTown,
   'signal-town': signalTown,
+  'passage-town': passageTown,
+  'spring-town': springTown,
 };
 export const townFauna = (profile) =>
   Object.hasOwn(TOWN_FAUNA, profile?.wildlife) ? TOWN_FAUNA[profile.wildlife] : TOWN_FAUNA.standard;

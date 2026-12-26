@@ -15,30 +15,31 @@ export const HOLLOWBORN_LANDMARK_FORMS = ['silverbough-grove', 'first-bell', 'mo
 const TAU = Math.PI * 2;
 // The top of the square's shared octagonal deck, where every design stands. It sits just
 // above the public path's head, so the path tucks under the deck's back edge.
-const DECK = 0.3;
+export const DECK = 0.3;
 
 // The square is small and seen from afar, so it draws with lean parts: six-sided open rods,
-// faceted stones, low hoops and eight-sided peaks keep every level within the budget.
-function rod(d, g, a, b, radius, colour) {
+// faceted stones, low hoops and eight-sided peaks keep every level within the budget. The
+// later moonstone sites (MoonStarwardLandmarks.js) are built from the same parts.
+export function rod(d, g, a, b, radius, colour) {
   const mesh = d.rod(g, a, b, radius, colour);
   mesh.geometry = d.geometries['hollowborn-rod'] ??= new CylinderGeometry(1, 1, 1, 6, 1, true);
   return mesh;
 }
 /** A flat hoop of radius 1 about +z, like the shared ring, with fewer facets. */
-function hoop(d) {
+export function hoop(d) {
   d.geometries['hollowborn-hoop'] ??= new TorusGeometry(1, 0.13, 3, 16);
   return 'hollowborn-hoop';
 }
 // A pointed roof: an eight-sided peak standing on `y`.
-function peak(d, g, radius, height, y, colour) {
+export function peak(d, g, radius, height, y, colour) {
   return d.mesh(g, futureShape(d, 'peak'), [radius, height, radius], [0, y, 0], colour);
 }
 
 /** An octagonal slab, a corner toward the front like every Moon parcel. */
-function octagon(d, g, radius, height, y, colour) {
+export function octagon(d, g, radius, height, y, colour) {
   return d.mesh(g, futureShape(d, 'octagon'), [radius, height, radius], [0, y, 0], colour);
 }
-function crystal(d, g, x, y, z, width, height, colour) {
+export function crystal(d, g, x, y, z, width, height, colour) {
   return d.ball(g, x, y, z, [width, height, width], colour, 'rock');
 }
 function lamp(d, g, x, z, height, colour) {
@@ -46,14 +47,14 @@ function lamp(d, g, x, z, height, colour) {
   return crystal(d, g, x, DECK + height + 0.14, z, 0.13, 0.2, colour);
 }
 // Low lamps round the deck's edge, the front left open for whoever walks up.
-function lampRing(d, g, radius, height, colour, count = 8) {
+export function lampRing(d, g, radius, height, colour, count = 8) {
   for (let n = 0; n < count; n++) {
     const a = (n + 0.5) * (TAU / count);
     if (Math.cos(a) > 0.8) continue;
     lamp(d, g, Math.sin(a) * radius, Math.cos(a) * radius, height, colour);
   }
 }
-function bench(d, g, x, z, turn) {
+export function bench(d, g, x, z, turn) {
   const seat = d.group(g, x, DECK, z);
   seat.rotation.y = turn;
   d.box(seat, 1.5, 0.12, 0.42, 0, 0.42, 0, SHELL);

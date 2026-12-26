@@ -2,10 +2,10 @@
 
 Start a fresh runner stack and pass doctor. Run
 `bash scripts/verify-gameplay.sh run "$RUN" moon-labels`. The runner sets
-`PH_MOON_ERA=quiet-signal` for `testing/browser/moon-labels.cjs`.
+`PH_MOON_ERA=returning-spring` for `testing/browser/moon-labels.cjs`.
 
 The intercepted `/moon-label-test` mounts the real Moon view with a developed
-Quiet Signal town. The check first runs in WebGL, then switches the component to
+Returning Spring town. The check first runs in WebGL, then switches the component to
 its SVG path.
 
 1. At 1440 × 900, 900 × 360 and 375 × 740, verify that visible labels are on

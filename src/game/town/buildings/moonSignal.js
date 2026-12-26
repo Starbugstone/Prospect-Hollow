@@ -1,8 +1,17 @@
-import { MeshBasicMaterial } from 'three';
 import { MOON_PALETTE as p } from '../../../data/futureArchitecture';
 import { MOON_DISTRICTS, moonLotPose } from '../../../data/moonSettlement';
 import { futureShape } from './futureShapes';
-import { dome, gable, habitatGlass, habitatRim, lamp, module, willowkinTree } from './moonKit';
+import {
+  dome,
+  gable,
+  habitatGlass,
+  habitatRim,
+  lamp,
+  litWindow,
+  module,
+  moves,
+  willowkinTree,
+} from './moonKit';
 import { GROUND, dish, glassVault, planter } from './moonRising';
 
 // The Quiet Signal: the Far Rim's buildings, gathered round the Quiet Stone. Local +z is
@@ -16,26 +25,6 @@ const PULSE_LENGTH = 6;
 export function signalPulse(time) {
   const phase = ((time % SIGNAL_PULSE) + SIGNAL_PULSE) % SIGNAL_PULSE;
   return phase < PULSE_LENGTH ? Math.sin((phase / PULSE_LENGTH) * Math.PI) : 0;
-}
-/**
- * Marks `node` as moving: it stays out of the settlement's merged mesh, and the Moon scene
- * calls `motion(time)` each frame (time 0 is its pose at rest, used with reduced motion).
- */
-function moves(node, motion) {
-  node.userData.animated = true;
-  node.userData.moonMotion = motion;
-  motion(0);
-  return node;
-}
-/** A window with the lamp on behind it: unlit, so it glows on a wall the sun never reaches. */
-function litWindow(d, g, w, h, x, y, z) {
-  const key = 'moon-lit-window';
-  if (!d.materials.has(key)) d.materials.set(key, new MeshBasicMaterial({ color: '#ffd98a' }));
-  const pane = d.box(g, w, h, 0.05, x, y, z, p.light);
-  pane.material = d.materials.get(key);
-  pane.castShadow = false;
-  pane.name = 'Lit window';
-  return pane;
 }
 /** A dish that follows the stone: it sweeps slowly a little either side of `turn`. */
 function trackingDish(d, g, x, y, z, radius, turn, phase = 0) {

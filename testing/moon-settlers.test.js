@@ -111,13 +111,27 @@ describe.each(Object.entries(LAYOUTS))('settler routes with %s', (_, levels) => 
   });
 
   it('keeps off every pad except the two it connects', () => {
+    // Routes share most of their legs along the roads, so each leg is walked once.
+    const lots = Object.entries(MOON_LOTS).map(([id, [x, z]]) => [id, x, z, moonPadRadius(id)]);
+    const legs = new Map();
+    const padsOn = (a, b) => {
+      const key = [a, b].flat().join();
+      if (!legs.has(key)) {
+        const points = [...sampled([a, b])];
+        const over = ([, lx, lz, r]) => points.some(([x, z]) => Math.hypot(x - lx, z - lz) <= r);
+        legs.set(
+          key,
+          lots.filter(over).map(([id]) => id),
+        );
+      }
+      return legs.get(key);
+    };
     const crossings = [];
     for (const [from, to] of pairs) {
-      const route = moonSettlerRoute(from, to);
-      const others = Object.entries(MOON_LOTS).filter(([id]) => id !== from.id && id !== to.id);
-      for (const [x, z] of sampled(route.points))
-        for (const [id, [lx, lz]] of others)
-          if (Math.hypot(x - lx, z - lz) <= moonPadRadius(id))
+      const { points } = moonSettlerRoute(from, to);
+      for (let n = 1; n < points.length; n++)
+        for (const id of padsOn(points[n - 1], points[n]))
+          if (id !== from.id && id !== to.id)
             crossings.push(`${from.id} to ${to.id} crosses ${id}`);
     }
     expect([...new Set(crossings)]).toEqual([]);
@@ -173,8 +187,10 @@ describe.each(Object.entries(LAYOUTS))('settler routes with %s', (_, levels) => 
       }
       expect(problems, `settler ${n}`).toEqual([]);
       // Out and in for each of the six walks of the day (one may straddle the loop seam).
-      expect(changes).toBeGreaterThanOrEqual(11);
-      expect(changes).toBeLessThanOrEqual(12);
+      // An open gathering place is stood at, not entered: no door there and back.
+      const doors = 12 - 2 * plan.segments.filter(({ stand }) => stand).length;
+      expect(changes).toBeGreaterThanOrEqual(doors - 1);
+      expect(changes).toBeLessThanOrEqual(doors);
     }
   });
 

@@ -120,7 +120,7 @@ run_journeys() {
       moon-input) script=moon-input.cjs ;;
       moon-labels)
         script=moon-labels.cjs
-        browser_options=(-e PH_MOON_ERA=quiet-signal -e PH_SCREENSHOT_DIR=/app/output/playwright/moon-labels)
+        browser_options=(-e PH_MOON_ERA=returning-spring -e PH_SCREENSHOT_DIR=/app/output/playwright/moon-labels)
         ;;
       moonstones) script=moonstone-resource.cjs ;;
       cinematics) script=cinematic-terrain.cjs ;;

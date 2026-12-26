@@ -368,6 +368,26 @@
           </section>
         </div>
         <section
+          v-if="greatDays.length"
+          class="town-story-letters town-great-days"
+          aria-labelledby="town-great-days-heading"
+        >
+          <h2 id="town-great-days-heading">{{ t('Great days of New Hollow') }}</h2>
+          <ul>
+            <li v-for="scene in greatDays" :key="scene.id">
+              <p>{{ t(scene.title) }}</p>
+              <button
+                class="town-secondary"
+                :aria-label="t('Watch again: {scene}', { scene: t(scene.title) })"
+                :disabled="!!playingRaid"
+                @click="replayGreatDay(scene)"
+              >
+                {{ t('Watch again') }}
+              </button>
+            </li>
+          </ul>
+        </section>
+        <section
           v-if="valleyLetters.length"
           class="town-story-letters"
           aria-labelledby="town-valley-letters-heading"
@@ -701,6 +721,7 @@ import TownSettlementNotice from './TownSettlementNotice.vue';
 import {
   acknowledgementKey,
   eraSettlement,
+  eventSettlement,
   placeSettlement,
   presentedTown,
   townEventStage,
@@ -732,7 +753,11 @@ import TownGuestbook from './TownGuestbook.vue';
 import TownVisitorNotice from './TownVisitorNotice.vue';
 import { useTownVisitors } from '../../composables/useTownVisitors';
 import TownPresentationCinematic from './TownPresentationCinematic.vue';
-import { monumentPresentation, pendingPresentation } from '../../data/townPresentations';
+import {
+  monumentPresentation,
+  pendingPresentation,
+  replayablePresentations,
+} from '../../data/townPresentations';
 
 import { motorTraffic, modernTransport } from '../../game/town/TownEvolution';
 import { civicIncident } from '../../data/townEvents';
@@ -789,6 +814,7 @@ import TownMoonstoneBalance from './TownMoonstoneBalance.vue';
 import { commissionFor, commissionLetters, commissionStatus } from '../../data/commissions';
 import { moonLetters } from '../../data/moonSettlement';
 import { signalLetters } from '../../data/quietSignal';
+import { starwardLetters } from '../../data/starward';
 import TownCommissionGoal from './TownCommissionGoal.vue';
 import TownNextStep from './TownNextStep.vue';
 import TownBuildRow from './TownBuildRow.vue';
@@ -1057,6 +1083,14 @@ function replayUnveiling(id) {
   if (area && !monumentWork(town.value, area))
     showMonument(id, Math.min(areaStage(town.value, area), areaMaximum(town.value, area)));
 }
+// A milestone already seen plays again from the Story tab, on its own settlement's map. It
+// touches no receipt: like a replayed unveiling, it is only shown.
+const greatDays = computed(() => replayablePresentations(eventTown.value));
+function replayGreatDay(definition) {
+  closeDialog();
+  monumentShow.value = { definition: { ...definition }, serial: `replay-${++monumentShows}` };
+  nextTick(() => townScene.value?.showSettlement(eventSettlement(definition)));
+}
 const monumentSites = computed(() =>
   [
     ...PERSONAL_AREAS.filter((area) => commissionFor(area.id)),
@@ -1093,8 +1127,12 @@ const monumentSites = computed(() =>
     }),
 );
 // Each Moon building sends one letter home; the Story tab keeps them.
-// New Hollow's letters, then the Far Rim's story in the order it unfolds.
-const newHollowLetters = computed(() => [...moonLetters(town.value), ...signalLetters(town.value)]);
+// New Hollow's letters, then the Far Rim's, the harbour's and the Vale's story as it unfolds.
+const newHollowLetters = computed(() => [
+  ...moonLetters(town.value),
+  ...signalLetters(town.value),
+  ...starwardLetters(town.value),
+]);
 const valleyLetters = computed(() => commissionLetters(town.value, HOME_SETTLEMENT));
 // The Build tab names the locked site that opens soonest.
 const nextMonumentSite = computed(() => nextAreaToOpen(town.value));
@@ -1445,9 +1483,13 @@ const { playRaidCue } = useTownAudio(() => ({
       const work = monumentWork(town.value, area);
       return work && !work.ready;
     }),
-  // A monument's unveiling replaces the village music with its own fanfare.
+  // An unveiling and the Moon's milestones replace the village music with the fanfare.
   fanfare:
-    openingPresentation.value?.id === 'monument-unveiling' ? monumentShow.value?.serial : null,
+    openingPresentation.value?.id === 'monument-unveiling'
+      ? monumentShow.value?.serial
+      : openingPresentation.value?.fanfare
+        ? openingPresentation.value.id
+        : null,
   // Builds from the build list swap silently.
   buildCue: construction.value?.instant ? null : construction.value?.serial,
   stable: town.value.buildings.stable > 0 && !motorTraffic(town.value),

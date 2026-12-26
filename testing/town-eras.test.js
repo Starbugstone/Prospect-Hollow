@@ -384,6 +384,8 @@ describe('Two eras and explicit modernization', () => {
       'twin-hollows',
       'hollow-rising',
       'quiet-signal',
+      'starward-passage',
+      'returning-spring',
     ]);
   });
   it('saves the transition before presenting it and cannot advance twice across reload', () => {

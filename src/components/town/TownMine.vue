@@ -158,6 +158,27 @@
           :fill="SIGNAL_LIGHT"
         />
       </g>
+      <g v-if="profile.portal === 'compass-arch'">
+        <path d="M-62-38 0-64 62-38Z" :fill="future.twin.roof" />
+        <path d="M0-62v-6" :stroke="future.twin.deep" stroke-width="3" />
+        <circle cy="-87" r="18" :fill="SIGNAL_NAVY" :stroke="PASSAGE_COPPER" stroke-width="4" />
+        <path d="M0-101v28M-14-87h28" :stroke="future.twin.light" stroke-width="2.5" />
+        <path d="M-9-76-3-90 9-98 3-84Z" :fill="future.twin.shell" />
+      </g>
+      <g v-if="profile.portal === 'leaf-arch'">
+        <path d="M-62-38 0-64 62-38Z" :fill="future.twin.roof" />
+        <path
+          d="M-24-56q2-22 18-32M24-56q-2-22-18-32"
+          fill="none"
+          :stroke="SPRING_SILVER"
+          stroke-width="4"
+        />
+        <path
+          d="M-24-74q-14-4-14-18 14 2 14 18ZM24-74q14-4 14-18-14 2-14 18Z"
+          :fill="future.twin.green"
+        />
+        <ellipse cy="-94" rx="6" ry="9" :fill="SPRING_AMBER" />
+      </g>
       <g v-if="profile.portal === 'rounded-arch'">
         <path d="M-60-16a60 34 0 0 1 120 0Z" fill="#a6d3d4" stroke="#6d9f98" stroke-width="5" />
       </g>
@@ -234,7 +255,10 @@ import {
   FUTURE_MINE_PORTALS,
   FUTURE_PALETTES as future,
   SIGNAL_LIGHT,
+  PASSAGE_COPPER,
   SIGNAL_NAVY,
+  SPRING_AMBER,
+  SPRING_SILVER,
 } from '../../data/futureArchitecture';
 import { mineGrowth } from '../../data/mineGrowth';
 import { t } from '../../i18n';

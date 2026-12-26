@@ -566,6 +566,92 @@ Honours: Far Rim Listener (1, 9 and 18 of 21 Far Rim levels); see
 [the honours guide](honours.md). `testing/quiet-signal.test.js` covers the district, the
 stone, the paths and residents, the story, the art and the move from New Hollow Rising.
 
+## The Starward Passage (2405)
+
+The eighteenth era. Juniper Ames, one of the Crater School's first pupils, has named every star
+in the stone's map except the last: an empty patch of sky that something dark crosses once a
+year. New Hollow clears the highlands east of the crater and builds a ship to go and look.
+
+**Departure Sound** (`MOON_DISTRICTS.departureSound`) is a harbour round a copper cradle, on
+ground that turns from slate to deep blue. Its lots face the cradle; the ring and the gating are
+those of the Far Rim. The valley keeps its Twin Hollows buildings and gains small touches: a
+brass star compass on the town square, a compass set into the road and wayfarers' coats.
+
+| Building          | Per level             | Unlocks after                      |
+| ----------------- | --------------------- | ---------------------------------- |
+| Chart house       | 2 visitors, 2 comfort | Signal Terrace 3                   |
+| Condenser field   | 16 water, 1 comfort   | Signal Terrace 3                   |
+| Provision gardens | 16 food, 1 comfort    | Signal Terrace 3                   |
+| Navigators' row   | 6 homes, 1 comfort    | Chart house 1                      |
+| Sail loft         | 2 visitors, 2 comfort | Chart house 1, Provision gardens 1 |
+| Departure berth   | 6 visitors, 3 comfort | Sail loft 2, Navigators' row 1     |
+| Kite observatory  | 3 comfort, optional   | Chart house 2, Condenser field 1   |
+
+New levels cost 38,250 / 42,000 / 45,750 coins; the town square modernizes at 23,200 / 25,800 /
+28,400.
+
+## The Returning Spring (2440)
+
+The nineteenth era, and the end of the story so far. The Wayfarer comes home towing a ring of
+glass rooms, dark for longer than anyone can measure. In the last one a seed is still warm. Who
+planted along the stone's path stays open; the letters say only that they were gardeners.
+
+**Glasswater Vale** (`MOON_DISTRICTS.glasswaterVale`) is a sheltered vale west of the Far Rim. It
+opens grey and still, and turns green, with open water, as it is built.
+
+| Building       | Per level             | Unlocks after                   |
+| -------------- | --------------------- | ------------------------------- |
+| Receiving dock | 4 visitors, 1 comfort | Departure berth 3               |
+| Mist terraces  | 18 water, 1 comfort   | Departure berth 3               |
+| Seed kitchen   | 18 food, 1 comfort    | Departure berth 3               |
+| Garden homes   | 6 homes, 2 comfort    | Receiving dock 1                |
+| Seed archive   | 2 visitors, 2 comfort | Receiving dock 1, Terraces 1    |
+| Grafting hall  | 2 visitors, 2 comfort | Seed archive 1, Seed kitchen 1  |
+| First grove    | 4 visitors, 3 comfort | Grafting hall 2, Garden homes 2 |
+| Firefly walk   | 3 comfort, optional   | Mist terraces 2, Seed kitchen 2 |
+
+New levels cost 40,500 / 44,250 / 48,000 coins; the town square modernizes at 24,800 / 27,400 /
+30,000. The **mist terraces** are a stepped glasshouse: each level glazes and plants one more
+step, and level 3 crowns it with a tree under a dome.
+
+### Living districts
+
+`districtLife` (`src/data/starward.js`) gives each district a value from 0 to 1, read from
+building levels, so nothing new is saved. Building brings the first 40% of its plants and colour;
+its milestone brings the rest: star glass round the Sound when the ship sails, reeds, fans and
+cloud caps in the Vale when the First Grove opens. `MoonFlora.js` draws each kind as one instanced
+mesh. The plants glow by their baked colours, not by lights, stay off every pad, path and road,
+and answer no tap.
+
+### Three milestones
+
+These are the only Moon buildings with a cinematic. Each plays once, through the shared
+presentation timeline (`townPresentations.js`, `MoonMilestones.js`), and can be skipped, watched
+again from the Story tab (Great days of New Hollow, `replay: true`) and seen as still pictures
+with reduced motion. A scene looks toward the far-off ship at a point near the camera: a focus
+beyond the rim would be lifted over the hills between, and the camera with it.
+`testing/moon-milestones.test.js` plays each one frame by frame and fails on a jolt.
+
+| Scene                   | When              | What changes for good                                       |
+| ----------------------- | ----------------- | ----------------------------------------------------------- |
+| The Wayfarer sets sail  | Departure berth 3 | The cradle stands empty with its lamp lit; a light orbits   |
+| The Wayfarer comes home | Receiving dock 1  | The nursery ring rests on the dock, the ship at its mooring |
+| The Returning Spring    | First grove 3     | The Vale wakes; a green star joins the stone's map          |
+
+### Moonstone sites
+
+Mariners' Reach (Meridian Arch, Sail Garden, Star Compass) and the Garden of Departures (Seed
+Pavilion, Glass Fern, Rain Arch) use the five-level moonstone schedule of the earlier sites. They
+are optional.
+
+Honours: Passage Builder, Keeper of Spring and Two Horizons ([the honours guide](honours.md)).
+Each era also brings the valley an animal, the passage tern and the spring sheep, and gives the
+Willowkin a spyglass or a seedling to carry. The letters arrive in one order whichever way the
+player builds: each one's moment implies every earlier one's.
+
+`testing/starward-eras.test.js` covers the districts, buildings, letters, milestones and
+residents, and `testing/browser/moon-milestones.cjs` plays the three scenes in the browser.
+
 ## Commissions (release 1.3.0)
 
 Beyond the eras, a settlement can ask for something. A commission's letter offers three

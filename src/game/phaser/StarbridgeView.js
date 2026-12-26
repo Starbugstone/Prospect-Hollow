@@ -276,9 +276,11 @@ export class StarbridgeView {
     animator.ring(animator.position(next), color, animator.cellSize * 0.8);
     // The words stand over the board, so an outline that keeps still says which ring they mean.
     animator.showMarkers('refused', [next], color);
-    animator
-      .tween({ phase: 0 }, { phase: 1, duration: REFUSED })
-      .then(() => animator.clearMarkers('refused'));
+    const refusal = (this.refusal = {});
+    animator.tween({ phase: 0 }, { phase: 1, duration: REFUSED }).then(() => {
+      // A later refusal has its own outline and its own time.
+      if (this.refusal === refusal) animator.clearMarkers('refused');
+    });
     animator.bonuses.callout(t('FREE THIS RING FIRST'), animator.position(next), color);
   }
 

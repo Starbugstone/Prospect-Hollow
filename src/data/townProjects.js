@@ -210,6 +210,29 @@ export const TOWN_PROJECTS = [
     ['tonewoodConservatory', 'resonanceWorkshop', 'farRimHomes'],
   ],
   ['quiet-signal', 'far-rim-answer', 'Send New Hollow’s answer', ['signalTerrace', 'square']],
+  // The Starward Passage: read the map, build the ship, let it go.
+  [
+    'starward-passage',
+    'read-the-map',
+    'Read the map in the dust',
+    ['chartHouse', 'condenserField', 'provisionGardens'],
+  ],
+  ['starward-passage', 'gold-sails', 'Sew the gold sails', ['sailLoft', 'navigatorsRow']],
+  ['starward-passage', 'cast-off', 'See The Wayfarer off', ['departureBerth', 'square']],
+  // The Returning Spring: bring the seeds in, keep them, plant them.
+  [
+    'returning-spring',
+    'water-the-vale',
+    'Bring water to the vale',
+    ['receivingDock', 'mistTerraces', 'seedKitchen'],
+  ],
+  [
+    'returning-spring',
+    'every-seed-named',
+    'Find every seed a home',
+    ['seedArchive', 'graftingHall', 'gardenHomes'],
+  ],
+  ['returning-spring', 'plant-the-grove', 'Plant the First Grove', ['firstGrove', 'square']],
 ].map(([era, id, title, buildings, hammers = 0]) => ({ era, id, title, buildings, hammers }));
 
 export const PROJECT_MILESTONES = ['Open the doors', 'Make room to grow', 'Complete the project'];

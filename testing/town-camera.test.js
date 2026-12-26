@@ -7,7 +7,7 @@ import { landscapeGeometry } from '../src/game/town/TownMillrace';
 import { RAIL_EDGE } from '../src/game/town/TownLayout';
 import { RIVER, riverCenterX, riverPath } from '../src/game/town/TownRiver';
 import { focusTownPlace } from '../src/game/town/TownCamera';
-import { PERSONAL_AREAS } from '../src/data/townPersonalisation';
+import { PERSONAL_AREAS, areasForSettlement } from '../src/data/townPersonalisation';
 import {
   groundHeight,
   cameraTerrainHeight,
@@ -93,7 +93,8 @@ it('keeps every plot and monument site clear and reaches full fog before any ter
         `${id} remains outside the fog`,
       ).toBeLessThan(scene.fog.near);
     }
-    for (const { id, positions, radius } of PERSONAL_AREAS)
+    // The Moon's sites stand in its own scene, with its own haze.
+    for (const { id, positions, radius } of areasForSettlement('valley'))
       for (const [x, z] of positions)
         expect(Math.hypot(x, z) + radius, `${id} has open prairie before the fog`).toBeLessThan(
           scene.fog.near - 40,

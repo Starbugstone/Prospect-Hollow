@@ -61,6 +61,16 @@ const SAUCER_TRAITS = {
     d.box(g, 0.05, 0.03, 2.02, 0, base + 0.27, 0, c.traitColor);
     pod(d, g, [0.08, 0.08, 0.08], [0, top + 0.04, 0], c.light);
   },
+  // The Starward Passage: a gold sail raked back from the dome, on a copper spar.
+  'gold-sail'(d, g, c, top) {
+    pod(d, g, [0.04, 0.46, 0.4], [0, top - 0.16, -0.95], c.traitColor).rotation.x = -0.5;
+    pod(d, g, [0.06, 0.07, 0.62], [0, top - 0.42, -0.95], c.rim);
+  },
+  // The Returning Spring: a ring of green at the dome's foot and a seed lamp on top.
+  'dome-garden'(d, g, c, top, base) {
+    band(d, g, 1.05, base + 0.04, c.traitColor);
+    pod(d, g, [0.11, 0.16, 0.11], [0, top + 0.06, 0], c.rim);
+  },
 };
 
 /** A saucer-style sky shuttle: a flat disc under a glass dome, standing on three landing

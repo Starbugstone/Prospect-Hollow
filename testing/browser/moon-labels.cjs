@@ -61,7 +61,8 @@ window.getMoon=()=>app._instance.subTree.component.setupState;
         [900, 360],
         [375, 740],
       ];
-      const checkStone = fallback && ERA === 'quiet-signal';
+      const checkStone =
+        fallback && ['quiet-signal', 'starward-passage', 'returning-spring'].includes(ERA);
       if (checkStone) sizes.push([844, 360], [430, 932]);
       for (const [width, height] of sizes) {
         await page.evaluate(() => {

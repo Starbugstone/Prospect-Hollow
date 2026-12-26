@@ -828,6 +828,7 @@
           <circle cx="138" cy="88" r="2.4" fill="#eacb80" />
         </g>
       </template>
+      <MoonShapes v-else-if="starward" :shapes="starward" />
       <template v-else-if="form === 'steady-lens'">
         <!-- Memory stacks behind, then the panel under its flat canopy, then the wings. -->
         <g v-if="level >= 4" fill="#ece9e1" stroke="#657481" stroke-width="1">
@@ -1233,7 +1234,7 @@
       </template>
     </g>
     <g
-      v-if="lunar && !mineral && !signal && !hollowborn && level >= 2"
+      v-if="lunar && !mineral && !signal && !hollowborn && !starward && level >= 2"
       stroke="#e5e8e7"
       stroke-width="2"
     >
@@ -1291,6 +1292,8 @@ import { HOLLOWBORN_LANDMARK_FORMS } from '../../game/town/moon/MoonHollowbornLa
 import { LANDMARK_BY_ID, PERSONAL_AREAS, LANDMARK_PROGRESSION } from '../../data/townLandmarks';
 import { settlementOf } from '../../data/settlements';
 import TownCrest from './TownCrest.vue';
+import MoonShapes from './TownMoonShapes.vue';
+import { starwardLandmarkDrawing } from './starwardLandmarkDrawings';
 const props = defineProps({
   choice: { type: String, required: true },
   stage: { type: Number, default: 1 },
@@ -1310,6 +1313,8 @@ const mineral = computed(() => MOONSTONE_LANDMARK_FORMS.includes(form.value));
 const signal = computed(() => SIGNAL_LANDMARK_FORMS.includes(form.value));
 // Hollowborn Square's designs draw every level of their own too.
 const hollowborn = computed(() => HOLLOWBORN_LANDMARK_FORMS.includes(form.value));
+// Mariners' Reach's and the Garden of Departures' designs, as plain shapes per level.
+const starward = computed(() => starwardLandmarkDrawing(form.value, level.value));
 // Where each Hollowborn design's tallest part reaches at this level: the grove's elder tree,
 // the bell tower's belfry floor and the carousel's canopy rim.
 const grove = computed(() => (level.value >= 5 ? 66 : 48 + level.value * 3));

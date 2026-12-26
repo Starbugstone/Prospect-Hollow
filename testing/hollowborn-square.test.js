@@ -146,9 +146,12 @@ it('joins the outer ring by a public path of its own, clear of every other parce
   }
   expect(low).toBeGreaterThanOrEqual(0);
   expect(high).toBeLessThan(0.3);
-  // Commissions share the builder, with a path to their door; other sites have none yet.
+  // Commissions share the builder, with a path to their door, and so do the later
+  // districts' sites; the crater's other sites have none.
+  const outside = ['mariners-reach', 'garden-of-departures'];
   for (const other of areasForSettlement('moon').filter((site) => site !== area))
-    if (commissionFor(other.id)) expect(moonSiteRoute(other).clear, other.id).toBe(true);
+    if (commissionFor(other.id) || outside.includes(other.id))
+      expect(moonSiteRoute(other).clear, other.id).toBe(true);
     else expect(moonSiteRoute(other), other.id).toBeNull();
   expect(moonSiteRoute(undefined)).toBeNull();
 });

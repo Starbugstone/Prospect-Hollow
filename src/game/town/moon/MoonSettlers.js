@@ -36,14 +36,18 @@ const RING_STEP = 0.12;
 // The saucer pad is an open landing apron, not a building to step into.
 const OPEN_PADS = new Set(['saucerPad']);
 const HOMES = ['settlerDomes', 'craterHomesteads'];
-// The Far Rim's homes, and where its Willowkin live and work: one walks out from each.
-const FAR_RIM_HOME = 'farRimHomes';
-const FAR_RIM_WILLOWKIN = [
-  'farRimHomes',
-  'tonewoodConservatory',
-  'patternGarden',
-  'resonanceWorkshop',
-];
+// Each district's own residents, who keep to it: its settlers' home, and where its Willowkin
+// live and work, one walking out from each once it is built. `seed` numbers their days; a
+// district added later goes at the end, so every earlier resident keeps theirs.
+const DISTRICT_RESIDENTS = Object.freeze([
+  {
+    home: 'farRimHomes',
+    willowkin: ['farRimHomes', 'tonewoodConservatory', 'patternGarden', 'resonanceWorkshop'],
+    seed: 200,
+  },
+  { home: 'navigatorsRow', willowkin: ['provisionGardens', 'sailLoft'], seed: 400 },
+  { home: 'gardenHomes', willowkin: ['graftingHall', 'seedKitchen', 'fireflyWalk'], seed: 600 },
+]);
 
 // Walkers tread the paths' own surface, from the pad's top down to the road.
 const approachPoints = (route) =>
@@ -514,26 +518,32 @@ export function createMoonSettlers(d, parent, levels = {}, venues = []) {
       plan: moonSettlerPlan(levels, 100 + n, 'willowkinDome', venues, 'willowkin'),
       stride: strideMoonWillowkin,
     });
-  // The Far Rim's own residents: researchers, craftspeople and families from its homes, and
-  // the Willowkin who live and work beside the stone. They keep to the district.
-  const rim = levels[FAR_RIM_HOME] ?? 0;
-  for (let n = 0; n < (rim > 0 ? rim + 1 : 0); n++) {
-    const figure = moonSuitFigure(d, { parent, look: moonSettlerLook(n + 3) });
-    const plan = moonSettlerPlan(levels, 200 + n, FAR_RIM_HOME, venues, 'settler', { local: true });
-    settlers.push({ ...figure, plan, items: carriedItems(d, figure, plan) });
-  }
-  const kin = FAR_RIM_WILLOWKIN.filter((id) => levels[id] > 0);
-  kin.forEach((home, n) =>
-    settlers.push({
-      ...animalModel(d, 'willowkinResident', 0, 'space-helmet', parent),
-      plan: moonSettlerPlan(levels, 300 + n, home, venues, 'willowkin', { local: true }),
-      stride: strideMoonWillowkin,
-    }),
-  );
-  // Appended last: every settler above keeps its place and its day.
+  const residents = ({ home, willowkin, seed }, look) => {
+    const level = levels[home] ?? 0;
+    for (let n = 0; n < (level > 0 ? level + 1 : 0); n++) {
+      const figure = moonSuitFigure(d, { parent, look: moonSettlerLook(n + look) });
+      const plan = moonSettlerPlan(levels, seed + n, home, venues, 'settler', { local: true });
+      settlers.push({ ...figure, plan, items: carriedItems(d, figure, plan) });
+    }
+    willowkin
+      .filter((id) => levels[id] > 0)
+      .forEach((from, n) =>
+        settlers.push({
+          ...animalModel(d, 'willowkinResident', 0, 'space-helmet', parent),
+          plan: moonSettlerPlan(levels, seed + 100 + n, from, venues, 'willowkin', { local: true }),
+          stride: strideMoonWillowkin,
+        }),
+      );
+  };
+  // The Far Rim's researchers, craftspeople and families, and the Willowkin beside the stone.
+  const [farRim, ...later] = DISTRICT_RESIDENTS;
+  residents(farRim, 3);
+  // Added after them: every settler above keeps its place and its day.
   moonOuterStrollers(levels).forEach((plan, n) =>
     settlers.push({ ...moonSuitFigure(d, { parent, look: moonSettlerLook(n + 5) }), plan }),
   );
+  // The harbour's navigators and the Vale's gardeners.
+  later.forEach((district, n) => residents(district, 5 + n * 3));
   settlers.push(...createMoonChildren(d, parent, levels, venues));
   return settlers;
 }

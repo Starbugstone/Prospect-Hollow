@@ -12,13 +12,14 @@ const renderers = {
   'monument-unveiling': TownMonumentUnveiling,
 };
 // Takes the camera for one presentation. Content adapters own only temporary visuals, and the
-// map that shows the presentation returns the camera (`restoreEventCamera`).
+// map that shows the presentation returns the camera (`restoreEventCamera`). A map passes its
+// own scenes in `own`, beside the shared ones.
 export class TownPresentation {
-  constructor(d, definition) {
+  constructor(d, definition, own = {}) {
     this.d = d;
     this.definition = definition;
     beginEventCamera(d, definition);
-    this.effect = new renderers[definition.id](d, definition);
+    this.effect = new (own[definition.id] ?? renderers[definition.id])(d, definition);
   }
   static supports(id) {
     return Object.hasOwn(renderers, id);

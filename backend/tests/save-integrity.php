@@ -112,17 +112,17 @@ integrityDenied(
 );
 $moonBase = $validator->accept($moonLegacy, null, $now);
 // A 1.2 client writes schema 4 and folds an era it does not know back to the frontier, and a
-// schema 5 client ends at level 606: neither may overwrite a schema 6 town, while each may
-// still update a save in its own schema.
+// schema 5 client ends at level 606 and a schema 6 client at The Quiet Signal: none may
+// overwrite a schema 7 town, while each may still update a save in its own schema.
 $newestSave = $validator->accept(integrityProfile($rules, $now), null, $now);
-assertIntegrity($newestSave->schemaVersion === 6, 'the game writes schema 6');
-foreach ([4, 5] as $olderSchema) {
+assertIntegrity($newestSave->schemaVersion === 7, 'the game writes schema 7');
+foreach ([4, 5, 6] as $olderSchema) {
     $olderSave = integrityData($newestSave);
     $olderSave['schemaVersion'] = $olderSchema;
     integrityDenied(
         fn() => $validator->accept(integrityObject($olderSave), $newestSave, $now),
         'save_rules_unsupported',
-        "a schema $olderSchema client cannot overwrite a schema 6 town",
+        "a schema $olderSchema client cannot overwrite a schema 7 town",
     );
     assertIntegrity(
         $validator->accept(integrityObject($olderSave), null, $now)->schemaVersion === $olderSchema,

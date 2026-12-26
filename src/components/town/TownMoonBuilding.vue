@@ -217,8 +217,8 @@ const props = defineProps({
   finish: { type: Object, default: null },
 });
 const purpose = computed(() => heritageUpgrade(props.kind));
-// The outer ring's and the Far Rim's buildings are drawn from plain shapes
-// (moonRisingDrawings.js, moonSignalDrawings.js).
+// Every building after New Hollow's first era is drawn from plain shapes
+// (moonRisingDrawings.js, moonSignalDrawings.js, moonStarwardDrawings.js).
 const drawing = computed(() => moonDrawing(props.kind, props.level));
 const finishArt = computed(() =>
   props.level > 0 ? moonFinishDrawing(props.kind, props.finish) : null,

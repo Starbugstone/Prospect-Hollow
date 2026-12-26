@@ -61,6 +61,11 @@ export const EARTHLIGHT_BLUE = '#5b8fc9';
 // the Quiet Stone lays across the dust. The valley's small touches of the era wear them.
 export const SIGNAL_NAVY = '#27365a';
 export const SIGNAL_LIGHT = '#fff3d2';
+// The harbour's copper (The Starward Passage), and the Vale's amber and silver (The Returning
+// Spring), added to New Hollow's palette and to the valley's small touches.
+export const PASSAGE_COPPER = '#b8734a';
+export const SPRING_AMBER = '#d99a3d';
+export const SPRING_SILVER = '#c9d3dc';
 // New Hollow on the Moon: moon-white ceramic, steel dome ribs, crater-ice glass,
 // gold foil and the valley's barn red. Used by the Moon map and its drawings.
 export const MOON_PALETTE = Object.freeze({
@@ -181,6 +186,8 @@ export const FUTURE_MINE_PORTALS = Object.freeze([
   'twin-arch',
   'ring-arch',
   'signal-arch',
+  'compass-arch',
+  'leaf-arch',
 ]);
 
 export const isFutureEra = (era) => FUTURE_ARCHITECTURES.includes(eraEvolution(era).architecture);

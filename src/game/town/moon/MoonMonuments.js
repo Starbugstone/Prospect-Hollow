@@ -18,6 +18,7 @@ import { MOON_SETTLEMENT } from '../../../data/settlements';
 import { buildLandmark } from '../TownLandmarks';
 import { moonParcelPad } from '../buildings/moon';
 import { buildMonumentWorks } from '../TownMonumentWorks';
+import { MOON_MILESTONES } from './MoonMilestones';
 import { TownPresentation } from '../TownPresentation';
 
 export const MOON_MONUMENT_AREAS = areasForSettlement(MOON_SETTLEMENT);
@@ -133,8 +134,10 @@ export function syncMoonMonuments(scene, town) {
   scene.requestFrame();
 }
 
-// The shared unveiling runs on the Moon scene itself: its camera, clock, ground and
-// suited settlers (MoonScene provides what TownPresentation reads).
-export function moonMonumentPresentation(scene, definition) {
-  return new TownPresentation(scene, definition);
-}
+// The shared unveiling and the Moon's own milestones run on the Moon scene itself: its
+// camera, clock, ground and suited settlers (MoonScene provides what TownPresentation
+// reads). Null for a scene the Moon does not play.
+export const moonPresentation = (scene, definition) =>
+  definition.id === 'monument-unveiling' || MOON_MILESTONES[definition.id]
+    ? new TownPresentation(scene, definition, MOON_MILESTONES)
+    : null;
