@@ -2187,6 +2187,7 @@ final class SaveIntegrity
             ...array_map(fn($win) => $win[0], $counted['ids']),
         );
         $context['wins'] = $counted;
+        $this->migrateMoonstoneStock($state['town']);
         // Only a game of this format sends wins, and they may hold what an older one drops. That
         // one then opens the save read-only.
         $target =

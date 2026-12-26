@@ -995,10 +995,12 @@ describe('copies whose wins never reached the cloud', () => {
     another(6);
     await rescue();
     expect(settledCopies()).toBe(5);
+    expect(storage.active().meta).toMatchObject({ desyncNotice: true, winsKept: false });
     expect(wonLevels(storage.active().profile)).toEqual(['607', '608', '609', '610', '611', '612']);
     expect(storage.active().meta.winsChecked).toBeUndefined();
     await rescue();
     expect(settledCopies()).toBe(7);
+    expect(storage.active().meta.winsKept).toBe(true);
     expect(wonLevels(storage.active().profile)).toHaveLength(8);
     await rescue();
     expect(cloud.asked).toHaveLength(7);
@@ -1054,7 +1056,54 @@ describe('copies whose wins never reached the cloud', () => {
     await service.rescueWins(storage.active().meta.id, () => late);
     expect(cloud.asked).toHaveLength(1);
     expect(storage.active().meta.winsChecked).toBeUndefined();
+    expect(storage.active().meta.winsKept).toBe(false);
     await rescue();
     expect(cloud.asked).toHaveLength(3);
+  });
+
+  it('are not asked for when the time ran out during a wait', async () => {
+    const id = storage.active().meta.id;
+    // While the copy was read from this device.
+    let checks = 0;
+    await service.rescueWins(id, () => checks++ > 0);
+    expect(cloud.asked).toHaveLength(0);
+    // While the server answered that another save came first.
+    let late = false;
+    cloud.before = () => {
+      late = true;
+      remote = { ...remote, revision: remote.revision + 1 };
+    };
+    await service.rescueWins(id, () => late);
+    expect(cloud.asked).toHaveLength(1);
+    expect(settledCopies()).toBe(0);
+    // Before the town's own changes were sent.
+    const { profile } = storage.active();
+    storage.save({ ...profile, seenTips: ['mine'] });
+    request.mockClear();
+    await service.rescueWins(id, () => true);
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('are not announced any more once another save replaces the town they joined', async () => {
+    await rescue();
+    expect(storage.active().meta.winsKept).toBe(true);
+    remote = { ...remote, revision: 9, profile: { ...remote.profile, records: {} } };
+    await service.sync();
+    expect(wonLevels(storage.active().profile)).toEqual([]);
+    expect(storage.active().meta.winsKept).toBe(false);
+  });
+
+  it('are announced as kept only if every opening kept its share', async () => {
+    another(6);
+    const add = cloud.add;
+    cloud.add = (body) => {
+      const reply = add(body);
+      return { ...reply, wins: [...reply.wins, 'refused'] };
+    };
+    await rescue();
+    cloud.add = add;
+    await rescue();
+    expect(settledCopies()).toBe(7);
+    expect(storage.active().meta).toMatchObject({ desyncNotice: true, winsKept: false });
   });
 });

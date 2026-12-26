@@ -52,9 +52,9 @@ TLC treats the two devices as interchangeable, so its counts vary slightly betwe
 
 | Config                          | Result                                                                      |
 | ------------------------------- | --------------------------------------------------------------------------- |
-| `pass-first-completions`        | Holds, about 504,000 distinct states                                        |
-| `pass-replays`                  | Holds, about 3,433,000                                                      |
-| `pass-short-memory`             | Holds with a list of one win, about 1,316,000                               |
+| `pass-first-completions`        | Holds, about 964,000 distinct states                                        |
+| `pass-replays`                  | Holds, about 5,524,000                                                      |
+| `pass-short-memory`             | Holds with a list of one win, about 1,912,000                               |
 | `mut-remembers-nothing`         | Must fail: `EachWinPaysOnce`                                                |
 | `mut-forgets-silently`          | Must fail: `EachWinPaysOnce`, when a forgotten win is not covered by `from` |
 | `mut-trusts-old-saves`          | Must fail: `EachWinPaysOnce`, when `wins_revision` is not compared          |

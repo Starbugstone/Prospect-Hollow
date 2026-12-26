@@ -53,7 +53,7 @@ Two devices can both win puzzles on the same save. The first upload stays; befor
 - No answer (a lost connection, an expired session): the copy stays in play and the next synchronization asks again. A win the server already added is recognized and not paid again.
 - An error, or another save arriving three times in a row: the cloud save loads, and the wins stay in the preserved copy.
 - Such copies, and those that 1.3.x made, are asked for when the town is next opened, once its own changes are saved: the oldest first, at most five per opening, until none is left. A copy the server refuses for good (413, 422) is not asked for again. The town opens after at most four seconds; nothing more is asked after that.
-- The notice says that the wins were added only once the town with every one of them is loaded.
+- The notice says that the wins were added only while the loaded town is the one with every one of them.
 
 ## Regression coverage
 

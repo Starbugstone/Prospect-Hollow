@@ -3060,6 +3060,33 @@ assertIntegrity(
         ->schemaVersion === $rules['profileSchemaVersion'],
     'a save that a win joins gets the current format',
 );
+// Whatever wrote it, and also when a level that both completed only improves its record.
+foreach ([2, 3, 4, 5, 6] as $format) {
+    $data = integrityData($winBase);
+    $data['schemaVersion'] = $format;
+    $data['records'] = (object) [1 => ['score' => 10, 'stars' => 1]];
+    if ($format < 4) {
+        $data['town']['moonstoneVersion'] = 1;
+        $data['town']['moonstoneProduction'] = ['progress' => 0, 'charge' => 0];
+    }
+    if ($format === 2) {
+        unset(
+            $data['town']['moonstoneVersion'],
+            $data['town']['moonstones'],
+            $data['town']['moonstonesEarned'],
+            $data['town']['moonstoneProduction'],
+        );
+    }
+    $data['integrity'] = integrityData(integrityProfile($rules, $now))['integrity'];
+    $data = $validator->accept(integrityObject($data), null, $now, false, [], $winScope);
+    $better = $validator->carryWins($data, $winsOn($data, [1]), $now + 1000, $winScope);
+    assertIntegrity(
+        $better['wins'] === ['best'] &&
+            $better['profile']->records->{'1'}->score > 10 &&
+            $better['profile']->schemaVersion === $rules['profileSchemaVersion'],
+        'a better result joins a save of format ' . $format,
+    );
+}
 // With the museum a repeated level is a replay, which always paid.
 $museumTown = integrityData($winBase);
 $museumTown['records'] = (object) [1 => ['score' => 10, 'stars' => 1]];
