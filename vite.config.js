@@ -46,6 +46,7 @@ const HEAVY_TESTS = [
   'deep-mine-levels',
   'hollow-mine-levels',
   'issue41',
+  'level-play',
   'monument-construction',
   'save-rules',
   'save-transfer',

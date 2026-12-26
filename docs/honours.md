@@ -351,14 +351,13 @@ Screenshots (a seeded mid-campaign town in the dev build, 2026-10-05):
 - Every rank must match `testing/fixtures/shipped-honour-ranks.json`.
 - The game and the server must read the same value for every rank.
   `testing/honour-measure-parity.test.js` writes the game's readings of a few saved states to
-  `backend/tests/fixtures/honour-measures.json` (refresh with `--update`) and
+  `backend/tests/fixtures/honour-measures.json` (refresh with `npm run export:all`) and
   `backend/tests/honours.php` compares its own; a new measure kind needs a state there.
 
 To add a rank: append it to its family with the next metal, set `since` to a raised
 `HONOURS_VERSION` (existing saves then catch up once and show it as a new rank), add it to the
 shipped-ranks record, calibrate it with the simulator and record the evidence here. Then
-regenerate `node scripts/export-honour-levels.mjs` (after level changes), `npm run
-export:save-rules` and `node scripts/export-public-content.mjs`, all in Docker. Never edit,
+run `npm run export:all` in Docker, which renews every generated catalog and fixture. Never edit,
 remove or reorder a shipped rank; changing one needs a raised requirement version and the
 user's approval, and earned honours keep the version they were earned under.
 
@@ -448,7 +447,7 @@ remembered per account on the device (`prospect-distinctions-announced-v1`,
 
 Add an entry to `PLAYER_DISTINCTIONS` in `src/data/playerDistinctions.js` (ID `player-…`, kind,
 name, description, art and palette, with French text), record it in
-`testing/fixtures/shipped-player-distinctions.json`, then run `node scripts/export-public-content.mjs`
+`testing/fixtures/shipped-player-distinctions.json`, then run `npm run export:all`
 so the server knows it. Grant an event with the admin command. A shipped ID is never reused,
 renamed or removed. A new time unit is a server `STEPS` entry plus its labels and accepted unit
 in the game (`TENURE_UNITS`, `TENURE_TEXT`).
@@ -1014,3 +1013,18 @@ Each family reads a fixed list, so a later building never changes it. Gold in bo
 families is what the required buildings alone earn: 18 without the Kite Observatory, 21 without
 the Firefly Walk. Two Horizons counts a site once its first stage is paid, as Landmark Patron
 does; that family's own list shipped fixed, so these sites never join it.
+
+**Calibration.** `measure-campaign.mjs` over 690 levels × seeds 1–3, normal and continuous, then
+`measure-honours.mjs` to 2,760 normal puzzles. Median run at which each rank is earned, with the
+range over the seeds; numbers above 690 are replays from level 1.
+
+| Family           | Goals B / S / G        | Normal only                                   | +1 or +3 continuous visits / level |
+| ---------------- | ---------------------- | --------------------------------------------- | ---------------------------------- |
+| Passage Builder  | 1 / 9 / 18             | 863 (825–866) / 881 (849–884) / 904 (871–906) | 862 / 880 / 903                    |
+| Keeper of Spring | 1 / 12 / 21            | 917 (888–917) / 937 (911–937) / 955 (927–957) | 916 / 936 / 955                    |
+| Two Horizons     | 1 / 2                  | 861 (822–863) / 916 (885–916)                 | 860 / 915                          |
+| Starway          | Levels 618 / 654 / 690 | 618 / 654 / 690                               | the same                           |
+
+Every new rank is reached in all three seeds and patterns, in the order the story tells it. This
+model replays the cheap first levels, so its dates are late: replaying the last chapter instead
+completes the whole town at run 723 ([economy balance](economy-balance.md#690-levels-and-19-eras-2026-12-26)).

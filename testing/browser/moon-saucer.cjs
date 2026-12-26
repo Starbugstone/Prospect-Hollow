@@ -2,20 +2,16 @@
 // check (docs/future-eras.md#moon-input-check).
 // PH_CAPTURE_VIDEO=1 also writes frames for ffmpeg (10 fps gives an accelerated visit).
 const fs = require('node:fs');
-const { chromium, SOFTWARE_WEBGL, fixturePage, openFixture, pageErrors } = require('./helpers.cjs');
+const {
+  chromium,
+  SOFTWARE_WEBGL,
+  moonScenePage,
+  openFixture,
+  pageErrors,
+} = require('./helpers.cjs');
 const out = process.env.PH_SCREENSHOT_DIR || '/tmp/moon-shots/saucer';
 fs.mkdirSync(out, { recursive: true });
-const fixture = fixturePage({
-  style: 'body{margin:0;background:#10162b}canvas{display:block;width:100vw;height:100vh}',
-  body: '<canvas></canvas>',
-  script: `
-import {MoonScene} from '/src/game/town/moon/MoonScene.js';
-import {MOON_LOTS} from '/src/data/moonSettlement.js';
-window.town={era:'twin-hollows',buildings:{airport:3,spaceElevator:3,...Object.fromEntries(Object.keys(MOON_LOTS).map(id=>[id,3]))},buildingEras:{airport:'moonward'},buildingEraLevels:{}};
-window.moon=new MoonScene(document.querySelector('canvas'));
-moon.update(town); moon.renderer.setAnimationLoop(null);moon.render();window.ready=true;
-`,
-});
+const fixture = moonScenePage('twin-hollows', `town.buildingEras.airport='moonward';`);
 (async () => {
   const browser = await chromium.launch({ headless: true, args: SOFTWARE_WEBGL });
   const page = await browser.newPage({

@@ -119,9 +119,12 @@ the refused upload when it loads. This device's version is then kept as a backup
 can open under **Compare saves**. Earned honours are combined; everything else comes from the copy
 that loads, or from the backup if the player picks it.
 
-A release that raises the format also needs the previous one to be ready for it: the build players
-have now must already keep the level records it does not know. **#122 has to be live in production
-on its own before any build with level 607 or later goes there.** Before such a release, run
+**New levels need a higher format in the same release.** Then a build that does not know them opens
+such a town read-only and cannot drop their records; the build in production since 1.3.0
+(format 5) already does this. The 607–690 release raises the format to 7, so it can ship together
+with everything else on `preprod`. #122 is a second safeguard, for a release that adds levels and
+keeps the format: that one needs #122 in players' builds first. Before a release that raises the
+format, run
 `testing/browser/mixed-builds.cjs` with a build of the live commit and one of the release. It
 replays the upgrade, a stale tab, a second device with progress it could not upload, the rollback
 with an unfinished puzzle and the repair, for signed-out and signed-in towns:

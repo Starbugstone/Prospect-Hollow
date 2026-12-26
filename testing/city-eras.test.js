@@ -1,6 +1,7 @@
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { BUILDINGS, createTown, BANDIT_EVENT } from '../src/data/town';
+import SHIPPED_ERAS from './fixtures/shipped-eras.json';
 import { ERAS } from '../src/data/eras';
 import { CITY_BUILDINGS, CITY_ERAS } from '../src/data/city';
 import { hasElectricity } from '../src/data/industrial';
@@ -62,25 +63,9 @@ afterEach(() => {
 });
 it('orders rebuilding after Electric and before cars, with two saved, idempotent transitions', () => {
   expect(ERAS.map((e) => e.id)).toEqual([
-    'frontier',
-    'river-rail',
-    'industrial',
-    'post-war',
-    'motor-age',
-    'aviation',
-    'broadcast',
-    'contemporary',
-    'tomorrow',
-    'canopy',
-    'riverlight',
-    'skysail',
-    'stargazer',
-    'moonward',
-    'twin-hollows',
-    'hollow-rising',
-    'quiet-signal',
-    'starward-passage',
-    'returning-spring',
+    ...SHIPPED_ERAS,
+    // Eras still being built.
+    ...ERAS.filter((era) => !era.enabled).map((era) => era.id),
   ]);
   for (const from of ['industrial', 'motor-age']) {
     let c = useCampaignStore();

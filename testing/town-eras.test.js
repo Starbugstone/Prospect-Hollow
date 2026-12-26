@@ -3,6 +3,7 @@ import { townSupply } from '../src/game/town/TownNeeds';
 import { createPinia, setActivePinia } from 'pinia';
 import { BUILDINGS, createTown, BANDIT_EVENT } from '../src/data/town';
 import { CHAPTERS } from '../src/data/campaign';
+import SHIPPED_ERAS from './fixtures/shipped-eras.json';
 import { ERAS, forgeProductionRuns } from '../src/data/eras';
 import {
   normalizeTown,
@@ -366,27 +367,7 @@ describe('Two eras and explicit modernization', () => {
       incomplete.buildings[b.id]--;
       expect(advanceEra(incomplete, 'frontier'), b.id).toBeNull();
     }
-    expect(ERAS.filter((e) => e.enabled).map((e) => e.id)).toEqual([
-      'frontier',
-      'river-rail',
-      'industrial',
-      'post-war',
-      'motor-age',
-      'aviation',
-      'broadcast',
-      'contemporary',
-      'tomorrow',
-      'canopy',
-      'riverlight',
-      'skysail',
-      'stargazer',
-      'moonward',
-      'twin-hollows',
-      'hollow-rising',
-      'quiet-signal',
-      'starward-passage',
-      'returning-spring',
-    ]);
+    expect(ERAS.filter((e) => e.enabled).map((e) => e.id)).toEqual(SHIPPED_ERAS);
   });
   it('saves the transition before presenting it and cannot advance twice across reload', () => {
     const c = useCampaignStore();

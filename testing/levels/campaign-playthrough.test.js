@@ -16,6 +16,11 @@ afterEach(() => vi.restoreAllMocks());
 
 // Cache results so the aggregate pacing regression also works when run alone.
 const measuredTurns = new Map();
+// Levels from 607 were measured over 30 seeds each (docs/starway-levels.md, Calibration). Cargo
+// waiting for a ring or a dial makes a rare long run (237 moves at most, on level 614 with a
+// median of 41), and narrow columns use more free reshuffles (up to 5, on level 618). So one
+// seed may run long, but a board's middle seed may not.
+const STARWAY = 607;
 const playLevel = (id, level) => {
   if (measuredTurns.has(id)) return measuredTurns.get(id);
   const turnCounts = [];
@@ -31,10 +36,20 @@ const playLevel = (id, level) => {
     // Shaped endgame boards require earned specials at bottlenecks; their
     // separate held-out pacing regressions guard levels 373–402 and 403 onwards.
     expect(turns).toBeLessThanOrEqual(
-      id >= 373 ? 200 : id > 240 ? 80 : id <= 12 ? 30 : reviewedLayouts.has(id) ? 70 : 60,
+      id >= STARWAY
+        ? 250
+        : id >= 373
+          ? 200
+          : id > 240
+            ? 80
+            : id <= 12
+              ? 30
+              : reviewedLayouts.has(id)
+                ? 70
+                : 60,
     );
     turnCounts.push(turns);
-    expect(shuffles).toBeLessThanOrEqual(id <= 12 ? 0 : 3);
+    expect(shuffles).toBeLessThanOrEqual(id <= 12 ? 0 : id >= STARWAY ? 5 : 3);
     expect({
       seed,
       remaining: result.remaining,
@@ -51,6 +66,7 @@ const playLevel = (id, level) => {
     expect(median).toBeGreaterThanOrEqual(id <= 6 ? 7 : 8);
     expect(median).toBeLessThanOrEqual(id <= 6 ? 10 : 13);
   }
+  if (id >= STARWAY) expect([...turnCounts].sort((a, b) => a - b)[1]).toBeLessThanOrEqual(100);
   measuredTurns.set(id, turnCounts);
   return turnCounts;
 };

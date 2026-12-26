@@ -102,6 +102,9 @@ final band; most later three-star runs used the ×4 cascade route.
 
 The level simulations in `testing/levels/` are not part of `npm test` or CI: run
 `npm run test:levels` after changing levels, star targets, scoring or bonus rules.
+`npm test` cannot afford that, so `testing/level-play.test.js` replays each chapter's finale once
+and fails when its score or moves no longer match the last checked play. Recalibrate, then run
+`npm run record:level-play`: every level simulation must pass before it renews that record.
 
 These simulations are repeatable balancing evidence, not human success rates
 or an exhaustive solvability proof. Finite simulation budgets are diagnostics,

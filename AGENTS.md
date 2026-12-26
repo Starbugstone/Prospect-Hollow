@@ -170,9 +170,8 @@ no honour may treat the current content as final.
   goals, a new mine element a family or `NON_MASTERY_ELEMENTS`, a new era a Through the Ages
   rank or `NON_MILESTONE_ERAS`, a new bonus fusion a rank or `LATER_FUSIONS`. A new rank sets
   `since` to a raised `HONOURS_VERSION` so existing saves catch up and see it as new.
-  Regenerate the level element index with `node scripts/export-honour-levels.mjs` and the
-  server catalogs (`npm run export:save-rules`, `node scripts/export-public-content.mjs`)
-  after changing levels or honours.
+  Run `npm run export:all` after changing levels, honours, eras or chests: it renews the level
+  element index, the server catalogs and the backend's fixtures in order.
 - Earned honours are permanent: never revoke, reset or re-evaluate them away, and keep the
   version they were earned under. Never reuse or rename an honour or family ID.
 - Calibrate new goals with the campaign simulator and record the evidence in
@@ -189,15 +188,20 @@ no honour may treat the current content as final.
 Each of these happened at least twice before it got a check. Keep the check working when
 you change the code it covers, and add a row when another mistake repeats.
 
-| Mistake                                                       | What stops it                                                                                                                                      |
-| ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Player text without French                                    | ESLint rule `hollow/french-text`; `testing/server-messages-french.test.js` for the player API                                                      |
-| A transaction that fails on a deadlock                        | `RetryingConnection`: every `transactional()` replays it. Its work must be safe to run twice, so send mail after it. `backend/tests/deadlocks.php` |
-| A suite or generated-file check that never runs               | `testing/check-wiring.test.js`                                                                                                                     |
-| Player data missing from the export, or left after erasure    | The table inventory and erasure scan in `backend/tests/player-data.php`                                                                            |
-| An event screen that closes only when the save works          | `acknowledge()` in the campaign store; `testing/save-failure-presentations.test.js`                                                                |
-| A cloud copy that replaces unsynced progress without a backup | The backup check when `syncService.js` commits a copy; `testing/integrity-sync.test.js`                                                            |
-| An account's email or IP address on a game screen             | ESLint rule `address/never-shown`; players stream, so only the data download has it. `testing/account-office.test.js`                              |
+| Mistake                                                                                 | What stops it                                                                                                                                                           |
+| --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Generated files renewed one by one, and one forgotten                                   | `npm run export:all` renews them all; `testing/check-wiring.test.js` fails for a generator it leaves out or that no check covers                                        |
+| A test that states today's newest era, level or rank count or save format               | ESLint, with the message naming the definition to compare with (`GROWING_VALUES` in `eslint.config.js`); `testing/growing-values-lint.test.js`                          |
+| Star or chest targets left stale by a hint, engine or scoring change                    | `testing/level-play.test.js` replays each chapter's finale; `npm run record:level-play` runs every level simulation and renews its record                               |
+| A browser check with a hand-written town, which waits for ever once an era adds a field | ESLint in `testing/browser/`; `moonScenePage` in its `helpers.cjs` starts from `createTown()`                                                                           |
+| A town that may only be read treated as a failed save                                   | ESLint rule `save/read-only-first`: code that acts on what `campaign.save()` returned checks `campaign.readOnly` in the same function; `testing/cloud-schedule.test.js` |
+| Player text without French                                                              | ESLint rule `hollow/french-text`; `testing/server-messages-french.test.js` for the player API                                                                           |
+| A transaction that fails on a deadlock                                                  | `RetryingConnection`: every `transactional()` replays it. Its work must be safe to run twice, so send mail after it. `backend/tests/deadlocks.php`                      |
+| A suite or generated-file check that never runs                                         | `testing/check-wiring.test.js`                                                                                                                                          |
+| Player data missing from the export, or left after erasure                              | The table inventory and erasure scan in `backend/tests/player-data.php`                                                                                                 |
+| An event screen that closes only when the save works                                    | `acknowledge()` in the campaign store; `testing/save-failure-presentations.test.js`                                                                                     |
+| A cloud copy that replaces unsynced progress without a backup                           | The backup check when `syncService.js` commits a copy; `testing/integrity-sync.test.js`                                                                                 |
+| An account's email or IP address on a game screen                                       | ESLint rule `address/never-shown`; players stream, so only the data download has it. `testing/account-office.test.js`                                                   |
 
 ## Local checks run in Docker
 
@@ -214,7 +218,8 @@ keeps generated files owned by you rather than root.
 - Level simulations (`testing/levels/`: every level played for completion, pacing
   and three stars) are slow, so `npm test` and CI skip them. Run
   `npm run test:levels` with the same prefix after adding or changing levels, star
-  targets, scoring or bonus rules.
+  targets, scoring or bonus rules. When `testing/level-play.test.js` fails, run
+  `npm run record:level-play` instead: the same simulations, then a new record.
 - The board motion check (`testing/browser/board-motion.cjs`) follows every gem at
   60 fps on shaped boards and fails on stutters or stacked gems. CI skips it. Run it
   after changing board animation, gravity or board shapes; the Docker commands are in

@@ -5,13 +5,14 @@ import { HIDDEN_FIND_IDS, hiddenFindFields } from '../src/data/hiddenFinds';
 import { PERSONAL_AREAS } from '../src/data/townLandmarks';
 import { getLevelStarTarget } from '../src/data/starRating';
 import { LEVEL_COUNT, POWERS } from '../src/data/campaign';
+import { ERAS } from '../src/data/eras';
 import { createTown } from '../src/data/town';
 import { completedEraTown } from './helpers/eraTown';
 
 // The game and backend/src/Honours.php evaluate the same measures separately. This writes
 // what the game reads for each rank in a few saved states; backend/tests/honours.php reads
 // the same values from the same states. After an intended change to a measure, a shipped
-// list or star targets, refresh the file with `npx vitest run <this file> --update`, in Docker.
+// list or star targets, refresh the file with `npm run export:all`, in Docker.
 const FIXTURE = '../backend/tests/fixtures/honour-measures.json';
 const compact = (map) => Object.fromEntries(Object.entries(map).filter(([, value]) => value));
 const target = (id) => getLevelStarTarget(id, null);
@@ -85,7 +86,8 @@ const STATES = {
     state.town = finished('riverlight');
     state.town.projects.saloon = { id: 'saloon', stage: 1, wins: 0 };
   },
-  'the last era finished': (state) => (state.town = finished('quiet-signal')),
+  'the last era finished': (state) =>
+    (state.town = finished(ERAS.findLast((era) => era.enabled).id)),
 };
 
 it('hands the server the value the game reads for every rank', async () => {
