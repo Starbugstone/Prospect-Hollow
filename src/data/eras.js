@@ -502,7 +502,7 @@ export const ERAS = continueSupplyTiers(
       id: 'starward-passage',
       evolution: {
         ...FUTURE_CITY_EVOLUTION,
-        wildlife: 'signal-town',
+        wildlife: 'passage-town',
         // The valley keeps its Twin Hollows buildings. Its small touches dress for a
         // departure: warm brass, sailcloth and a compass set into the road.
         architecture: 'twin',
@@ -535,7 +535,7 @@ export const ERAS = continueSupplyTiers(
       id: 'returning-spring',
       evolution: {
         ...FUTURE_CITY_EVOLUTION,
-        wildlife: 'signal-town',
+        wildlife: 'spring-town',
         // The valley keeps its Twin Hollows buildings and turns green round them: leaf
         // inlays in the road, sage coats and a young tree over the town square's water.
         architecture: 'twin',

@@ -113,6 +113,10 @@ export function animalModel(d, species, variant = 0, costume = null, parent = d.
           // A wide face and ear tufts over the shared bird body.
           d.ball(head, side * 0.045, 0.01, 0.07, [0.05, 0.055, 0.03], look.neck);
           d.mesh(head, 'cone', [0.028, 0.06, 0.024], [side * 0.07, 0.1, -0.01], coat);
+        } else if (form === 'tern') {
+          // A tern's long tail is forked.
+          const streamer = d.ball(body, side * 0.05, 0.22, -0.36, [0.022, 0.012, 0.17], light);
+          streamer.rotation.y = -side * 0.22;
         }
       } else d.ball(wing, side * 0.055, -0.035, -0.03, [0.075, 0.13, 0.22], light);
       wings.push(wing);
@@ -145,6 +149,8 @@ export function animalModel(d, species, variant = 0, costume = null, parent = d.
       d.ball(head, 0, rooster ? 0.12 : 0.1, 0, [0.04, rooster ? 0.1 : 0.065, 0.085], '#b86c50');
       if (rooster) d.ball(head, 0, -0.09, 0.07, [0.03, 0.06, 0.035], '#b86c50');
     } else d.ball(head, 0, -0.1, -0.015, [0.1, 0.1, 0.1], look.neck ?? light);
+    // ... and it wears a black cap.
+    if (form === 'tern') d.ball(head, 0, 0.05, -0.015, [0.092, 0.07, 0.098], look.dark);
   } else {
     const muzzle = species === 'fox' ? 0.19 : form === 'collie' ? 0.16 : 0.12;
     d.ball(head, 0, -0.045, 0.13, [0.1, 0.075, muzzle], light);

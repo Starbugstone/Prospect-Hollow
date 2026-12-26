@@ -754,10 +754,10 @@ it('casts every long-standing wearer in the latest era town and the newcomers li
   addTownAnimals(d, d.town);
   const cast = castOf(d);
   const passing = SPACE_HELMET.wearers.filter((species) => TOWN_ANIMALS[species].seed >= 371);
-  expect(passing).toHaveLength(8);
+  expect(passing).toHaveLength(9);
   for (const species of SPACE_HELMET.wearers.filter((s) => !passing.includes(s)))
     expect(cast.has(species), species).toBe(true);
-  expect(passing.filter((species) => cast.has(species)).sort()).toEqual(['goat', 'lynx', 'swan']);
+  expect(passing.filter((species) => cast.has(species)).sort()).toEqual(['goat', 'lynx', 'sheep']);
   for (const animal of d.animals)
     if (!animal.companion && !animal.townsfolk && !flyingAnimal(animal.species))
       expect(SPACE_HELMET.wearers, animal.species).toContain(animal.species);

@@ -207,6 +207,41 @@ function lynx(d, root, { look }) {
   return { root, body, head, legs, wings: [], tail };
 }
 
+// A cloud on four thin legs: the fleece is a cluster of soft rounds round a dark face.
+function sheep(d, root, { look }) {
+  const { coat, light, dark = coat, form } = look;
+  const body = scaled(d, root, look);
+  d.ball(body, 0, 0.5, -0.02, [0.21, 0.21, 0.32], coat);
+  for (const [n, [x, y, z, r]] of [
+    [0, 0.66, -0.14, 0.14],
+    [0, 0.67, 0.08, 0.14],
+    [-0.15, 0.56, -0.18, 0.13],
+    [0.15, 0.56, -0.18, 0.13],
+    [-0.15, 0.55, 0.08, 0.14],
+    [0.15, 0.55, 0.08, 0.14],
+    [0, 0.53, 0.24, 0.14],
+  ].entries())
+    suited(d.ball(body, x, y, z, [r, r * 0.9, r * 1.05], n % 2 ? light : coat));
+  const head = d.group(body, 0, 0.72, 0.36);
+  d.ball(head, 0, 0, 0, [0.085, 0.1, 0.12], dark);
+  d.ball(head, 0, -0.035, 0.09, [0.055, 0.055, 0.07], dark);
+  d.ball(head, 0, 0.085, -0.035, [0.09, 0.06, 0.085], coat);
+  eyes(d, head, 0.074, 0.02, 0.055);
+  for (const side of [-1, 1]) {
+    const ear = d.ball(head, side * 0.115, 0.01, -0.02, [0.06, 0.026, 0.035], dark);
+    ear.rotation.z = -side * 0.35;
+    if (form === 'ram') {
+      // Horns curl once round the ears.
+      d.rod(head, [side * 0.07, 0.09, -0.03], [side * 0.14, 0.09, -0.12], 0.026, light);
+      d.rod(head, [side * 0.14, 0.09, -0.12], [side * 0.165, -0.04, -0.04], 0.022, light);
+    }
+  }
+  const legs = fourLegs(d, body, 0.4, 0.1, 0.17, dark, dark, 0.028);
+  const tail = d.group(body, 0, 0.55, -0.33);
+  d.ball(tail, 0, -0.02, -0.03, [0.05, 0.08, 0.045], light);
+  return { root, body, head, legs, wings: [], tail };
+}
+
 export const NEWCOMER_MODELS = {
   duck,
   swan,
@@ -216,4 +251,5 @@ export const NEWCOMER_MODELS = {
   peacock,
   goat,
   lynx,
+  sheep,
 };

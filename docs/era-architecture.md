@@ -776,7 +776,7 @@ interiors, moving scenery reservations and traffic displacement.
 #### Era newcomers
 
 Every era after the first brings one species the valley has not seen: crow, duck, tortoise,
-heron, peacock, gull, owl, crane, swan, goat and lynx join the deer, otter, hedgehog,
+heron, peacock, gull, owl, crane, swan, goat, lynx, tern and sheep join the deer, otter, hedgehog,
 bluebird and Willowkin that earlier eras introduced. Each era names its fauna profile
 (`wildlife`), and a profile is the previous one `joinedBy` a species in `townAnimals.js`,
 so a successor era inherits the cast it follows and an unknown profile falls back to
