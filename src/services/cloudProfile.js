@@ -145,6 +145,7 @@ export async function request(
     (data.townId ?? data.cloud?.townId) !== townId
   )
     throw new Error('The server returned a different town. Your local save has been kept.');
+  if (townId && !authentication) noticeCloudCopy(townId, owner, path, method, response, data);
   if (!response.ok) {
     if (response.status === 401 && !authentication) {
       resetSession();
@@ -181,6 +182,17 @@ export function rememberDistinctions(distinctions) {
 }
 // Whether the stored save is all there is of a town, as the open game reports it.
 let storedInFull = () => true;
+// Every copy of a town the server shows, whatever was asked, or null once it has none.
+let cloudRead = () => {};
+function noticeCloudCopy(id, owner, path, method, response, data) {
+  const { profile } = data.cloud ?? data;
+  if (profile) cloudRead(id, owner, profile);
+  else if (
+    path === `towns/${id}` &&
+    (response.status === 404 || (response.ok && method === 'DELETE'))
+  )
+    cloudRead(id, owner, null);
+}
 // Saves again after a failure: nothing else does until the player's next action.
 let retrySave = () => {};
 /** Whether another tab signed in or out, also to the same account, since this one looked. */
@@ -194,6 +206,7 @@ export function missedSession() {
 export function configureSync(options) {
   storedInFull = options.canApply ?? (() => true);
   retrySave = options.retrySave ?? (() => {});
+  cloudRead = options.cloudRead ?? (() => {});
   const stored = townStorage.auth().account;
   if (stored?.id !== cloud.account?.id || sessionGeneration !== townStorage.auth().generation) {
     resetSession();
