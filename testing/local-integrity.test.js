@@ -387,7 +387,7 @@ it('applies synced scalar changes without replacing unchanged renderer state or 
 
 // Actions the guard leaves unwrapped. They only read the campaign; any action that
 // changes state must be a guarded entry point or an internal helper, or it cannot save.
-const READ_ONLY_ACTIONS = ['canPlay', 'isUnlocked', 'profile', 'exportSave'];
+const READ_ONLY_ACTIONS = ['canPlay', 'mayRun', 'isUnlocked', 'profile', 'exportSave'];
 it('classifies every campaign action as a guarded entry point, an internal helper or read-only', () => {
   let actions = [];
   values.set(SAVE_KEY, JSON.stringify(freshProfile()));

@@ -1653,7 +1653,7 @@ final class SaveIntegrity
             }
             $ack = $action['sequence'];
             if ($action['kind'] === 'victory') {
-                $wins = self::countWin($wins, $action);
+                $wins = self::countWin($wins, $action, $action['data']['runId']);
             }
         }
         if (
@@ -2140,16 +2140,17 @@ final class SaveIntegrity
         // What this device had completed before each win: only then was it a replay. The merged
         // town cannot tell, because the cloud's own win may be what opened its replays.
         $completed = $signed['state']['records'] ?? [];
+        // The replay the server had let start, perhaps before new levels came. The list below
+        // knows every win since then, so that start still pays once.
+        $start = $signed['context']['run'] ?? null;
+        $admitted =
+            ($start['replay'] ?? false) && $signed['sequence'] >= $counted['from']
+                ? $start['runId']
+                : null;
+        $finished = [];
         foreach ($played as $action) {
             $level = $action['data']['levelId'] ?? null;
             $replay = is_int($level) && isset($completed[$level]);
-            // The server already let this very replay start, perhaps before new levels came.
-            $started = $signed['context']['run'] ?? [];
-            $admitted =
-                $replay &&
-                ($started['replay'] ?? false) &&
-                $started['runId'] === ($action['data']['runId'] ?? null) &&
-                $started['levelId'] === $level;
             if (is_int($level)) {
                 $completed[$level] = true;
             }
@@ -2163,19 +2164,30 @@ final class SaveIntegrity
             }
             $before = [$state, $context, $sources];
             $run = $action['data']['runId'] ?? 0;
+            // A start is good for one win.
+            if (in_array($run, $finished, true)) {
+                $answers[] = 'refused';
+                continue;
+            }
+            $finished[] = $run;
+            $resumed =
+                $replay &&
+                $run === $admitted &&
+                $start['levelId'] === $level &&
+                !in_array($run, array_column($counted['ids'], 2), true);
             try {
                 $answers[] = $this->carryWin(
                     $state,
                     $context,
                     $action['data'],
                     $replay,
-                    $admitted,
+                    $resumed,
                     $builds[$run] ?? self::clientBuild((object) ['integrity' => $copy]),
                     $prizes[$run] ?? [],
                     $now,
                     $sources,
                 );
-                $counted = self::countWin($counted, $action);
+                $counted = self::countWin($counted, $action, $resumed ? $run : null);
             } catch (ApiError) {
                 [$state, $context, $sources] = $before;
                 $answers[] = 'refused';
@@ -2230,7 +2242,7 @@ final class SaveIntegrity
      * at the current town's terms. Its chests are rolled and opened as the player did.
      *
      * @param bool $replay Whether this device had completed the level before.
-     * @param bool $admitted Whether the server accepted the start of this replay.
+     * @param bool $resumed Whether the server had accepted the start of this replay.
      * @param array<string, mixed> $opened What was picked from each opened chest, by source.
      */
     private function carryWin(
@@ -2238,7 +2250,7 @@ final class SaveIntegrity
         array &$context,
         array $win,
         bool $replay,
-        bool $admitted,
+        bool $resumed,
         ?string $build,
         array $opened,
         int $now,
@@ -2249,7 +2261,7 @@ final class SaveIntegrity
             self::mismatch('victory');
         }
         $record = $state['records'][$level] ?? null;
-        if ($record && !($admitted || ($replay && $this->canReplay($state, $build)))) {
+        if ($record && !($resumed || ($replay && $this->canReplay($state, $build)))) {
             // Both devices completed this level for the first time: it pays once.
             $targets = $this->victoryTargets($this->rules['levels'][$level], $win);
             $state['records'][$level] = $this->bestRecord($record, $targets, $win);
@@ -2356,11 +2368,11 @@ final class SaveIntegrity
         return $this->winsForeign ? $this->revision : null;
     }
     /**
-     * The wins a save counted, newest last: `ids` holds [sequence, id] pairs and is complete
-     * after `from`. A new list vouches for nothing up to the save's own sequence. A copy from
+     * The wins a save counted, newest last: `ids` holds [sequence, id] and the run of a win
+     * whose start the server had accepted, and is complete after `from`. A new list vouches for nothing up to the save's own sequence. A copy from
      * another `generation` is older than a restore, a support edit or an older server's save.
      *
-     * @return array{epoch: string, generation: int, from: int, ids: list<array{int, string}>}
+     * @return array{epoch: string, generation: int, from: int, ids: list<array{0: int, 1: string, 2?: int}>}
      */
     private function countedWins(array $context, string $epoch, int $sequence): array
     {
@@ -2379,9 +2391,10 @@ final class SaveIntegrity
     {
         return $save['integrity']['context']['wins']['generation'] ?? 0;
     }
-    private static function countWin(array $wins, array $action): array
+    /** @param int|null $run The run, when the server had let it start: that start is used now. */
+    private static function countWin(array $wins, array $action, ?int $run): array
     {
-        $wins['ids'][] = [$action['sequence'], $action['id']];
+        $wins['ids'][] = [$action['sequence'], $action['id'], ...$run === null ? [] : [$run]];
         if (count($wins['ids']) > self::COUNTED_WINS) {
             // Everything up to the forgotten win is no longer vouched for.
             $sequences = array_column($wins['ids'], 0);

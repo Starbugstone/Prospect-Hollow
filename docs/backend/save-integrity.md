@@ -276,7 +276,7 @@ became of each win:
 Whether a win was a first completion is decided by the save its device started from (the signed
 checkpoint) and that device's own earlier wins. The merged town cannot tell: another device's
 completion of the last level opens replays there. A replay whose start the server had already
-accepted always pays.
+accepted pays too, once: the list also remembers which start such a win used.
 
 `unknown` and `refused` wins stay in the device's preserved copy. Two cases always end there:
 wins from before a town's first save by 1.4.0 whose sequence another save has already passed,

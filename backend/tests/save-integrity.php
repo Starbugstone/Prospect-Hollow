@@ -1050,6 +1050,32 @@ assertIntegrity(
         $joined['profile']->town->completedRuns === $open->town->completedRuns + 1,
     'a replay the server let start still pays when it joins a newer save',
 );
+// That start is good for one win: in one journal, in a second one, and after an ordinary upload.
+$twice = $finish;
+$twice['integrity']['actions'] = array_values(
+    array_filter($twice['integrity']['actions'], fn($action) => $action['kind'] === 'victory'),
+);
+$once = count($twice['integrity']['actions']);
+assertIntegrity($once === 1, 'the fixture finishes one run');
+$other = $twice['integrity']['actions'][0];
+$other['id'] = integrityUuid(9001);
+$forged = $twice;
+$forged['integrity']['actions'] = [['sequence' => 2] + $other];
+$other['sequence'] = 3;
+$twice['integrity']['actions'][0]['sequence'] = 2;
+$twice['integrity']['actions'][] = $other;
+$pair = $extendedCampaign->carryWins($open, integrityObject($twice)->integrity, $now, '');
+assertIntegrity($pair['wins'] === ['added', 'refused'], 'one start does not finish twice');
+$uploaded = $extendedCampaign->accept(integrityObject($finish), $open, $now);
+foreach (['a carried' => $joined['profile'], 'an uploaded' => $uploaded] as $name => $save) {
+    $again = $extendedCampaign->carryWins($save, integrityObject($forged)->integrity, $now, '');
+    assertIntegrity(
+        $again['wins'] !== ['added'] &&
+            ($again['profile'] ?? $save)->town->completedRuns === $save->town->completedRuns &&
+            ($again['profile'] ?? $save)->town->coins === $save->town->coins,
+        'the start of ' . $name . ' win does not pay another one',
+    );
+}
 $unasked = $finish;
 $unasked['integrity']['actions'][0]['data']['runId']++;
 assertIntegrity(
@@ -3172,7 +3198,11 @@ $upload['integrity']['checkpoint'] = $start->integrity->checkpoint;
 $upload = $validator->accept(integrityObject($upload), $start, $now, false, [], $winScope);
 assertIntegrity(
     integrityData($upload)['integrity']['context']['wins']['ids'] === [
-        [2, $fixture->after->integrity->actions[1]->id],
+        [
+            2,
+            $fixture->after->integrity->actions[1]->id,
+            $fixture->after->integrity->actions[1]->data->runId,
+        ],
     ],
     'an uploaded win is remembered',
 );

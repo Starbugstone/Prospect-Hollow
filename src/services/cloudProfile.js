@@ -247,15 +247,17 @@ export const tapSaloon = (id) =>
 // `account` is the open account that town was loaded for; a share link has none.
 export const tapHiddenFind = (id, find, townId, account) =>
   request(`villages/${encodeURIComponent(id)}/${find}`, { townId }, 'POST', true, account);
-// With `late()` (see request) it is not shared: others would miss the answer.
+// One read at a time. With `late()` (see request) it may end unsent; who still needs it asks again.
 export function refreshAccount(late) {
   const generation = townStorage.auth().generation;
-  if (accountRefresh?.generation === generation) return accountRefresh.promise;
-  if (late) return fetchAccount(late);
-  const promise = fetchAccount().finally(() => {
+  if (accountRefresh?.generation === generation)
+    return accountRefresh.late && !late
+      ? accountRefresh.promise.catch(() => refreshAccount())
+      : accountRefresh.promise;
+  const promise = fetchAccount(late).finally(() => {
     if (accountRefresh?.promise === promise) accountRefresh = undefined;
   });
-  accountRefresh = { generation, promise };
+  accountRefresh = { generation, promise, late };
   return promise;
 }
 // A read that started before a change on the server may still show the list without it.
