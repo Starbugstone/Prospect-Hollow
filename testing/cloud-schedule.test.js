@@ -509,6 +509,23 @@ it.each([
   expect(townStorage.handoff()).toBeNull();
 });
 
+it('gives up a town a newer version saved, which this window may not save', async () => {
+  const { SAVE_SCHEMA_VERSION } = await import('../src/data/saveFormat');
+  const key = townStorage.selectedKey();
+  const newer = JSON.stringify({
+    ...JSON.parse(localStorage.getItem(key)),
+    schemaVersion: SAVE_SCHEMA_VERSION + 1,
+  });
+  shell.ready.value = false;
+  localStorage.setItem(key, newer);
+  await shell.activate();
+  expect(campaign.readOnly).toBe(true);
+  await giveUp();
+  expect(shell.ready.value).toBe(false);
+  expect(shell.moved.value).toBe(true);
+  expect(localStorage.getItem(key)).toBe(newer);
+});
+
 it.each(['the player resumes it here', 'a second attempt hands it over'])(
   'keeps a waiting puzzle when the town cannot be saved for another window: %s',
   async (then) => {

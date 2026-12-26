@@ -491,13 +491,17 @@ async function prepareHandoff(key, checkDeadline) {
     }
     await townCoordinator.drain(key);
     check();
-    game.syncContinuous();
-    campaign.accrueSaloonIncome();
-    const puzzle = game.captureHandoff();
-    if (!campaign.save())
-      throw new Error('Your progress could not be saved. Keep playing in the original window.');
-    // One still waiting is stored already, with the rules it was made by.
-    if (!puzzleWaiting) townStorage.handoff(puzzle);
+    // A read-only town has nothing to store: this build may not touch the save, and refusing
+    // would keep the window that can save it out.
+    if (!campaign.readOnly) {
+      game.syncContinuous();
+      campaign.accrueSaloonIncome();
+      const puzzle = game.captureHandoff();
+      if (!campaign.save())
+        throw new Error('Your progress could not be saved. Keep playing in the original window.');
+      // One still waiting is stored already, with the rules it was made by.
+      if (!puzzleWaiting) townStorage.handoff(puzzle);
+    }
     const resumeWrites = localProfile.suspendWrites();
     try {
       ready.value = false;

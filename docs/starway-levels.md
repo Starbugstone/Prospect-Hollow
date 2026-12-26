@@ -31,6 +31,8 @@ stretch, rest, finale, as in every earlier chapter.
 
 ## Starbridges
 
+![Level 607 on a phone: a ring charging, the bridge opening, the pearl crossing and the pearl on the far side](images/starbridge-607.png)
+
 Rules and guards: `src/game/engine/Starbridges.js`. Drawing: `src/game/phaser/StarbridgeView.js`.
 
 - Two rings lie on two far-apart cells, often in rooms with solid rock between them. A match on or
@@ -111,6 +113,13 @@ A second review, of the starbridges, measured 15 ordinary moves after the first 
 a 193-move run on 609. 607 now asks for 10 rubies instead of 30 (median 7 moves) and 609's floatstone
 waits in a wider room (longest of 30 runs: 80).
 
+A last calibration run moved ten chest targets by one rounding step (610–612, 619, 620, 622, 627,
+630, 682 and 690): hints now value a closed bridge, which shifts the medians slightly.
+
+`testing/browser/starbridge.cjs` plays 607 with real taps: the pearl must be delivered once or stand
+on the far side after gravity, and the finished level must be stored and paid once, also after a
+reload. `testing/browser/mixed-builds.cjs` rehearses an older build on a newer save.
+
 ## Players who had finished 606 levels
 
 - Every record, star, honour and building stays. The mine offers level 607; 608 stays locked.
@@ -127,3 +136,6 @@ waits in a wider room (longest of 30 runs: 80).
   instead of 4,000) and drop an unfinished board of a level it does not know. New levels or
   eras need a new format number; `testing/shared-game-rules.test.js` pins the counts.
   The build live on `main` (format 5) already has this read-only check.
+  The new format is written by the first save of any town, also below level 607, so rolling the
+  code back leaves those towns read-only. See
+  [rolling back past a new save format](backend/production.md#rolling-back-past-a-new-save-format).

@@ -4696,21 +4696,21 @@
     ],
     "610": [
       {
-        "chestTarget": 35000,
+        "chestTarget": 34500,
         "starScoreTarget": 44600,
         "speedTargetMs": 117000
       }
     ],
     "611": [
       {
-        "chestTarget": 17000,
+        "chestTarget": 16500,
         "starScoreTarget": 17000,
         "speedTargetMs": 95000
       }
     ],
     "612": [
       {
-        "chestTarget": 42500,
+        "chestTarget": 42000,
         "starScoreTarget": 47200,
         "speedTargetMs": 137000
       }
@@ -4759,14 +4759,14 @@
     ],
     "619": [
       {
-        "chestTarget": 26500,
+        "chestTarget": 26000,
         "starScoreTarget": 33000,
         "speedTargetMs": 145000
       }
     ],
     "620": [
       {
-        "chestTarget": 38500,
+        "chestTarget": 38000,
         "starScoreTarget": 49000,
         "speedTargetMs": 181000
       }
@@ -4780,7 +4780,7 @@
     ],
     "622": [
       {
-        "chestTarget": 49000,
+        "chestTarget": 48500,
         "starScoreTarget": 62400,
         "speedTargetMs": 177000
       }
@@ -4815,7 +4815,7 @@
     ],
     "627": [
       {
-        "chestTarget": 27000,
+        "chestTarget": 28000,
         "starScoreTarget": 33400,
         "speedTargetMs": 88000
       }
@@ -4836,7 +4836,7 @@
     ],
     "630": [
       {
-        "chestTarget": 35000,
+        "chestTarget": 34500,
         "starScoreTarget": 40200,
         "speedTargetMs": 92000
       }
@@ -5200,7 +5200,7 @@
     ],
     "682": [
       {
-        "chestTarget": 34000,
+        "chestTarget": 33500,
         "starScoreTarget": 39600,
         "speedTargetMs": 95000
       }
@@ -5256,7 +5256,7 @@
     ],
     "690": [
       {
-        "chestTarget": 68000,
+        "chestTarget": 67500,
         "starScoreTarget": 85200,
         "speedTargetMs": 116000
       }

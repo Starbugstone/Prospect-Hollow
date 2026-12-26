@@ -30959,8 +30959,8 @@
                 "production": 2,
                 "runId": 1,
                 "levelId": 690,
-                "score": 68000,
-                "target": 68000,
+                "score": 67500,
+                "target": 67500,
                 "starTarget": 85200,
                 "combo": 4,
                 "elapsedMs": 3716000,
@@ -31683,7 +31683,7 @@
           "687": { "score": 1000, "stars": 1 },
           "688": { "score": 1000, "stars": 1 },
           "689": { "score": 1000, "stars": 1 },
-          "690": { "score": 68000, "stars": 2, "bestTimeMs": 3716000 }
+          "690": { "score": 67500, "stars": 2, "bestTimeMs": 3716000 }
         },
         "continuousRecords": {},
         "powers": [

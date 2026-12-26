@@ -59179,7 +59179,7 @@
     "610": {
       "id": 610,
       "chapterIndex": 101,
-      "chestTarget": 35000,
+      "chestTarget": 34500,
       "starScoreTarget": 44600,
       "speedTargetMs": 117000,
       "miningMultiplier": 102,
@@ -59197,7 +59197,7 @@
     "611": {
       "id": 611,
       "chapterIndex": 101,
-      "chestTarget": 17000,
+      "chestTarget": 16500,
       "starScoreTarget": 17000,
       "speedTargetMs": 95000,
       "miningMultiplier": 102,
@@ -59214,7 +59214,7 @@
     "612": {
       "id": 612,
       "chapterIndex": 101,
-      "chestTarget": 42500,
+      "chestTarget": 42000,
       "starScoreTarget": 47200,
       "speedTargetMs": 137000,
       "miningMultiplier": 102,
@@ -59339,7 +59339,7 @@
     "619": {
       "id": 619,
       "chapterIndex": 103,
-      "chestTarget": 26500,
+      "chestTarget": 26000,
       "starScoreTarget": 33000,
       "speedTargetMs": 145000,
       "miningMultiplier": 104,
@@ -59355,7 +59355,7 @@
     "620": {
       "id": 620,
       "chapterIndex": 103,
-      "chestTarget": 38500,
+      "chestTarget": 38000,
       "starScoreTarget": 49000,
       "speedTargetMs": 181000,
       "miningMultiplier": 104,
@@ -59388,7 +59388,7 @@
     "622": {
       "id": 622,
       "chapterIndex": 103,
-      "chestTarget": 49000,
+      "chestTarget": 48500,
       "starScoreTarget": 62400,
       "speedTargetMs": 177000,
       "miningMultiplier": 104,
@@ -59474,7 +59474,7 @@
     "627": {
       "id": 627,
       "chapterIndex": 104,
-      "chestTarget": 27000,
+      "chestTarget": 28000,
       "starScoreTarget": 33400,
       "speedTargetMs": 88000,
       "miningMultiplier": 105,
@@ -59528,7 +59528,7 @@
     "630": {
       "id": 630,
       "chapterIndex": 104,
-      "chestTarget": 35000,
+      "chestTarget": 34500,
       "starScoreTarget": 40200,
       "speedTargetMs": 92000,
       "miningMultiplier": 105,
@@ -60404,7 +60404,7 @@
     "682": {
       "id": 682,
       "chapterIndex": 113,
-      "chestTarget": 34000,
+      "chestTarget": 33500,
       "starScoreTarget": 39600,
       "speedTargetMs": 95000,
       "miningMultiplier": 114,
@@ -60541,7 +60541,7 @@
     "690": {
       "id": 690,
       "chapterIndex": 114,
-      "chestTarget": 68000,
+      "chestTarget": 67500,
       "starScoreTarget": 85200,
       "speedTargetMs": 116000,
       "miningMultiplier": 115,
@@ -62753,5 +62753,5 @@
       "seenGeneration": 10
     }
   },
-  "contentDigest": "9d03a541aa55441a60a3354b4b60066f6e15dff8acc7e68ade91747ea51543d1"
+  "contentDigest": "6cd079ec255f05217e400ce1914ab8966714921b3c701872109bb736a68eaa7c"
 }

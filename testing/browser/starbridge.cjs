@@ -9,6 +9,8 @@ const {
 
 // Starbridge journey: opens a starbridge level at phone sizes, plays hinted moves until its
 // bridge opens and its pearl waits on a ring, then sends the pearl across with two real taps.
+// The pearl must be delivered once or still be on the far side after gravity settles. The
+// journey then finishes the level, reloads and checks that the win was stored and paid once.
 // PH_SHOTS=<folder> also saves the ring, the opening light, the bridge and the crossing.
 // PH_LEVEL picks another level, PH_LOCALE=fr-FR the French copy and PH_REDUCED=1 less motion.
 const origin = testOrigin();
@@ -17,6 +19,7 @@ const level = Number(process.env.PH_LEVEL || 607);
 const reduced = process.env.PH_REDUCED === '1';
 const SIZES = (process.env.PH_SIZES || '390x844,844x390').split(',');
 const store = `window.stores?.()?.get('game')`;
+const SAVE_KEY = 'crystal-cascade-profile-v3';
 
 (async () => {
   const browser = await chromium.launch({ headless: true, args: SOFTWARE_WEBGL });
@@ -33,13 +36,19 @@ const store = `window.stores?.()?.get('game')`;
         reducedMotion: reduced ? 'reduce' : 'no-preference',
       });
       context.setDefaultTimeout(60000);
-      await context.addInitScript(preparePage, { profile: playedProfile(level) });
+      await context.addInitScript(preparePage, {});
+      // Seeded once, so the reload at the end reads what the game itself stored.
+      await context.addInitScript(
+        ([key, profile]) => localStorage.getItem(key) ?? localStorage.setItem(key, profile),
+        [SAVE_KEY, JSON.stringify(playedProfile(level))],
+      );
       const page = await context.newPage();
       const errors = pageErrors(page, { consoleErrors: false });
       const shot = async (name) =>
         shots && page.screenshot({ path: `${shots}/${level}-${size}-${name}.png` });
       await page.goto(`${origin}/play`, { timeout: 180000 });
       await page.waitForFunction(`!!${store}`, null, { timeout: 180000 });
+      const runs = await page.evaluate(`window.stores().get('campaign').town.completedRuns`);
       if (!(await page.evaluate(`${store}.startLevel(${level}, 'normal', { seed: 607 })`)))
         throw new Error(`${level}: the seeded profile cannot open this level`);
       await page.waitForFunction(
@@ -74,10 +83,10 @@ const store = `window.stores?.()?.get('game')`;
         page.evaluate(
           `${store}.tiles.filter((t) => Number.isInteger(t.bridgeTo) && !t.bridgeCharge).length`,
         );
-      let ends = null;
-      for (let move = 0; move < 90 && !ends; move++) {
-        const before = await openCount();
-        const opening = await page.evaluate(`(() => {
+      // Plays the hinted move, slowly when it may be the one that opens a bridge. Null without
+      // a hint; otherwise whether it was slowed.
+      const playHint = () =>
+        page.evaluate(`(() => {
           const g = ${store};
           g.computeHintMove();
           const { swap, activateInPlace } = g.hintMove ?? {};
@@ -88,6 +97,10 @@ const store = `window.stores?.()?.get('game')`;
           else g.resolveSwap(swap.aIndex, swap.bIndex);
           return last;
         })()`);
+      let ends = null;
+      for (let move = 0; move < 90 && !ends; move++) {
+        const before = await openCount();
+        const opening = await playHint();
         if (opening === null) break;
         if (opening && shots)
           for (let beat = 0; beat < 9 && (beat || !(await openCount())); beat++) {
@@ -116,6 +129,18 @@ const store = `window.stores?.()?.get('game')`;
         }, index);
       const from = await cell(ends.from),
         to = await cell(ends.to);
+      const cargo = () =>
+        page.evaluate(() => {
+          const g = window.stores().get('game');
+          return {
+            moves: g.moves,
+            pearls: g.board.flatMap((gem, index) =>
+              gem?.type === 'relic' ? [{ id: gem.id, index }] : [],
+            ),
+          };
+        });
+      const before = await cargo();
+      const pearl = before.pearls.find(({ index }) => index === ends.from).id;
       await page.touchscreen.tap(from.x, from.y);
       await page.waitForTimeout(150);
       await shot('selected');
@@ -129,13 +154,78 @@ const store = `window.stores?.()?.get('game')`;
       await settled();
       await pace(1);
       await shot('crossed');
-      const after = await page.evaluate(({ from: a, to: b }) => {
-        const g = window.stores().get('game');
-        return { left: g.board[a]?.type, arrived: g.board[b]?.type, moves: g.moves };
-      }, ends);
-      if (after.left === 'relic') failures.push(`${size}: two taps left the pearl where it was`);
+      const after = await cargo();
+      const gone = before.pearls.filter(({ id }) => !after.pearls.some((kept) => kept.id === id));
+      const landed = after.pearls.find(({ id }) => id === pearl);
+      const cols = await page.evaluate(`${store}.boardCols`);
+      // Crossing puts the pearl on the far ring; gravity then takes it along that column.
+      const delivered = gone.length === 1 && gone[0].id === pearl;
+      const across = !gone.length && landed && landed.index % cols === ends.to % cols;
+      if (!delivered && !across)
+        failures.push(
+          `${size}: the pearl left ${ends.from} for ${ends.to} but ` +
+            `${gone.length} pearls were delivered and it is at ${landed?.index ?? 'no cell'}`,
+        );
+      if (after.pearls.length !== before.pearls.length - gone.length)
+        failures.push(`${size}: the board gained a pearl`);
+      if (after.moves !== before.moves + 1)
+        failures.push(`${size}: one crossing counted ${after.moves - before.moves} moves`);
+      console.log(
+        `${level} at ${size}: crossed ${ends.from} → ${ends.to},`,
+        delivered ? 'delivered once' : `now at ${landed?.index}`,
+      );
+
+      // Finish, then read the stored save before and after a reload: one win, paid once.
+      const cleared = () => page.evaluate(`${store}.levelCleared`);
+      for (let move = 0; move < 200 && !(await cleared()); move++) {
+        if ((await playHint()) === null) await page.evaluate(`${store}.shuffleBoard()`);
+        await settled();
+        await pace(1);
+      }
+      const stored = () =>
+        page.evaluate(
+          ([key, id]) => {
+            const save = JSON.parse(localStorage.getItem(key));
+            return {
+              record: save.records[id] ?? null,
+              next: save.records[id + 1] ?? null,
+              runs: save.town.completedRuns,
+              issued: save.issuedRun,
+              settled: save.settledRun,
+              coins: save.town.coins,
+              chests: (save.pendingChests ?? []).map((chest) => chest.id),
+            };
+          },
+          [SAVE_KEY, level],
+        );
+      if (!(await cleared())) failures.push(`${size}: the level never finished`);
+      else {
+        const won = await stored();
+        await page.waitForTimeout(1500);
+        await shot('finished');
+        if (!won.record?.stars || won.next || won.runs !== runs + 1 || won.settled !== 1)
+          failures.push(`${size}: the win was not stored once ${JSON.stringify(won)}`);
+        if (new Set(won.chests).size !== won.chests.length)
+          failures.push(`${size}: a chest was stored twice ${won.chests}`);
+        await page.reload();
+        await page.waitForFunction(`!!window.stores?.()?.get('campaign')`);
+        await page.waitForTimeout(1500);
+        const again = await stored();
+        // A reload opens the unclaimed chests, so coins may only grow by what they held.
+        if (
+          again.runs !== won.runs ||
+          again.settled !== won.settled ||
+          again.coins < won.coins ||
+          JSON.stringify(again.record) !== JSON.stringify(won.record)
+        )
+          failures.push(
+            `${size}: a reload changed the win ${JSON.stringify(won)} → ${JSON.stringify(again)}`,
+          );
+        const next = await page.evaluate(`window.stores().get('campaign').nextLevel`);
+        if (next !== level + 1) failures.push(`${size}: level ${next} is next after ${level}`);
+        console.log(`${level} at ${size}: finished once`, again);
+      }
       if (errors.length) failures.push(`${size}: page errors ${errors.join(' | ')}`);
-      console.log(`${level} at ${size}: crossed ${ends.from} → ${ends.to}`, after);
       await context.close();
     }
   } finally {
@@ -145,7 +235,7 @@ const store = `window.stores?.()?.get('game')`;
     console.error(failures.join('\n'));
     process.exit(1);
   }
-  console.log('Starbridge: opened, crossed with two taps.');
+  console.log('Starbridge: opened, crossed with two taps, finished and stored once.');
 })().catch((error) => {
   console.error(error);
   process.exit(1);
