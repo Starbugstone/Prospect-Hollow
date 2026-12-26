@@ -124,6 +124,7 @@ import GameIcon from './GameIcon.vue';
 import { t } from '../i18n';
 // Provided by CloudRoot; the parent renders this pill only when it exists.
 const account = inject('cloudAccount');
+const cancelPuzzle = inject('cancelPuzzle', () => {});
 const props = defineProps({
   active: { type: Boolean, default: true },
   introduce: Boolean,
@@ -174,6 +175,7 @@ const primary = computed(() => ACTIONS[state.value.action]?.() ?? null);
 async function toggle() {
   if (open.value) return close();
   if (!props.active) return;
+  cancelPuzzle();
   dismissIntro();
   now.value = Date.now();
   open.value = true;

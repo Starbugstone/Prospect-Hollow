@@ -517,9 +517,10 @@ const powerName = computed(
   () => POWERS.find((power) => power.id === game.activeBonusMode)?.label ?? '',
 );
 const scoreTarget = computed(() => game.objectives.find((o) => o.type === 'score')?.target ?? 0);
+const buildingsReady = () => Object.values(campaign.town.projects).some(constructionReady);
 const startLevel = (id, mode = 'normal') => {
   if (!campaign.canPlay(id, mode)) return;
-  if (!game.sessionActive && Object.values(campaign.town.projects).some(constructionReady)) {
+  if (!game.sessionActive && buildingsReady()) {
     pendingMineEntry.value = { id, mode };
     return;
   }
@@ -529,7 +530,8 @@ const startNextContinuousLevel = () => {
   if (!game.sessionActive || game.playMode !== 'continuous' || game.animationInProgress) return;
   const id = campaign.nextContinuousLevel(game.currentLevelId);
   if (id === null) return;
-  // Exit settles the last committed move and ends its run before issuing another.
+  if (!buildingsReady()) return enterMine(id, 'continuous');
+  // Exit settles the last committed move and ends its run before the village asks.
   showVillage();
   startLevel(id, 'continuous');
 };
@@ -544,9 +546,10 @@ const returnToConstruction = () => {
   nextTick(() => townView.value?.showConstructionSites());
 };
 const enterMine = async (id, mode) => {
-  if (!campaign.canPlay(id, mode)) return;
-  // A finished puzzle is left first, so a newer cloud save can load before the next one.
-  if (game.sessionActive && game.levelCleared) {
+  if (betweenPuzzles.value || !campaign.canPlay(id, mode)) return;
+  // The last puzzle is left first, so a newer cloud save can load before the next one. In the
+  // museum that also settles its last move.
+  if (game.sessionActive && (game.levelCleared || game.playMode === 'continuous')) {
     betweenPuzzles.value = true;
     game.exitLevel();
   }
