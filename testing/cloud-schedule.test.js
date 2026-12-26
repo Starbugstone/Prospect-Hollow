@@ -509,6 +509,19 @@ it.each([
   expect(townStorage.handoff()).toBeNull();
 });
 
+it('gives up a town that a cloud refresh replaced with a newer version’s save', async () => {
+  const { SAVE_SCHEMA_VERSION } = await import('../src/data/saveFormat');
+  const { syncNow } = await import('../src/services/cloudProfile');
+  const newer = remote(2, 20);
+  cloudTown = { ...newer, profile: { ...newer.profile, schemaVersion: SAVE_SCHEMA_VERSION + 1 } };
+  await syncNow();
+  await settle();
+  expect(campaign.readOnly).toBe(true);
+  expect(campaign.town.coins).toBe(20);
+  await giveUp();
+  expect(shell.moved.value).toBe(true);
+});
+
 describe.each(['a newer version saved', 'that could not be read'])('a town %s', (cause) => {
   let key, kept;
   beforeEach(async () => {

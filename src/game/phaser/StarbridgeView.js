@@ -12,6 +12,7 @@ const PAIRS = [
 const TRACK = 0x0c1830;
 const OPENING = 620;
 const CROSSING = 420;
+const REFUSED = 1600;
 const STEPS = 26;
 // How far a bridge bows away from the straight line between its rings, by length.
 const BOW = 0.16;
@@ -273,6 +274,11 @@ export class StarbridgeView {
       ) ?? bIndex;
     const { color } = pairOf(tiles[next]);
     animator.ring(animator.position(next), color, animator.cellSize * 0.8);
+    // The words stand over the board, so an outline that keeps still says which ring they mean.
+    animator.showMarkers('refused', [next], color);
+    animator
+      .tween({ phase: 0 }, { phase: 1, duration: REFUSED })
+      .then(() => animator.clearMarkers('refused'));
     animator.bonuses.callout(t('FREE THIS RING FIRST'), animator.position(next), color);
   }
 

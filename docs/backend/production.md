@@ -84,7 +84,8 @@ written in format 6 as soon as the 690-level build stores anything.
 Rolling the code back therefore does **not** give those players their saving back:
 
 - The older build opens such a town read-only and says that the save needs a newer version. The
-  **stored** save and its unfinished puzzle keep every byte, on the device and in the account.
+  **stored** save keeps every byte, on the device and in the account. An unfinished puzzle is
+  kept beside the save on its own device only; it is never uploaded.
   Nothing is stored or uploaded from that window, so whatever is played in it is gone when it
   closes: tell players to look around but not to play on until the repair is out.
 - A newer build that is still open keeps saving on its device, but the older server refuses its
@@ -109,10 +110,14 @@ still need the player:
 
 - A window of the old build that is still open may hold the town. Up to format 5 it does not give a
   read-only town back through **Play here instead**, so it has to be closed.
-- An upload the rolled-back server refused waits for **Retry cloud saving**. When the account copy
-  did not change meanwhile, that sends everything played on the device. When another device saved
-  first, the newer account copy loads and this device's version is kept as a backup under
-  **Compare saves**; the player chooses there, and nothing is merged.
+- An upload the rolled-back server refused is not sent again by itself; it waits for **Retry cloud
+  saving**. When the account copy did not change meanwhile, the retry sends everything played on
+  the device.
+
+When another device saved to the account first, no retry is needed: the newer account copy settles
+the refused upload when it loads. This device's version is then kept as a backup that the player
+can open under **Compare saves**. Earned honours are combined; everything else comes from the copy
+that loads, or from the backup if the player picks it.
 
 A release that raises the format also needs the previous one to be ready for it: the build players
 have now must already keep the level records it does not know. **#122 has to be live in production

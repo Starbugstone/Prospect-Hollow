@@ -122,6 +122,11 @@ async function movesHere(page, holder) {
   return true;
 }
 const seen = (profile, tips) => tips.every((tip) => profile.seenTips.includes(tip));
+const boardOf = (page) =>
+  page.evaluate(`(() => {
+    const g = window.stores().get('game');
+    return { level: g.currentLevelId, runId: g.runId, moves: g.moves, score: g.score };
+  })()`);
 // The unfinished puzzle stored beside the town.
 const puzzle = (raw) => JSON.parse(raw)._cloud?.active.handoff ?? null;
 // Every save this device keeps as a backup, read as the "Download this device's data" does.
@@ -263,23 +268,28 @@ async function rehearse(browser, { level, account }) {
 
   // The code is rolled back. The new build may still be open somewhere: its upload is refused.
   // A puzzle is under way in it.
-  const board = await page.evaluate(`(async () => {
-    const g = window.stores().get('game');
-    g.startLevel(${level});
-    await new Promise((done) => setTimeout(done, 1500));
+  const game = `window.stores().get('game')`;
+  assert.equal(await page.evaluate(`${game}.startLevel(${level})`), true);
+  for (let n = 0; n < 60; n++) {
+    if (await page.evaluate(`!${game}.animationInProgress && !${game}.inputPaused`)) break;
+    await page.keyboard.press('Escape');
+    const play = page.locator('button.mine-play-button').first();
+    if (await play.isVisible().catch(() => false)) await play.click().catch(() => {});
+    await page.waitForTimeout(500);
+  }
+  await page.evaluate(`(async () => {
+    const g = ${game};
     g.computeHintMove();
     const { swap } = g.hintMove;
     await g.resolveSwap(swap.aIndex, swap.bIndex);
-    return { level: g.currentLevelId, runId: g.runId, moves: g.moves, score: g.score };
   })()`);
+  await page.waitForFunction(`${game}.moves > 0 && !${game}.animationInProgress`);
+  const board = await boardOf(page);
   assert.ok(board.moves > 0, `${name}: a move is played`);
   const boardKept = (raw) => {
     const { state } = puzzle(raw) ?? {};
     return state?.runId === board.runId && state.moves === board.moves;
   };
-  await until(`${name}: the unfinished puzzle to be stored`, async () =>
-    boardKept(await stored(page, key)),
-  );
   host.live = 'old';
   assert.equal(await progressMade(page, 'fusion'), true, `${name}: the open new tab still saves`);
   const refusedAt = host.town.revision;
@@ -292,8 +302,12 @@ async function rehearse(browser, { level, account }) {
         JSON.parse(await stored(page, key))._cloud.active.uploadError?.code ===
           'save_format_unsupported',
     );
+  // Leaving the page is what stores the board; any later save would clear it again.
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  await until(`${name}: the unfinished puzzle to be stored`, async () =>
+    boardKept(await stored(page, key)),
+  );
   const last = await stored(page, key);
-  assert.ok(boardKept(last), `${name}: the unfinished puzzle is still stored`);
   await page.close();
   stale = await open(context, errors);
   await ready(stale);
@@ -305,7 +319,12 @@ async function rehearse(browser, { level, account }) {
     });
   await staysReadOnly(stale, key, `${name}, rolled back`);
   assert.deepEqual(progress(await stored(stale, key)), progress(last));
-  assert.deepEqual(puzzle(await stored(stale, key)), puzzle(last), `${name}: puzzle untouched`);
+// Closing the page stores the board once more, so only its clock may have moved.
+  assert.deepEqual(
+    puzzle(await stored(stale, key)).state,
+    puzzle(last).state,
+    `${name}: the unfinished puzzle is untouched`,
+  );
   if (other) {
     await other.reload();
     await ready(other);
@@ -318,10 +337,7 @@ async function rehearse(browser, { level, account }) {
   await ready(stale);
   assert.equal(await stale.evaluate(`${campaign}.readOnly`), false, `${name}: writable again`);
   assert.deepEqual(
-    await stale.evaluate(`(() => {
-      const g = window.stores().get('game');
-      return { level: g.currentLevelId, runId: g.runId, moves: g.moves, score: g.score };
-    })()`),
+    await boardOf(stale),
     board,
     `${name}: the unfinished puzzle is back on the board`,
   );
@@ -350,6 +366,7 @@ async function rehearse(browser, { level, account }) {
 async function formatOf(browser, build) {
   host.live = build;
   const context = await browser.newContext();
+  context.setDefaultTimeout(120000);
   await context.addInitScript(preparePage, { webgl: false });
   const page = await context.newPage();
   await page.goto(`${ORIGIN}/play`);

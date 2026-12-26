@@ -424,8 +424,7 @@ function activate({ takeOver = false } = {}) {
           return;
         }
         release();
-        campaign.reloadLocal();
-        openedWith = campaign.readOnly ? playedHere() : '';
+        openTown();
         if (!campaign.readOnly) {
           townStorage.ensure(campaign.profile());
           puzzleWaiting = !restorePuzzle(game, { inGame: isPlayRoute() });
@@ -466,8 +465,12 @@ const playedHere = () => {
     [coins, moonstones, completedRuns, buildings, buildingEras, landmarks, town.era],
   ]);
 };
-// How a read-only town looked when it was opened here.
+// How a read-only town looked when it was opened, or when a newer cloud copy replaced it here.
 let openedWith = '';
+function openTown() {
+  campaign.reloadLocal();
+  openedWith = campaign.readOnly ? playedHere() : '';
+}
 async function prepareHandoff(key, checkDeadline) {
   const check = () => {
     checkDeadline();
@@ -543,7 +546,7 @@ function reload() {
   const release = localProfile.suspendWrites();
   try {
     game.exitLevel();
-    campaign.reloadLocal();
+    openTown();
     viewVersion.value++;
   } finally {
     // Vue unmounts the old view and mounts the replacement on its next flush.

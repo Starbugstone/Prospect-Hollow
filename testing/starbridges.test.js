@@ -406,11 +406,11 @@ describe('choosing the rings by touch or keyboard', () => {
     expect(gameStore.resolveSwap).not.toHaveBeenCalled();
   });
 
-  it('marks no way across while both rings carry a pearl, and says which one to free', () => {
+  it('marks no way across while both rings carry a pearl, and says which one to free', async () => {
     const { input, gameStore, animator } = make(0, { [TOP]: 'relic', [BOTTOM]: 'relic' });
     input.activateCell(TOP);
     expect(animator.highlightCell).toHaveBeenLastCalledWith(TOP);
-    const callout = vi.fn();
+    const [callout, showMarkers, clearMarkers] = [vi.fn(), vi.fn(), vi.fn()];
     const view = new StarbridgeView({
       tiles: gameStore.tiles,
       cellSize: 60,
@@ -421,11 +421,20 @@ describe('choosing the rings by touch or keyboard', () => {
       position: (index) => ({ x: index, y: 0 }),
       ring: vi.fn(),
       bonuses: { callout },
+      reducedMotion: true,
+      showMarkers,
+      clearMarkers,
+      tween: () => Promise.resolve(),
     });
     view.refuse(TOP, BOTTOM, gameStore.board);
     expect(callout).toHaveBeenCalledWith('FREE THIS RING FIRST', { x: BOTTOM, y: 0 }, 0x86ecff);
+    expect(showMarkers).toHaveBeenLastCalledWith('refused', [BOTTOM], 0x86ecff);
     // The pearl below is the one with a way out, also when it is tapped first.
     view.refuse(BOTTOM, TOP, gameStore.board);
+    expect(showMarkers).toHaveBeenLastCalledWith('refused', [BOTTOM], 0x86ecff);
+    // The outline goes away by itself.
+    await Promise.resolve();
+    expect(clearMarkers).toHaveBeenCalledWith('refused');
     expect(callout).toHaveBeenLastCalledWith('FREE THIS RING FIRST', { x: BOTTOM, y: 0 }, 0x86ecff);
     // One pearl can cross, so any other refusal (a held gem) needs no such words.
     callout.mockClear();
