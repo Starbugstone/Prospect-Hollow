@@ -2082,8 +2082,8 @@ final class SaveIntegrity
      * Each win is counted at most once. The save remembers the wins it counted (`wins` in its
      * context); one it cannot tell apart from a counted win, or that was played before a
      * restore or a support edit, stays in the copy. The answers, in the journal's order:
-     * `added`; `best`, for a level the cloud completed too and may not replay, which only
-     * improves its record; `counted` before; `unknown`; `refused` by the rules of the game.
+     * `added`; `best`, for a level both completed for the first time, which only improves its
+     * record; `counted` before; `unknown`; `refused` by the rules of the game.
      *
      * @return array{profile: object|null, wins: list<string>} The changed save, or null.
      */
@@ -2137,7 +2137,15 @@ final class SaveIntegrity
         $counted = $this->countedWins($context, $anchor['epoch'], $anchor['baseSequence']);
         $sources = ['mintedCoins' => 0, 'reservedCoins' => 0, 'maxMultiplier' => 1];
         $answers = [];
+        // What this device had completed before each win: only then was it a replay. The merged
+        // town cannot tell, because the cloud's own win may be what opened its replays.
+        $completed = $signed['state']['records'] ?? [];
         foreach ($played as $action) {
+            $level = $action['data']['levelId'] ?? null;
+            $replay = is_int($level) && isset($completed[$level]);
+            if (is_int($level)) {
+                $completed[$level] = true;
+            }
             if (in_array($action['id'], array_column($counted['ids'], 1), true)) {
                 $answers[] = 'counted';
                 continue;
@@ -2153,6 +2161,7 @@ final class SaveIntegrity
                     $state,
                     $context,
                     $action['data'],
+                    $replay,
                     $builds[$run] ?? self::clientBuild((object) ['integrity' => $copy]),
                     $prizes[$run] ?? [],
                     $now,
@@ -2212,12 +2221,14 @@ final class SaveIntegrity
      * One win of an older copy, as the next run of the current state: the same rules pay it,
      * at the current town's terms. Its chests are rolled and opened as the player did.
      *
+     * @param bool $replay Whether this device had completed the level before.
      * @param array<string, mixed> $opened What was picked from each opened chest, by source.
      */
     private function carryWin(
         array &$state,
         array &$context,
         array $win,
+        bool $replay,
         ?string $build,
         array $opened,
         int $now,
@@ -2228,7 +2239,7 @@ final class SaveIntegrity
             self::mismatch('victory');
         }
         $record = $state['records'][$level] ?? null;
-        if ($record && !$this->canReplay($state, $build)) {
+        if ($record && !($replay && $this->canReplay($state, $build))) {
             // Both devices completed this level for the first time: it pays once.
             $targets = $this->victoryTargets($this->rules['levels'][$level], $win);
             $state['records'][$level] = $this->bestRecord($record, $targets, $win);

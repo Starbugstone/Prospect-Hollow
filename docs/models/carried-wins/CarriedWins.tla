@@ -37,15 +37,18 @@ Init ==
     /\ made = [d \in Devices |-> 0] /\ restores = 0 /\ oldWrites = 0
 
 \* A win is the last of Steps journal actions: its run, its moves and its chests come first.
-\* A device wins its next level, or replays one where the museum allows it.
+\* A device wins its next level, or replays one: with the museum (`Replays`), or once it has them all.
+\* `first`: this device had not completed the level before.
+CanReplay(levels) == Replays \/ levels = Levels
 Win(d, l) ==
     /\ made[d] < MaxWins
     /\ \A k \in Levels : k < l => k \in device[d].levels
-    /\ l \in device[d].levels => Replays
+    /\ l \in device[d].levels => CanReplay(device[d].levels)
     /\ made' = [made EXCEPT ![d] = @ + 1]
     /\ device' = [device EXCEPT
          ![d].levels = @ \cup {l},
          ![d].journal = Append(@, [id |-> <<d, made[d] + 1>>, level |-> l,
+                                   first |-> l \notin device[d].levels,
                                    seq |-> device[d].seq + Steps * (Len(device[d].journal) + 1)])]
     /\ UNCHANGED <<cloud, copies, paid, firsts, counted, undone, revived, lied, restores, oldWrites>>
 
@@ -73,7 +76,9 @@ Replay(s, journal, carrying) ==
              isCounted == Mutation # "remembers_nothing" /\ w.id \in {x.id : x \in s.list.ids}
              unknown == Mutation # "remembers_nothing" /\ w.seq <= s.list.from
              locked == \E k \in Levels : k < w.level /\ k \notin s.levels
-             pays == w.level \notin s.levels \/ Replays \/ Mutation = "pays_both_devices"
+             pays == \/ w.level \notin s.levels
+                     \/ Mutation = "pays_both_devices"
+                     \/ CanReplay(s.levels) /\ (~w.first \/ Mutation = "asks_the_merged_town")
              next == IF carrying /\ isCounted THEN [s EXCEPT !.reached = @ \cup {w.id}]
                      ELSE IF carrying /\ (unknown \/ locked) THEN s
                      ELSE [s EXCEPT
@@ -82,7 +87,7 @@ Replay(s, journal, carrying) ==
                          !.added = @ \cup {w.id},
                          !.reached = @ \cup {w.id},
                          !.paid = IF pays THEN [@ EXCEPT ![w.id] = @ + 1] ELSE @,
-                         !.firsts = IF pays /\ (w.level \notin s.levels \/ ~Replays)
+                         !.firsts = IF pays /\ w.first
                                     THEN [@ EXCEPT ![w.level] = @ + 1] ELSE @]
          IN Replay(next, Tail(journal), carrying)
 Work == [levels |-> cloud.levels, list |-> Known(cloud), added |-> {}, reached |-> {},
@@ -208,7 +213,7 @@ Held(d) == {w.id : w \in Range(device[d].journal)}
            \cup UNION {{w.id : w \in Range(c.journal)} : c \in copies[d]}
 
 EachWinPaysOnce == \A i \in Ids : paid[i] <= 1
-EachLevelPaysOnce == ~Replays => \A l \in Levels : firsts[l] <= 1
+EachLevelPaysOnce == \A l \in Levels : firsts[l] <= 1
 NothingSilentlyLost == \A d \in Devices : Won(d) \subseteq counted \cup Held(d)
 RestoresStand == ~revived
 \* Whoever plays on from this save numbers new wins above all that the list stands for.

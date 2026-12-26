@@ -339,7 +339,11 @@ export async function rescueWins(limit) {
   let timer,
     late = false;
   const rescue = async () => {
-    if (!cloud.csrf) await refreshAccount();
+    if (!cloud.csrf) {
+      await waitForSyncIdle();
+      if (late) return;
+      await refreshAccount();
+    }
     if (!late) await service.rescueWins(meta.id, () => late);
   };
   await Promise.race([

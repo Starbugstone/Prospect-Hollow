@@ -273,6 +273,10 @@ became of each win:
 | `unknown` | It may have been counted, or was played before a restore or support edit: nothing changes   |
 | `refused` | The rules do not allow it on this save, such as a level that is still locked                |
 
+Whether a win was a first completion is decided by the save its device started from (the signed
+checkpoint) and that device's own earlier wins. The merged town cannot tell: another device's
+completion of the last level opens replays there.
+
 `unknown` and `refused` wins stay in the device's preserved copy. Two cases always end there:
 wins from before a town's first save by 1.4.0 whose sequence another save has already passed,
 and wins made before a save by an older server, as after a rollback. One case from before

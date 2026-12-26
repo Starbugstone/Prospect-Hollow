@@ -1240,6 +1240,59 @@ describe('copies whose wins never reached the cloud', () => {
     },
   );
 
+  it('are not announced while an older copy still waits for its answer', async () => {
+    remote = { ...remote, revision: remote.revision + 1 };
+    win(609);
+    await service.sync();
+    expect(wonLevels(storage.active().profile)).toEqual(['607', '609']);
+    expect(storage.active().meta).toMatchObject({ desyncNotice: true, winsKept: false });
+    await rescue();
+    expect(wonLevels(storage.active().profile)).toEqual(['607', '608', '609']);
+    expect(storage.active().meta).toMatchObject({ desyncNotice: true, winsKept: true });
+  });
+
+  it('are not announced on a backup imported while the answer arrived', async () => {
+    const backup = copy(storage.active().profile);
+    const { mutate } = storage;
+    storage.mutate = (...args) => {
+      const done = mutate.apply(storage, args);
+      // Right after the save with the wins loaded, before the notice about it.
+      if (wonLevels(storage.active().profile).includes('608')) {
+        storage.mutate = mutate;
+        storage.import(backup, { id: remote.townId });
+      }
+      return done;
+    };
+    await rescue();
+    expect(storage.mutate).toBe(mutate);
+    expect(wonLevels(storage.active().profile)).toEqual(['607']);
+    expect(storage.active().meta).toMatchObject({ desyncNotice: false, winsKept: false });
+  });
+
+  it.each([[[null]], ['damaged'], [undefined]])(
+    'are preserved from a damaged journal, and never hold back the others: %j',
+    async (actions) => {
+      const damage = (profile) => {
+        if (actions === undefined) delete profile.integrity.actions;
+        else profile.integrity.actions = actions;
+      };
+      remote = { ...remote, revision: remote.revision + 1 };
+      storage.mutate(storage.active().meta.id, owner.id, (r) => {
+        damage(r.profile);
+        r.meta.dirty = true;
+      });
+      const older = { ...copy(recoveriesOf()[0]), id: crypto.randomUUID(), createdAt: 1 };
+      damage(older.profile);
+      preserved.set(older.id, older);
+      await service.sync();
+      expect(recoveriesOf()).toHaveLength(3);
+      expect(storage.active().meta).toMatchObject({ dirty: false, conflict: null });
+      await rescue();
+      expect(wonLevels(storage.active().profile)).toEqual(['607', '608']);
+      expect(settledCopies()).toBe(3);
+    },
+  );
+
   it('are not announced any more once an earlier backup is imported', async () => {
     const backup = copy(storage.active().profile);
     await rescue();

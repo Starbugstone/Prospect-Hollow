@@ -134,9 +134,11 @@ export function createSyncService({
   async function keepWins(id, owner, cloud, profile, late) {
     const none = { cloud, settled: true, kept: false, added: false, missed: false };
     const journal = profile?.integrity;
-    if (journal && !journal.actions?.some(({ kind }) => kind === 'victory')) return none;
-    // The server only counts a win it can check, and this copy has no signed start.
-    if (!journal?.checkpoint) return { ...none, missed: true };
+    // The server only counts a win it can check: a copy without a signed start, or with a
+    // damaged journal, keeps its wins to itself.
+    if (!Array.isArray(journal?.actions)) return { ...none, missed: true };
+    if (!journal.actions.some((action) => action?.kind === 'victory')) return none;
+    if (!journal.checkpoint) return { ...none, missed: true };
     const { integrity } = prepareIntegritySnapshot(profile);
     for (let attempt = 0; attempt < WIN_ATTEMPTS && current(owner) && !late?.(); attempt++) {
       // Support chose the save to go on with.
@@ -274,6 +276,10 @@ export function createSyncService({
     if (committed && replaced && gameplayChanged) applied(id, acceptedProfile);
     else if (committed && replaced) integrityApplied(id, acceptedProfile?.integrity);
   }
+  const unasked = async (id, owner) =>
+    (await recoveries.list(owner, id)).filter(
+      (copy) => copy.reason === 'desync' && !copy.winsSettled,
+    );
   async function conflict(id, owner, cloud, pending = null, late = undefined) {
     if (cloud.townId !== id) throw new Error(WRONG_TOWN);
     let replaced = false,
@@ -288,6 +294,8 @@ export function createSyncService({
         wins = await keepWins(id, owner, cloud, before.profile, late);
         if (!wins.settled && late?.()) return;
         cloud = wins.cloud;
+        // An older copy still waits for its answer: the next opening announces them together.
+        if (wins.kept && (await unasked(id, owner)).length) wins.kept = false;
         recovery = await preserve(before, 'desync', { winsSettled: wins.settled });
       } else recovery = await preserve(before, 'replacement');
     }
@@ -572,9 +580,7 @@ export function createSyncService({
         }
         if (!local || busy(local) || !current(owner)) return;
         const { recovery, baseRevision, sequence, winsKept } = local.meta;
-        const copies = (await recoveries.list(owner, id))
-          .filter((copy) => copy.reason === 'desync' && !copy.winsSettled)
-          .reverse();
+        const copies = (await unasked(id, owner)).reverse();
         let cloud = { revision: baseRevision },
           left = copies.length,
           added = false,
@@ -603,6 +609,8 @@ export function createSyncService({
         await storage.mutate(id, owner, (r) => {
           // Something changed here meanwhile: the next sync joins that with the cloud save.
           if (r.meta.baseRevision < cloud.revision) return false;
+          // Or the player imported a backup, which knows nothing of these wins.
+          if (r.meta.restoreIntent) return false;
           // The next opening goes on with the copies that are left, and announces them all.
           const complete = !left && !r.meta.winsMissed;
           if (added) r.meta.desyncNotice = true;

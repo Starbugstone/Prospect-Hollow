@@ -3023,6 +3023,41 @@ assertIntegrity(
         $both['profile']->town->coins > $one->town->coins,
     'the same level pays once and the next one is added',
 );
+// Also the last level, which opens the replays: the cloud's own first completion of it does not
+// make the other device's a replay. What that device replays afterwards is one, and pays.
+$last = $rules['levelCount'];
+$almost = integrityData($winBase);
+$almost['records'] = (object) array_fill_keys(range(1, $last - 1), ['score' => 10, 'stars' => 1]);
+foreach ([0, 1] as $museum) {
+    $almost['town']['buildings']['museum'] = $museum;
+    if ($museum) {
+        $almost['town']['buildingEras']['museum'] = 'frontier';
+    }
+    $almost['integrity'] = integrityData(integrityProfile($rules, $now))['integrity'];
+    $start = $validator->accept(integrityObject($almost), null, $now, false, [], $winScope);
+    $first = $validator->carryWins($start, $winsOn($start, [$last]), $now + 1000, $winScope);
+    $second = $validator->carryWins(
+        $first['profile'],
+        $winsOn($start, [$last, $last, 5], 7000),
+        $now + 2000,
+        $winScope,
+    );
+    assertIntegrity(
+        $first['wins'] === ['added'] && $second['wins'] === ['best', 'added', 'added'],
+        'the last level pays its first completion once, museum ' . $museum,
+    );
+    $alone = $validator->carryWins(
+        $first['profile'],
+        $winsOn($start, [$last], 7000),
+        $now + 2000,
+        $winScope,
+    )['profile'];
+    assertIntegrity(
+        $alone->town->coins === $first['profile']->town->coins &&
+            $alone->town->completedRuns === $first['profile']->town->completedRuns,
+        'the second first completion moves no balance, museum ' . $museum,
+    );
+}
 // The other device has not opened its chest yet: it waits on, and can be opened once.
 $waiting = array_replace(integrityData($winBase), [
     'records' => (object) [1 => ['score' => 10, 'stars' => 1]],
