@@ -19,10 +19,11 @@ $fixture = (function () {
 })();
 $copy = fn(mixed $value) => json_decode(json_encode($value, JSON_THROW_ON_ERROR));
 /** A fresh town of an account, before level 607. */
-function campaignTown(array $owner, string $name): array
+function campaignTown(array $owner, string $name, int $format = 7): array
 {
     global $fixture, $copy;
     $before = $copy($fixture->before);
+    $before->schemaVersion = $format;
     $before->integrity->epoch = uuid();
     $before->integrity->clientAt = (int) floor(microtime(true) * 1000);
     $town = callApi(
@@ -229,6 +230,60 @@ try {
                 $public->projection(json_decode($row['profile']), $row['name'], $row['public_id']),
             ),
         'the shared view follows the joined save',
+    );
+
+    // A tab that still ran 1.3.x saved first: its save has no room for level 607 in its format.
+    $twoTowns = account();
+    ['town' => $old, 'base' => $oldBase] = campaignTown($twoTowns, 'Old Format', 5);
+    check($old['profile']['schemaVersion'] === 5, 'the older game saved its own format');
+    $raised = status(200, $carry($twoTowns, $old['townId'], 1, wonOn($oldBase, [607])), 'raised');
+    check(
+        $raised['wins'] === ['added'] &&
+            isset($raised['profile']['records'][607]) &&
+            $raised['profile']['schemaVersion'] === $rules['profileSchemaVersion'],
+        'level 607 raises the format, so the older game cannot drop it',
+    );
+
+    // The first device still shows its chest: the other win joins, and the chest opens once.
+    ['town' => $shown, 'base' => $shownBase] = campaignTown($twoTowns, 'Chest Waits');
+    $winning = wonSave($shownBase);
+    $claims = array_filter(
+        $winning->integrity->actions,
+        fn($action) => $action->kind === 'chest-claim',
+    );
+    $winning->integrity->actions = array_slice(
+        $winning->integrity->actions,
+        0,
+        array_key_first($claims),
+    );
+    $waiting = status(200, $put($twoTowns, $shown['townId'], 1, $winning), 'a win with a chest');
+    check(count($waiting['profile']['pendingChests']) === 1, 'its chest is not opened yet');
+    $beside = status(
+        200,
+        $carry($twoTowns, $shown['townId'], 2, wonOn($shownBase, [607, 608])),
+        'beside a chest',
+    );
+    check(
+        $beside['wins'] === ['best', 'added'] &&
+            $beside['profile']['pendingChests'][0]['items'] ===
+                $waiting['profile']['pendingChests'][0]['items'] &&
+            $beside['profile']['pendingChests'][0]['runId'] === $beside['profile']['settledRun'],
+        'the unopened chest moves along with the save',
+    );
+    $save = json_decode(
+        callApi('GET', 'towns/' . $shown['townId'], null, $twoTowns)['response']->getContent(),
+    )->profile;
+    $claim = $copy(array_values($claims)[0]);
+    $claim->sequence = $save->integrity->baseSequence + 1;
+    $claim->id = uuid();
+    $claim->data->chestId = $save->pendingChests[0]->id;
+    $claim->data->runId = $save->settledRun;
+    $save->integrity->actions = [$claim];
+    $claimed = status(200, $put($twoTowns, $shown['townId'], 3, $save), 'the chest is opened');
+    check(
+        $claimed['profile']['pendingChests'] === [] &&
+            $claimed['profile']['town']['coins'] > $beside['profile']['town']['coins'],
+        'the chest that moved along still opens',
     );
 
     // Both of a device's tabs, or a retry that crosses its first request, ask at the same time.

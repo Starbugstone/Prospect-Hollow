@@ -246,7 +246,10 @@ action allowances; a failed upload preserves the local game.
 cloud save, with that save's revision. Under the town's row lock each win is replayed as a
 new run on the cloud save, with the rules and town levels of that save, so its coins, record,
 chests and counters are the ones the server computes. Purchases, collections and buildings of
-the journal stay out: they spent what the cloud save may no longer hold. The new save is an
+the journal stay out: they spent what the cloud save may no longer hold. The merged save
+gets the current save format, whatever wrote the cloud save: an older game would drop a level it
+does not know, and now opens the save read-only. An unopened chest of the cloud save stays with
+it and moves to its new last run. The new save is an
 ordinary revision, and the replaced one stays in the history.
 
 The signed context remembers the wins a save counted (`wins`: the newest 64 by sequence and

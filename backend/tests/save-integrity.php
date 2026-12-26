@@ -3023,6 +3023,43 @@ assertIntegrity(
         $both['profile']->town->coins > $one->town->coins,
     'the same level pays once and the next one is added',
 );
+// The other device has not opened its chest yet: it waits on, and can be opened once.
+$waiting = array_replace(integrityData($winBase), [
+    'records' => (object) [1 => ['score' => 10, 'stars' => 1]],
+    'issuedRun' => 1,
+    'settledRun' => 1,
+    'pendingChests' => [
+        [
+            'id' => '1-completion',
+            'runId' => 1,
+            'levelId' => 1,
+            'economyVersion' => 3,
+            'era' => 'frontier',
+            'source' => 'completion',
+            'items' => [['id' => 'clear-row', 'kind' => 'power', 'quantity' => 1]],
+        ],
+    ],
+    'integrity' => integrityData(integrityProfile($rules, $now))['integrity'],
+]);
+$waiting = $validator->accept(integrityObject($waiting), null, $now, false, [], $winScope);
+$beside = $validator->carryWins($waiting, $winsOn($waiting, [2]), $now + 1000, $winScope);
+assertIntegrity(
+    $beside['wins'] === ['added'] &&
+        $beside['profile']->settledRun === 2 &&
+        array_column($beside['profile']->pendingChests, 'id') === ['2-completion'],
+    'an unopened chest stays with the save that a win joins',
+);
+// An older game must not open a save that now holds what it does not know.
+$older = integrityData($winBase);
+$older['schemaVersion'] = 5;
+$older['integrity'] = integrityData(integrityProfile($rules, $now))['integrity'];
+$older = $validator->accept(integrityObject($older), null, $now, false, [], $winScope);
+assertIntegrity($older->schemaVersion === 5, 'an older save keeps its format until then');
+assertIntegrity(
+    $validator->carryWins($older, $winsOn($older, [1]), $now + 1000, $winScope)['profile']
+        ->schemaVersion === $rules['profileSchemaVersion'],
+    'a save that a win joins gets the current format',
+);
 // With the museum a repeated level is a replay, which always paid.
 $museumTown = integrityData($winBase);
 $museumTown['records'] = (object) [1 => ['score' => 10, 'stars' => 1]];

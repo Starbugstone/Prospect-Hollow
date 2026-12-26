@@ -2180,9 +2180,13 @@ final class SaveIntegrity
         );
         $sealed = $anchor['baseSequence'] + $added;
         $context['wins'] = ['to' => $sealed] + $counted;
+        // Only a game of this format sends wins, and they may hold what an older one drops. That
+        // one then opens the save read-only.
+        $target =
+            ['schemaVersion' => $this->rules['profileSchemaVersion']] + $this->normalized($old);
         return [
             'profile' => $this->seal(
-                $this->corrected($this->normalized($old), $state),
+                $this->corrected($target, $state),
                 $context,
                 $anchor['epoch'],
                 $sealed,
@@ -2254,6 +2258,11 @@ final class SaveIntegrity
             );
         } finally {
             $this->carriedPrizes = null;
+        }
+        // Unopened chests belong to a save's last run, so the cloud save's own move along.
+        foreach ($state['pendingChests'] as $index => $chest) {
+            $state['pendingChests'][$index] =
+                ['id' => $run . '-' . $chest['source'], 'runId' => $run] + $chest;
         }
         return 'added';
     }
