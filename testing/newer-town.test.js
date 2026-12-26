@@ -31,7 +31,18 @@ const save = (revision, { newer = false, records = { 1: record } } = {}) => ({
     town: { ...createTown(), buildings: { ...createTown().buildings, museum: 1 } },
   },
 });
-let cloudTown, answer, reload, session, unmount, beforePuzzle, shell, campaign, game, townStorage;
+let cloudTown,
+  answer,
+  reload,
+  session,
+  unmount,
+  beforePuzzle,
+  cancelPuzzle,
+  shell,
+  full,
+  campaign,
+  game,
+  townStorage;
 
 async function open() {
   vi.resetModules();
@@ -58,6 +69,7 @@ async function open() {
     AnyView: {
       setup() {
         beforePuzzle = Vue.inject('beforePuzzle');
+        cancelPuzzle = Vue.inject('cancelPuzzle');
         return () => null;
       },
     },
@@ -71,6 +83,7 @@ const settled = () => vi.waitFor(() => expect(shell.ready.value && !shell.cloud.
 beforeEach(async () => {
   const saves = new Map();
   session = new Map();
+  full = false;
   backups.length = 0;
   const storage = (values) => ({
     get length() {
@@ -78,7 +91,10 @@ beforeEach(async () => {
     },
     key: (index) => [...values.keys()][index] ?? null,
     getItem: (key) => values.get(key) ?? null,
-    setItem: (key, value) => values.set(key, value),
+    setItem: (key, value) => {
+      if (full && values === saves) throw new DOMException('Full', 'QuotaExceededError');
+      values.set(key, value);
+    },
     removeItem: (key) => values.delete(key),
   });
   vi.stubGlobal('localStorage', storage(saves));
@@ -87,7 +103,10 @@ beforeEach(async () => {
   vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false, title: '' }));
   reload = vi.fn();
   vi.stubGlobal('location', Object.assign(new URL('https://hollow.test/play'), { reload }));
-  vi.stubGlobal('history', { replaceState() {}, pushState() {} });
+  vi.stubGlobal('history', {
+    replaceState: (state, title, url) => (location.href = new URL(url, location).href),
+    pushState() {},
+  });
   vi.stubGlobal('navigator', {
     onLine: true,
     locks: { request: async (name, options, callback) => callback({ name }) },
@@ -184,7 +203,100 @@ it('leaves a running puzzle alone, keeps its win as a backup, then reloads', asy
   ]);
 });
 
+it('keeps a win the device could not store at first when a newer save waits', async () => {
+  game.startLevel(1);
+  full = true;
+  campaign.recordVictory({ id: 1, score: 5000, target: 1, combo: 1, runId: game.runId });
+  expect(campaign.saveWarning).toContain('not saving');
+  game.exitLevel();
+  cloudSaves({ newer: true });
+  // Still full: the cloud save waits, and the win stays in the game.
+  await shell.syncNow();
+  expect(campaign.records[1].score).toBe(5000);
+  expect(stored().schemaVersion).toBe(SAVE_SCHEMA_VERSION);
+  full = false;
+  await shell.syncNow();
+  expect(stored().schemaVersion).toBe(SAVE_SCHEMA_VERSION + 1);
+  expect(backups.map((copy) => copy.profile.records[1].score)).toEqual([5000]);
+});
+
+it('reloads into the town on screen, not the one its address named before', async () => {
+  location.href = 'https://hollow.test/play?play=22222222-2222-4222-8222-222222222222';
+  reload.mockImplementation(() => (reload.town = new URL(location.href).searchParams.get('play')));
+  cloudSaves({ newer: true });
+  await shell.syncNow();
+  expect(reload.town).toBe(cloudTown.townId);
+});
+
+it('blocks trial boards on a newer town too', async () => {
+  const { PROTOTYPE_BOARDS } = await import('../src/data/prototypeBoards');
+  const { key } = PROTOTYPE_BOARDS[0];
+  expect(game.startLevel(key, 'prototype')).not.toBe(false);
+  game.exitLevel();
+  campaign.needsUpdate = true;
+  expect(game.startLevel(key, 'prototype')).toBe(false);
+  expect(game.sessionActive).toBe(false);
+});
+
 describe('before a puzzle', () => {
+  it('waits for a whole sync when another one takes the turn', async () => {
+    const replies = [];
+    answer = () =>
+      new Promise((resolve) => {
+        const copy = structuredClone(cloudTown);
+        replies.push(() => resolve(copy));
+      });
+    const first = shell.syncNow();
+    await vi.waitFor(() => expect(replies).toHaveLength(1));
+    // Asked first, so its own sync starts as soon as the first one ends.
+    const stop = Vue.watch(
+      () => shell.cloud.busy,
+      (busy) => {
+        if (busy) return;
+        stop();
+        void shell.syncNow();
+      },
+      { flush: 'sync' },
+    );
+    let checked = false;
+    const check = beforePuzzle().then(() => (checked = true));
+    replies[0]();
+    await first;
+    await vi.waitFor(() => expect(replies).toHaveLength(2));
+    cloudSaves({ newer: true });
+    replies[1]();
+    await vi.waitFor(() => expect(replies).toHaveLength(3));
+    expect(checked).toBe(false);
+    replies[2]();
+    await check;
+    expect(campaign.canPlay(1)).toBe(false);
+  });
+  it('starts once, and not after the player went elsewhere', async () => {
+    let reply;
+    answer = () => new Promise((resolve) => (reply = () => resolve(cloudTown)));
+    const asked = beforePuzzle();
+    expect(await beforePuzzle()).toBe(false);
+    await vi.waitFor(() => expect(reply).toBeTypeOf('function'));
+    cancelPuzzle();
+    reply();
+    expect(await asked).toBe(false);
+    answer = async () => cloudTown;
+    expect(await beforePuzzle()).toBe(true);
+  });
+  it('starts nothing over another town or an open dialog', async () => {
+    const selected = vi.spyOn(townStorage, 'selectedKey');
+    answer = async () => {
+      selected.mockReturnValue('another-town');
+      return cloudTown;
+    };
+    expect(await beforePuzzle()).toBe(false);
+    selected.mockRestore();
+    answer = async () => {
+      shell.accountOpen.value = true;
+      return cloudTown;
+    };
+    expect(await beforePuzzle()).toBe(false);
+  });
   it('finds a save the open tab has not seen', async () => {
     cloudSaves({ newer: true });
     await beforePuzzle();
@@ -231,27 +343,36 @@ it('checks the cloud before the mine opens, and opens it once', async () => {
   const { default: App } = await import('../src/App.vue');
   let state, checked;
   const check = vi.fn(() => new Promise((resolve) => (checked = resolve)));
+  const cancel = vi.fn();
   const app = Vue.createSSRApp({
     ...App,
     ssrRender: () => {},
     setup: (props, context) => (state = App.setup(props, context)),
   });
   app.provide('beforePuzzle', check);
+  app.provide('cancelPuzzle', cancel);
   app.use((await import('pinia')).getActivePinia());
   window.scrollTo = () => {};
   await renderToString(app);
   const starts = vi.spyOn(game, 'startLevel');
   state.startLevel(1);
-  state.startLevel(1);
-  expect(check).toHaveBeenCalledOnce();
   expect(starts).not.toHaveBeenCalled();
-  checked();
+  for (const leave of ['showHome', 'showTown', 'showMuseum', 'showVillage']) {
+    cancel.mockClear();
+    state[leave]();
+    expect(cancel).toHaveBeenCalled();
+  }
+  checked(false);
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(starts).not.toHaveBeenCalled();
+  state.startLevel(1);
+  checked(true);
   await vi.waitFor(() => expect(starts).toHaveBeenCalledOnce());
   game.exitLevel();
   // The check loaded a newer town: no puzzle opens on it.
   state.startLevel(1);
   campaign.needsUpdate = true;
-  checked();
+  checked(true);
   await new Promise((resolve) => setTimeout(resolve));
   expect(starts).toHaveBeenCalledOnce();
 });

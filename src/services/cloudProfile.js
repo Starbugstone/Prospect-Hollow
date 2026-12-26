@@ -1,4 +1,4 @@
-import { reactive } from 'vue';
+import { reactive, watch } from 'vue';
 import { Capacitor } from '@capacitor/core';
 import { townStorage, townKey } from './townStorage';
 import { townCoordinator } from './townCoordinator';
@@ -138,7 +138,10 @@ export function rememberDistinctions(distinctions) {
   cloud.account = { ...cloud.account, distinctions };
   townStorage.account(cloud.account);
 }
+// Saves again after a failure: nothing else does until the player's next action.
+let retrySave = () => {};
 export function configureSync(options) {
+  retrySave = options.retrySave ?? (() => {});
   const stored = townStorage.auth().account;
   if (stored?.id !== cloud.account?.id || sessionGeneration !== townStorage.auth().generation) {
     resetSession();
@@ -204,6 +207,7 @@ export async function syncNow({ pull = true, retryRejected = false } = {}) {
   cloud.status = 'syncing';
   cloud.error = '';
   try {
+    retrySave();
     if (retryRejected) {
       const meta = townStorage.activeMeta();
       if (meta?.owner === cloud.account.id)
@@ -225,6 +229,31 @@ export async function syncNow({ pull = true, retryRejected = false } = {}) {
     cloud.busy = false;
     cloud.storageVersion++;
   }
+}
+// Resolves after a whole sync that began after this call, or after `limit` milliseconds. A sync
+// already running may have read the cloud too early, and another one may win the turn.
+export async function freshSync(limit) {
+  let late = false,
+    stop = () => {};
+  const idle = () =>
+    new Promise((resolve) => {
+      stop = watch(
+        () => cloud.busy,
+        (busy) => busy || resolve(),
+        { flush: 'sync', immediate: true },
+      );
+    });
+  const run = async () => {
+    do {
+      await idle();
+      stop();
+    } while (!late && (await syncNow()) === undefined && cloud.busy);
+  };
+  let timer;
+  await Promise.race([run(), new Promise((resolve) => (timer = setTimeout(resolve, limit)))]);
+  late = true;
+  clearTimeout(timer);
+  stop();
 }
 export function sendLogin(email) {
   return request('auth/login-link', { email }, 'POST', true);

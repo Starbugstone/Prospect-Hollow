@@ -373,7 +373,11 @@ const townVisited = ref(view.value === 'town');
 if (townVisited.value) campaign.visitVillage();
 const townActive = computed(() => !game.sessionActive && view.value === 'town');
 const returnToMuseum = ref(false);
+// The shell checks the cloud before a puzzle starts; going elsewhere meanwhile calls it off.
+const beforePuzzle = inject('beforePuzzle', null);
+const cancelPuzzle = inject('cancelPuzzle', () => {});
 const showTown = () => {
+  cancelPuzzle();
   performanceMark('village-intent');
   returnToMuseum.value = game.playMode === 'continuous';
   game.exitLevel();
@@ -382,10 +386,12 @@ const showTown = () => {
   campaign.visitVillage();
 };
 const showVillage = () => {
+  cancelPuzzle();
   if (game.sessionActive || view.value !== 'town') showTown();
   returnToMuseum.value = false;
 };
 const showHome = () => {
+  cancelPuzzle();
   game.exitLevel();
   pendingMineEntry.value = null;
   view.value = 'landing';
@@ -398,6 +404,7 @@ const followRoute = () => {
   else syncTownParam();
 };
 const showMuseum = () => {
+  cancelPuzzle();
   if (game.sessionActive || view.value !== 'town') showTown();
   returnToMuseum.value = true;
 };
@@ -409,6 +416,7 @@ const goToMine = () => {
 };
 // Remount the village on a replaced or restarted save.
 const resumeImportedVillage = () => {
+  cancelPuzzle();
   game.exitLevel();
   returnToMuseum.value = false;
   townVisit.value++;
@@ -490,18 +498,11 @@ const returnToConstruction = () => {
   showVillage();
   nextTick(() => townView.value?.showConstructionSites());
 };
-const beforePuzzle = inject('beforePuzzle', null);
-let entering = false;
 const enterMine = async (id, mode) => {
-  if (entering || !campaign.canPlay(id, mode)) return;
+  if (!campaign.canPlay(id, mode)) return;
   // A finished puzzle is left first, so a newer cloud save can load before the next one.
   if (game.sessionActive && game.levelCleared) game.exitLevel();
-  entering = true;
-  try {
-    await beforePuzzle?.();
-  } finally {
-    entering = false;
-  }
+  if (beforePuzzle && !(await beforePuzzle())) return;
   if (!campaign.canPlay(id, mode)) return;
   view.value = 'town';
   returnToMuseum.value = false;
