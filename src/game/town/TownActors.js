@@ -12,8 +12,11 @@ import { frameEnd, frameStart } from './TownProfiler';
 
 // Keep articulated joints in the scene graph, but draw matching parts together.
 // This lets a busy town share one draw call for all matching boots, hats or limbs.
+// With `castShadow`, parts that cast a shadow keep it: the Moon draws one live shadow pass,
+// where the valley's villagers stand on contact shadows.
 export class TownActors {
-  constructor(scene) {
+  constructor(scene, { castShadow = false } = {}) {
+    this.castShadow = castShadow;
     this.group = new Group();
     this.group.name = 'Instanced townspeople';
     scene.add(this.group);
@@ -38,7 +41,7 @@ export class TownActors {
         if (!object.isMesh || object.isInstancedMesh) return;
         object.layers.set(1); // The camera draws their instances on layer two.
         this.rootOf.set(object, root);
-        const key = `${object.geometry.uuid}:${object.material.isMeshStandardMaterial && !object.material.transparent ? 'colored' : object.material.uuid}`;
+        const key = `${object.geometry.uuid}:${object.material.isMeshStandardMaterial && !object.material.transparent ? 'colored' : object.material.uuid}:${this.castShadow && object.castShadow}`;
         if (!lists.has(key)) lists.set(key, []);
         lists.get(key).push(object);
       });
@@ -77,6 +80,7 @@ export class TownActors {
     mesh.layers.set(2); // Animated foreground, over the cached town color/depth.
     mesh.frustumCulled = false;
     mesh.receiveShadow = true;
+    mesh.castShadow = this.castShadow && first.castShadow;
     this.group.add(mesh);
     return {
       key,
