@@ -98,7 +98,7 @@
     <TownView
       ref="townView"
       v-if="townVisited"
-      v-show="townActive"
+      v-show="townActive || betweenPuzzles"
       :active="townActive && !props.suspended"
       :mine-entry-pending="!!pendingMineEntry"
       :key="townVisit"
@@ -329,7 +329,7 @@
 const props = defineProps({ suspended: Boolean, resumePuzzle: Function });
 import MineTip from './components/MineTip.vue';
 import { t } from './i18n';
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
 import { asyncGameView, MINE_TIMEOUT } from './services/asyncGameView';
 import { loadTown } from './services/loadTown';
 const TownView = asyncGameView(loadTown, 'Loading your village…');
@@ -377,7 +377,11 @@ const pendingMineEntry = ref(null);
 const townVisit = ref(0);
 const townVisited = ref(view.value === 'town');
 if (townVisited.value) campaign.visitVillage();
-const townActive = computed(() => !game.sessionActive && view.value === 'town');
+// From one puzzle to the next: the village keeps its raids, income and letters for a visit.
+const betweenPuzzles = ref(false);
+const townActive = computed(
+  () => !game.sessionActive && !betweenPuzzles.value && view.value === 'town',
+);
 const returnToMuseum = ref(false);
 // Entering from the home page goes on with the puzzle that waits there, if any (CloudRoot).
 const resumedPuzzle = () => {
@@ -386,7 +390,16 @@ const resumedPuzzle = () => {
   updateInputPause();
   return true;
 };
+// The shell checks the cloud before a puzzle starts; going elsewhere meanwhile calls it off.
+const beforePuzzle = inject('beforePuzzle', null);
+const callOff = inject('cancelPuzzle', () => {});
+const cancelPuzzle = () => {
+  callOff();
+  betweenPuzzles.value = false;
+};
+provide('cancelPuzzle', cancelPuzzle);
 const showTown = () => {
+  cancelPuzzle();
   performanceMark('village-intent');
   if (resumedPuzzle()) return;
   returnToMuseum.value = game.playMode === 'continuous';
@@ -396,10 +409,12 @@ const showTown = () => {
   campaign.visitVillage();
 };
 const showVillage = () => {
+  cancelPuzzle();
   if (game.sessionActive || view.value !== 'town') showTown();
   returnToMuseum.value = false;
 };
 const showHome = () => {
+  cancelPuzzle();
   game.exitLevel();
   pendingMineEntry.value = null;
   view.value = 'landing';
@@ -412,6 +427,7 @@ const followRoute = () => {
   else syncTownParam();
 };
 const showMuseum = () => {
+  cancelPuzzle();
   if (game.sessionActive || view.value !== 'town') showTown();
   // A puzzle that waited on the home page opens first.
   returnToMuseum.value = !game.sessionActive;
@@ -424,6 +440,7 @@ const goToMine = () => {
 };
 // Remount the village on a replaced or restarted save.
 const resumeImportedVillage = () => {
+  cancelPuzzle();
   game.exitLevel();
   returnToMuseum.value = false;
   townVisit.value++;
@@ -526,8 +543,20 @@ const returnToConstruction = () => {
   showVillage();
   nextTick(() => townView.value?.showConstructionSites());
 };
-const enterMine = (id, mode) => {
+const enterMine = async (id, mode) => {
   if (!campaign.canPlay(id, mode)) return;
+  // A finished puzzle is left first, so a newer cloud save can load before the next one.
+  if (game.sessionActive && game.levelCleared) {
+    betweenPuzzles.value = true;
+    game.exitLevel();
+  }
+  try {
+    if (beforePuzzle && !(await beforePuzzle())) return;
+    if (!campaign.canPlay(id, mode)) return;
+  } finally {
+    // The puzzle starts in this same step, so the village never opens in between.
+    if (betweenPuzzles.value) nextTick(() => (betweenPuzzles.value = false));
+  }
   view.value = 'town';
   returnToMuseum.value = false;
   mobileDetailsOpen.value = false;
@@ -594,6 +623,7 @@ watch(
 watch([() => settings.isSettingsOpen, mobileDetailsOpen, guideOpen], updateInputPause, {
   flush: 'sync',
 });
+watch(() => settings.isSettingsOpen, cancelPuzzle, { flush: 'sync' });
 onBeforeUnmount(() => {
   clearInterval(clockInterval);
   clearInterval(incomeInterval);

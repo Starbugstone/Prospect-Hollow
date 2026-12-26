@@ -121,10 +121,10 @@ that loads, or from the backup if the player picks it.
 
 **New levels need a higher format in the same release.** Then a build that does not know them opens
 such a town read-only and cannot drop their records; the build in production since 1.3.0
-(format 5) already does this. The 607–690 release raises the format to 7, so it can ship together
-with everything else on `preprod`. #122 is a second safeguard, for a release that adds levels and
-keeps the format: that one needs #122 in players' builds first. Before a release that raises the
-format, run
+(format 5) already does this. The 607–690 release raises the format to 7. #122 is a second
+safeguard, for a release that adds levels and keeps the format: that one needs #122 in players'
+builds first. A higher format alone does not protect what is played in a tab that stays open: see
+the next section for what has to be live first. Before a release that raises the format, run
 `testing/browser/mixed-builds.cjs` with a build of the live commit and one of the release. It
 replays the upgrade, a stale tab, a second device with progress it could not upload, the rollback
 with an unfinished puzzle and the repair, for signed-out and signed-in towns:
@@ -136,5 +136,22 @@ docker run --rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp \
   mcr.microsoft.com/playwright:v1.55.0-noble sh -c \
   'npm i --no-save --silent --prefix /tmp/pw playwright@1.55.0 && PLAYWRIGHT_MODULE=/tmp/pw/node_modules/playwright node testing/browser/mixed-builds.cjs'
 ```
+
+### Tabs left open across a release that raises the save format
+
+A tab keeps the build it was opened with. When it meets a town that a newer format saved, it opens
+that town read-only: the newer town cannot be overwritten, but up to 1.3.0 a puzzle could still be
+won there, and that win was stored nowhere, so no later release can bring it back.
+
+From 1.3.1 a tab loads the new build by itself instead. It reloads once, never during a puzzle, and
+starts no puzzle on a town it knows to be newer. If the reload brings the same build back (a
+rollback), the town stays open to look at. Before a puzzle the tab asks the cloud for a newer save,
+for at most three seconds; offline or on a slow connection the puzzle starts anyway. A win made
+before the tab knew of the newer town cannot join that town in 1.3.1. It becomes a backup on that
+device, and the newer town loads only once that backup is stored.
+
+**So 1.3.1 has to be live before a release that raises the format** (1.4.0 raises it from 5 to 7).
+Only a tab opened or reloaded since then runs it; give players a few days between both releases.
+`testing/newer-town.test.js` covers the behavior.
 
 CI runs the existing controller/readiness tests, both target installers and `tests/o2switch/branch-routing-test.php`. The routing test checks both directions with identical SHAs, rejects unrelated branches and invalid CI, and verifies successful activation stays inside the selected target's releases. Installer tests cover isolated paths/checkouts, disabled initial polling, secret/configuration preservation and rejection before any control replacement when an installer is pointed at the other target.

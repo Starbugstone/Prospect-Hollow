@@ -840,6 +840,7 @@ const campaign = useCampaignStore(),
   settings = useSettingsStore();
 // Provided by CloudRoot; absent when the village renders without account support.
 const cloudAccount = inject('cloudAccount', null);
+const cancelPuzzle = inject('cancelPuzzle', () => {});
 const game = useGameStore();
 const town = computed(() => campaign.town);
 // Saved events as the screen presents them: one whose acknowledgement could not be saved
@@ -907,6 +908,7 @@ const muted = computed(() => settings.musicVolume === 0 && settings.sfxVolume ==
 const tabHeight = ref(0);
 const tabSheet = computed(() => tabHeight.value > 0);
 function openTab(tab) {
+  if (tab !== 'mine') cancelPuzzle();
   // The tutorial ends by showing where the next step always waits.
   if (tab === 'build' && tutorial.value?.id === 'next') campaign.finishTownTour();
   if (tab === 'mine') goMining();
@@ -1356,6 +1358,8 @@ const collectionOpen = computed(
     !eventTown.value.transition?.pending &&
     !openingPresentation.value,
 );
+// Whatever opens over the village while the mine waits for the cloud is where the player went.
+watch([dialogMode, museumOpen, tourOpen, collectionOpen], cancelPuzzle, { flush: 'sync' });
 const { unseen: unseenDistinctions, showcaseable: personalDistinctions } = usePlayerDistinctions({
   campaign,
 });

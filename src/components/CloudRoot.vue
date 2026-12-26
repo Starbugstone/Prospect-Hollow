@@ -180,6 +180,7 @@ import {
   missedSession,
   refreshAccount,
   recheckMissingTown,
+  freshSync,
   syncNow,
   cacheTown,
   updateSaveStatus,
@@ -201,6 +202,7 @@ import {
 } from '../services/syncService';
 import { isPlayRoute, navigate, syncTownParam } from '../services/appRoute';
 import { receivedDistinctions } from '../data/playerDistinctions';
+import { SAVE_SCHEMA_VERSION } from '../data/saveFormat';
 import GameIcon from './GameIcon.vue';
 import { asyncGameDialog } from '../services/asyncGameView';
 import {
@@ -208,6 +210,7 @@ import {
   KEEP_PROGRESS,
   UNSAVED,
   UNSAVED_SESSION,
+  reloadForUpdate,
 } from '../composables/usePageReload';
 const AccountPanel = asyncGameDialog(() => import('./account/AccountPanel.vue'), 'Mayor’s Office');
 const CommunityPanel = asyncGameDialog(
@@ -425,6 +428,7 @@ function activate({ takeOver = false } = {}) {
         }
         release();
         openTown();
+        if (await updateGame()) return;
         if (!campaign.readOnly) {
           townStorage.ensure(campaign.profile());
           puzzleWaiting = !restorePuzzle(game, { inGame: isPlayRoute() });
@@ -538,6 +542,53 @@ async function prepareHandoff(key, checkDeadline) {
     schedule();
   }
 }
+// A town saved by a newer version: reload the page once, which loads that version. When this
+// same version comes back (the host still serves it, or was rolled back), a second try would
+// change nothing, so the town stays open to look at.
+const UPDATE_TRIED = 'prospect-update-tried';
+async function updateGame() {
+  try {
+    if (!campaign.needsUpdate) sessionStorage.removeItem(UPDATE_TRIED);
+    else if (!sessionStorage.getItem(UPDATE_TRIED))
+      return await reloadForUpdate(() => {
+        if (!campaign.needsUpdate || game.sessionActive || sessionStorage.getItem(UPDATE_TRIED))
+          return false;
+        sessionStorage.setItem(UPDATE_TRIED, '1');
+        // The reload opens the town its address names.
+        syncTownParam();
+        return true;
+      });
+  } catch {
+    // Without session storage a reload could repeat for ever, so there is none.
+  }
+  return false;
+}
+// Before a puzzle: another device may have saved this town, perhaps with a newer version, and
+// what is won on an old copy cannot join it. Offline or slow, the puzzle starts anyway. False
+// when it must not: the player went elsewhere, or this window no longer plays that town.
+const PUZZLE_WAIT = 3000;
+let puzzleAsked = null;
+provide('beforePuzzle', async () => {
+  if (puzzleAsked) return false;
+  const asked = (puzzleAsked = {}),
+    key = townStorage.selectedKey();
+  try {
+    if (!game.sessionActive && accountTown.value && canSync() && navigator.onLine)
+      await freshSync(PUZZLE_WAIT);
+    return (
+      puzzleAsked === asked &&
+      ready.value &&
+      !handingOver.value &&
+      key === townStorage.selectedKey() &&
+      townStorage.canWrite() &&
+      !(accountOpen.value || recoveryOpen.value || communityOpen.value)
+    );
+  } finally {
+    if (puzzleAsked === asked) puzzleAsked = null;
+  }
+});
+// Kept here, as a town the check refreshed gets a new App while the puzzle still waits.
+provide('cancelPuzzle', () => (puzzleAsked = null));
 function reload() {
   if (loadedKey !== townStorage.selectedKey() || !ready.value) {
     activate();
@@ -547,6 +598,7 @@ function reload() {
   try {
     game.exitLevel();
     openTown();
+    void updateGame();
     viewVersion.value++;
   } finally {
     // Vue unmounts the old view and mounts the replacement on its next flush.
@@ -575,6 +627,10 @@ function configureTownSync() {
     eligible: (id, owner) => canSync() && townStorage.selectedKey() === townKey(id, owner),
     run: (id, owner, operation) => townCoordinator.run(townKey(id, owner), operation),
     canApply: (id) => townStorage.activeMeta().id !== id || storedInFull(game, campaign),
+    cloudRead: (id, profile) => {
+      if (townStorage.activeMeta().id === id)
+        campaign.newerInCloud = profile?.schemaVersion > SAVE_SCHEMA_VERSION;
+    },
     integrityApplied: (id) => {
       if (townStorage.activeMeta()?.id === id) campaign.reloadLocal({ integrityOnly: true });
     },

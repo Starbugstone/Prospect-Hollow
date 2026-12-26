@@ -72,6 +72,8 @@ export function createSyncService({
   canApply = () => true,
   applied = () => {},
   integrityApplied = () => {},
+  // Every cloud copy the server sends, also one that can only load later.
+  cloudRead = () => {},
   eligible = () => true,
   targets = (owner) => storage.records(owner),
   run = (id, owner, operation) => serialize(storage, `${owner}:${id}`, operation),
@@ -342,6 +344,7 @@ export function createSyncService({
       await accept(id, owner, result, pending.sequence, false, pending, body.profile?.integrity);
     } catch (error) {
       if (error.status === 409 && error.data?.cloud) {
+        if (current(owner)) cloudRead(error.data.cloud.townId, error.data.cloud.profile);
         await conflict(id, owner, error.data.cloud, pending);
         if (pending.recoveryOverride)
           throw new Error(
@@ -385,7 +388,9 @@ export function createSyncService({
   // The cloud copy, or null once the server no longer has the town.
   async function readCloud(id, owner) {
     try {
-      return await request(`towns/${id}`);
+      const cloud = await request(`towns/${id}`);
+      if (current(owner)) cloudRead(cloud.townId, cloud.profile);
+      return cloud;
     } catch (error) {
       if (error.status !== 404) throw error;
       if (current(owner))

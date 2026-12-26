@@ -1,5 +1,5 @@
 import { attachmentAttempt, attachmentAttempts } from './attachmentAttempts';
-import { reactive } from 'vue';
+import { reactive, watch } from 'vue';
 import { Capacitor } from '@capacitor/core';
 import { expiredGeneration, townStorage, townKey } from './townStorage';
 import { townCoordinator } from './townCoordinator';
@@ -311,6 +311,31 @@ export async function syncNow({ pull = true, retryRejected = false } = {}) {
     cloud.busy = false;
     cloud.storageVersion++;
   }
+}
+// Resolves after a whole sync that began after this call, or after `limit` milliseconds. A sync
+// already running may have read the cloud too early, and another one may win the turn.
+export async function freshSync(limit) {
+  let late = false,
+    stop = () => {};
+  const idle = () =>
+    new Promise((resolve) => {
+      stop = watch(
+        () => cloud.busy,
+        (busy) => busy || resolve(),
+        { flush: 'sync', immediate: true },
+      );
+    });
+  const run = async () => {
+    do {
+      await idle();
+      stop();
+    } while (!late && (await syncNow()) === undefined && cloud.busy);
+  };
+  let timer;
+  await Promise.race([run(), new Promise((resolve) => (timer = setTimeout(resolve, limit)))]);
+  late = true;
+  clearTimeout(timer);
+  stop();
 }
 export function sendLogin(email) {
   return request('auth/login-link', { email }, 'POST', true);
