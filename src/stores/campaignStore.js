@@ -129,6 +129,8 @@ const defaults = () => ({
   settledRun: 0,
   saveWarning: '',
   readOnly: false,
+  // The town was saved by a newer version: nothing played here could be stored.
+  needsUpdate: false,
   // Session only, never saved: acknowledgements that could not be stored (presentedTown).
   heldAcknowledgements: [],
   // The town they were held for: a reload of that same town (a cloud refresh) keeps them.
@@ -185,6 +187,7 @@ const load = (loaded = localProfile.load(), persistRecovered = true, opening = [
       : [];
     state.saveWarning = loaded.warning ?? '';
     state.readOnly = !!loaded.readOnly;
+    state.needsUpdate = !!loaded.newer;
     state.loadedTown = townIdentity();
     state.town = normalizeTown(saved?.town);
     state.vipReceipts = normalizeVipReceipts(saved?.vipReceipts);
@@ -557,6 +560,7 @@ export const useCampaignStore = defineStore('campaign', {
     },
     canPlay(id, mode = 'normal') {
       return (
+        !this.needsUpdate &&
         this.isUnlocked(id) &&
         (mode === 'continuous' ? this.canReplay : !this.records[id] || this.canReplay)
       );

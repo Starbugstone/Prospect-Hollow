@@ -372,6 +372,7 @@ function activate({ takeOver = false } = {}) {
         }
         release();
         campaign.reloadLocal();
+        if (updateGame()) return;
         if (!campaign.readOnly) {
           townStorage.ensure(campaign.profile());
           const puzzle = townStorage.handoff();
@@ -457,6 +458,51 @@ async function prepareHandoff(key, checkDeadline) {
     schedule();
   }
 }
+// A town saved by a newer version: reload the page once, which loads that version. When this
+// same version comes back (the host still serves it, or was rolled back), a second try would
+// change nothing, so the town stays open to look at.
+const UPDATE_TRIED = 'prospect-update-tried';
+function updateGame() {
+  try {
+    if (!campaign.needsUpdate) sessionStorage.removeItem(UPDATE_TRIED);
+    else if (!game.sessionActive && !sessionStorage.getItem(UPDATE_TRIED)) {
+      sessionStorage.setItem(UPDATE_TRIED, '1');
+      location.reload();
+      return true;
+    }
+  } catch {
+    // Without session storage a reload could repeat for ever, so there is none.
+  }
+  return false;
+}
+// Before a puzzle: another device may have saved this town, perhaps with a newer version, and
+// what is won on an old copy cannot join it. Offline or slow, the puzzle starts anyway.
+const PUZZLE_WAIT = 3000;
+provide('beforePuzzle', async () => {
+  if (game.sessionActive || !accountTown.value || !canSync() || !navigator.onLine) return;
+  let timer;
+  const check = async () => {
+    // A sync already running may have read the cloud too early.
+    if (cloud.busy)
+      await new Promise((resolve) => {
+        const stop = watch(
+          () => cloud.busy,
+          (busy) => {
+            if (busy) return;
+            stop();
+            resolve();
+          },
+          { flush: 'sync' },
+        );
+      });
+    await syncNow();
+  };
+  await Promise.race([
+    check(),
+    new Promise((resolve) => (timer = setTimeout(resolve, PUZZLE_WAIT))),
+  ]);
+  clearTimeout(timer);
+});
 function reload() {
   if (loadedKey !== townStorage.selectedKey() || !ready.value) {
     activate();
@@ -466,6 +512,7 @@ function reload() {
   try {
     game.exitLevel();
     campaign.reloadLocal();
+    updateGame();
     viewVersion.value++;
   } finally {
     // Vue unmounts the old view and mounts the replacement on its next flush.

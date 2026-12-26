@@ -79,6 +79,7 @@ const PROTECTED_FIELDS = [
   'chestsWithoutBuilderHammer',
   'integrity',
   'readOnly',
+  'needsUpdate',
   // Honours change only through the actions above, never through console edits.
   'honours',
 ];

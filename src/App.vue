@@ -327,7 +327,7 @@
 const props = defineProps({ suspended: Boolean });
 import MineTip from './components/MineTip.vue';
 import { t } from './i18n';
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { asyncGameView } from './services/asyncGameView';
 const TownView = asyncGameView(
   () => import('./components/town/TownView.vue'),
@@ -490,7 +490,18 @@ const returnToConstruction = () => {
   showVillage();
   nextTick(() => townView.value?.showConstructionSites());
 };
-const enterMine = (id, mode) => {
+const beforePuzzle = inject('beforePuzzle', null);
+let entering = false;
+const enterMine = async (id, mode) => {
+  if (entering || !campaign.canPlay(id, mode)) return;
+  // A finished puzzle is left first, so a newer cloud save can load before the next one.
+  if (game.sessionActive && game.levelCleared) game.exitLevel();
+  entering = true;
+  try {
+    await beforePuzzle?.();
+  } finally {
+    entering = false;
+  }
   if (!campaign.canPlay(id, mode)) return;
   view.value = 'town';
   returnToMuseum.value = false;
