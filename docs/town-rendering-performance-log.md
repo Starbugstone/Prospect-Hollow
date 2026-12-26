@@ -623,3 +623,14 @@ the final code. "Blocking" is the processor time of main-thread tasks beyond the
   same gain: blocking 3534 to 2459, longest task 808 to 438.
 - Total processor time does not show a clear change. It was kept for three of the four layout pairs:
   59.1 / 55.8 / 40.2 s before, 45.0 / 50.8 / 47.7 s after. The gain is shorter tasks, not less work.
+
+## French text for the settlements loads after the first screen, 26 December 2026
+
+Chapters 102–115 took the French text chunk to 513,649 bytes and the French first download to
+632,541 bytes gzipped, both over their ceilings. Text that only a settlement shows (the town and
+Moon views, monuments, town events, commissions and letters) moved to `src/i18n/town.fr.json`.
+It downloads with the failure messages once the first screen shows, and `loadTown()` waits up to
+three seconds for it, so the town does not open in English. The ceilings stay where they were.
+
+New text that only a settlement shows belongs in that file; ESLint accepts either one, and
+`testing/i18n.test.js` keeps each text in a single catalog.

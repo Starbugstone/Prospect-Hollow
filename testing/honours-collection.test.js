@@ -23,8 +23,7 @@ import { PERSONAL_AREAS } from '../src/data/townLandmarks';
 import { villageHonours } from '../src/services/publicVillage';
 import { cardHonours } from '../src/services/townDirectory';
 import { problemFrench, setLocale } from '../src/i18n';
-import fr from '../src/i18n/fr.json';
-import extraFrench from '../src/i18n/problems.fr.json';
+import { frenchText as fr } from '../scripts/eslint-french-text.js';
 import { useCampaignStore } from '../src/stores/campaignStore';
 import { useSettingsStore } from '../src/stores/settingsStore';
 import HonourBadge from '../src/components/honours/HonourBadge.vue';
@@ -367,11 +366,8 @@ describe('The honours collection', () => {
       'src/components/town/TownMuseum.vue',
       'src/components/community/VillageVisit.vue',
     ];
-    const translations = { ...fr, ...extraFrench };
     const missing = sources.flatMap((file) =>
-      translatable(readFileSync(file, 'utf8')).filter(
-        (message) => !Object.hasOwn(translations, message),
-      ),
+      translatable(readFileSync(file, 'utf8')).filter((message) => !Object.hasOwn(fr, message)),
     );
     expect([...new Set(missing)]).toEqual([]);
     setLocale('fr');

@@ -67,7 +67,7 @@ import { getLevelStarTarget } from '../src/data/starRating';
 import { useCampaignStore, SAVE_KEY } from '../src/stores/campaignStore';
 import { HONOUR_NOTICE_MODES, useSettingsStore } from '../src/stores/settingsStore';
 import { useHonourNavigation } from '../src/composables/useHonourNavigation';
-import fr from '../src/i18n/fr.json';
+import { frenchText as fr } from '../scripts/eslint-french-text.js';
 
 const target = (id) => getLevelStarTarget(id, null);
 const stars = (count, value = 3) =>

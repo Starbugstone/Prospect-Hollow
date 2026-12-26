@@ -11,7 +11,7 @@ import {
   upgradeOffer,
 } from '../src/game/town/TownRules';
 import { useCampaignStore, SAVE_KEY } from '../src/stores/campaignStore';
-import fr from '../src/i18n/fr.json';
+import { frenchText as fr } from '../scripts/eslint-french-text.js';
 import { HAMMER_CAPACITY } from '../src/data/rewards';
 import { ERAS } from '../src/data/eras';
 let saved;
