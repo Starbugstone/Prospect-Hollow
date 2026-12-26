@@ -62,6 +62,8 @@ const pearl = {
   exitTexture: 'tile-pearl-exit',
   art: '/art/obstacles/pearl.svg',
   instruction:
+    'Pearls fall with gravity, down or up. Clear the gems ahead of a pearl so it travels to a basket. Swap a bonus gem with a pearl to fire it in the pearl’s place. Pearls cannot be destroyed.',
+  slopeInstruction:
     'Clear below the pearls. They roll inward along the marked slopes to one basket. Make bonus gems in the wide upper chamber and blast the gate at the narrow bottom to open the exit. Swap a bonus gem with a pearl to fire it in the pearl’s place.',
 };
 const themes = {
@@ -458,6 +460,183 @@ const themes = {
     decorations: [
       decoration('M60 140l220 220M1380 200l-220 220M100 860l200-200', 'none', 0.4, 4),
       decoration('M300 360h4M1140 420h4M220 720h4M1240 780h4M700 120h4', 'none', 0.9, 10),
+    ],
+  },
+  'stamped-beds': {
+    style: palette('#231a1c', '#54403f', '#533f3c', '#c9a592', '#6f5146', '#ffe2c4'),
+    decorations: [
+      decoration('M60 640h260M80 700h220M1120 620h260M1140 690h220', 'none', 0.45, 8),
+      decoration('M150 300h70v70h-70zM1240 280h70v70h-70zM185 335h1M1275 315h1', 'none', 0.5, 6),
+    ],
+  },
+  hourglass: {
+    style: palette('#1f1a26', '#453a58', '#42374f', '#c3b0d8', '#5f4f6c', '#ffe6b0'),
+    relic: pearl,
+    decorations: [
+      decoration(
+        'M80 200h180l-90 150 90 150H80l90-150zM1200 340h180l-90 150 90 150h-180l90-150z',
+        'none',
+        0.38,
+        7,
+      ),
+      decoration('M0 760q180-60 360 0M1080 780q180-60 360 0', 'none', 0.4, 6),
+    ],
+  },
+  'singing-sidings': {
+    style: palette('#141c26', '#2f4660', '#2d4055', '#a5c4e0', '#51647a', '#ffeec6'),
+    relic: moonGem,
+    decorations: [
+      decoration(
+        'M0 740h360M0 780h360M40 730v60M120 730v60M200 730v60M280 730v60M1080 740h360M1080 780h360M1160 730v60M1240 730v60M1320 730v60',
+        'none',
+        0.4,
+        6,
+      ),
+      decoration('M140 300v-90l60-16v90M1260 280v-90l60-16v90', 'none', 0.55, 6),
+    ],
+  },
+  'lamp-niches': {
+    style: palette('#1a1812', '#4a4126', '#453c26', '#d9c078', '#6b5a34', '#fff0b0'),
+    decorations: [
+      decoration(
+        'M90 420v-90a50 50 0 0 1 100 0v90zM1250 420v-90a50 50 0 0 1 100 0v90zM60 740v-90a50 50 0 0 1 100 0v90zM1280 740v-90a50 50 0 0 1 100 0v90z',
+        'none',
+        0.42,
+        7,
+      ),
+    ],
+  },
+  'cold-prisms': {
+    style: palette('#101b26', '#2c4c64', '#294558', '#b6e2f2', '#4a6b7d', '#f2fdff'),
+    decorations: [
+      decoration('M160 220l70 120H90zM1280 260l70 120h-140z', 'none', 0.5, 6),
+      decoration(
+        'M230 340l130 130M1210 380l-130 130M0 700l120-60 90 70 110-50M1120 690l110-60 90 60 120-50',
+        'none',
+        0.38,
+        5,
+      ),
+    ],
+  },
+  'breathing-cavern': {
+    style: palette('#161d1d', '#35514e', '#314a47', '#a8d6c8', '#516b60', '#eafff0'),
+    relic: pearl,
+    decorations: [
+      decoration(
+        'M170 260v220m-40-180l40-40 40 40m-80 140l40 40 40-40M1270 300v220m-40-180l40-40 40 40m-80 140l40 40 40-40',
+        'none',
+        0.45,
+        8,
+      ),
+      decoration('M0 600q180 40 360 0M1080 600q180-40 360 0', 'none', 0.35, 5),
+    ],
+  },
+  'colour-locks': {
+    style: palette('#221626', '#513358', '#4a3150', '#dba6e0', '#6d4a70', '#ffe9ff'),
+    decorations: [
+      decoration(
+        'M120 330h110v100H120zM145 330v-40a30 30 0 0 1 60 0v40M1210 370h110v100h-110zM1235 370v-40a30 30 0 0 1 60 0v40',
+        'none',
+        0.45,
+        8,
+      ),
+      decoration('M40 720h300M1100 740h300', 'none', 0.4, 9),
+    ],
+  },
+  'answering-stones': {
+    style: palette('#191b20', '#40464f', '#3d424b', '#bcc6d0', '#5d646e', '#ffe4b8'),
+    decorations: [
+      decoration('M130 460l20-200 60-20 30 220zM1200 480l30-220 60 20 20 200z', 'none', 0.42, 8),
+      decoration(
+        'M260 300q40 40 0 80M290 270q70 70 0 140M1170 320q-40 40 0 80M1140 290q-70 70 0 140',
+        'none',
+        0.4,
+        5,
+      ),
+    ],
+  },
+  'stamped-grain': {
+    style: palette('#24190f', '#5d4427', '#573f26', '#e0ba7e', '#7a5a34', '#fff0cc'),
+    decorations: [
+      decoration(
+        'M0 240q180-60 360 0M0 290q180-60 360 0M0 340q180-60 360 0M1080 640q180-60 360 0M1080 690q180-60 360 0M1080 740q180-60 360 0',
+        'none',
+        0.4,
+        5,
+      ),
+      decoration('M150 600h90v90h-90zM1210 260h90v90h-90z', 'none', 0.5, 6),
+    ],
+  },
+  'bound-chords': {
+    style: palette('#151d14', '#365032', '#324a30', '#b2d69c', '#5b6c40', '#fff3c8'),
+    decorations: [
+      decoration(
+        'M0 220q140 40 180 180t160 220M1440 200q-140 40-180 180t-160 220',
+        'none',
+        0.45,
+        12,
+      ),
+      decoration(
+        'M90 640v120M150 620v140M210 640v120M1230 660v120M1290 640v140M1350 660v120',
+        'none',
+        0.38,
+        6,
+      ),
+    ],
+  },
+  'sealed-sky': {
+    style: palette('#0f1a2c', '#2a4a78', '#27416a', '#a6cdf4', '#4c658c', '#fffbe0'),
+    relic: pearl,
+    decorations: [
+      decoration(
+        'M80 170h250l-40 60-60-30-50 50-60-40zM1110 190h250l-40 60-60-30-50 50-60-40z',
+        'none',
+        0.45,
+        7,
+      ),
+      decoration('M180 300v260M240 280v200M1210 310v240M1270 290v280', 'none', 0.3, 5),
+    ],
+  },
+  'far-beacons': {
+    style: palette('#1d1420', '#4b2f49', '#452c44', '#e6a99c', '#6e4650', '#ffd9a0'),
+    decorations: [
+      decoration(
+        'M170 480l25-180h30l25 180zM210 270v-60M170 240l-40-30M250 240l40-30M1190 500l25-180h30l25 180zM1230 290v-60M1190 260l-40-30M1270 260l40-30',
+        'none',
+        0.5,
+        6,
+      ),
+    ],
+  },
+  'long-descent': {
+    style: palette('#101418', '#2a3640', '#28333d', '#94aebf', '#4a5862', '#e6fbff'),
+    relic: pearl,
+    decorations: [
+      decoration(
+        'M0 260h120v100h100v100h100v100h60M1440 240h-120v100h-100v100h-100v100h-60',
+        'none',
+        0.45,
+        9,
+      ),
+      decoration('M170 700v130M260 720v110M1180 710v120M1270 700v130', 'none', 0.35, 6),
+    ],
+  },
+  'first-light': {
+    style: palette('#17152b', '#4a4382', '#413b70', '#ffd8a8', '#6a5f8e', '#fffdf0'),
+    relic: pearl,
+    decorations: [
+      decoration(
+        'M60 820L190 640 130 460 290 300 230 140M1380 840L1250 660 1310 480 1150 320 1210 160',
+        'none',
+        0.4,
+        4,
+      ),
+      decoration(
+        'M190 640h1M130 460h1M290 300h1M230 140h1M1250 660h1M1310 480h1M1150 320h1M1210 160h1',
+        'none',
+        0.95,
+        14,
+      ),
     ],
   },
 };

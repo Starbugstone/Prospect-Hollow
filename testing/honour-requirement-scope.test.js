@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { honourFamilies } from '../src/data/honours';
 import { AREA_BY_ID } from '../src/data/townLandmarks';
-import fr from '../src/i18n/fr.json';
+import { frenchText as fr } from '../scripts/eslint-french-text.js';
 
 // Two shipped families count a fixed list (AGENTS.md: shipped requirements never grow).
 // Their requirement text says which, in English and French, so a later level or site

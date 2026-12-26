@@ -26,6 +26,7 @@
 // Moves are unlimited; difficulty comes only from these layouts and goals.
 import { parseMineBoard } from './deepMineLevels.js';
 import { CRYSTAL_SEAM_PLANS } from './crystalSeamLevels.js';
+import { STARWAY_PLANS } from './starwayLevels.js';
 
 const COLS = 7;
 const ROWS = 9;
@@ -1628,8 +1629,9 @@ const FLOATING_SEAM_PLANS = [
     ],
   },
 ];
-// Chapters 92–101 (levels 547–606) live in crystalSeamLevels.js.
-const PLANS = [...FLOATING_SEAM_PLANS, ...CRYSTAL_SEAM_PLANS];
+// Chapters 92–101 (levels 547–606) live in crystalSeamLevels.js and chapters 102–115
+// (levels 607–690) in starwayLevels.js.
+const PLANS = [...FLOATING_SEAM_PLANS, ...CRYSTAL_SEAM_PLANS, ...STARWAY_PLANS];
 
 // Five colors per board, as before. Ruby, sapphire and emerald stay in every set for
 // seals and orders; peridot joins from chapter 1 and starmetal from chapter 7, each in

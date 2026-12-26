@@ -235,10 +235,14 @@ defineEmits(['open', 'link']);
 .honour-card-diamond {
   border-color: #8fc3d6;
 }
+.honour-card-starlight {
+  border-color: #a996dc;
+}
 .honour-card-bronze,
 .honour-card-silver,
 .honour-card-gold,
-.honour-card-diamond {
+.honour-card-diamond,
+.honour-card-starlight {
   border-top-width: 3px;
   padding-top: 14px;
 }

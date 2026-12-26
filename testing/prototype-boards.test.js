@@ -14,7 +14,7 @@ import { releaseCutRoots } from '../src/game/engine/DeepMineMechanics';
 import { cargoPath, cargoReachesExit } from '../src/game/engine/GravityFrames';
 import { HintEngine } from '../src/game/engine/HintEngine';
 import { levelConfig } from '../src/game/engine/LevelGenerator';
-import fr from '../src/i18n/fr.json';
+import { frenchText as fr } from '../scripts/eslint-french-text.js';
 import { PlayClock } from '../src/game/engine/PlayClock';
 import { layerCount, neighborsOf } from '../src/game/engine/TileRules';
 import { refreshBoardVisuals } from '../src/stores/game/rendererBinding';

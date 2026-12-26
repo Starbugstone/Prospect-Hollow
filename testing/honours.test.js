@@ -5,6 +5,7 @@ import {
   FUSION_MASTER_KEYS,
   GEM_GOALS,
   GEM_DIAMONDS,
+  GEM_STARLIGHTS,
   HONOURS,
   HONOURS_VERSION,
   HONOUR_ID,
@@ -66,7 +67,7 @@ import { getLevelStarTarget } from '../src/data/starRating';
 import { useCampaignStore, SAVE_KEY } from '../src/stores/campaignStore';
 import { HONOUR_NOTICE_MODES, useSettingsStore } from '../src/stores/settingsStore';
 import { useHonourNavigation } from '../src/composables/useHonourNavigation';
-import fr from '../src/i18n/fr.json';
+import { frenchText as fr } from '../scripts/eslint-french-text.js';
 
 const target = (id) => getLevelStarTarget(id, null);
 const stars = (count, value = 3) =>
@@ -145,8 +146,10 @@ describe('The honours registry', () => {
         `gem-${gem}-silver`,
         `gem-${gem}-gold`,
         ...(GEM_DIAMONDS[gem] ? [`gem-${gem}-diamond`] : []),
+        ...(GEM_STARLIGHTS[gem] ? [`gem-${gem}-starlight`] : []),
       ]);
       if (GEM_DIAMONDS[gem]) expect(GEM_DIAMONDS[gem]).toBeGreaterThan(GEM_GOALS[gem][2]);
+      if (GEM_STARLIGHTS[gem]) expect(GEM_STARLIGHTS[gem]).toBeGreaterThan(GEM_DIAMONDS[gem]);
     }
   });
 
@@ -212,7 +215,7 @@ describe('The honours registry', () => {
     );
     expect(honourLevels).toEqual(live);
     expect(levelHonourElements(247)).toEqual({ lanterns: 2 });
-    expect(elementLevels('lanterns')).toMatchObject({ pieces: 198, chapters: [42, 94] });
+    expect(elementLevels('lanterns')).toMatchObject({ pieces: 244, chapters: [42, 115] });
   });
 
   it('sets mine silver within one campaign and the top rank near one and a half campaigns', () => {
@@ -223,10 +226,12 @@ describe('The honours registry', () => {
     for (const element of MINE_ELEMENTS) {
       const perCampaign = elementLevels(element.id).pieces;
       const [bronze, silver, gold] = element.goals;
-      const top = element.diamond ?? { goal: gold, since: element.since ?? 1 };
+      const top = element.starlight ?? element.diamond ?? { goal: gold, since: element.since ?? 1 };
       expect(bronze, element.id).toBeLessThan(silver);
       expect(silver, element.id).toBeLessThanOrEqual(perCampaign);
       if (element.diamond) expect(element.diamond.goal, element.id).toBeGreaterThan(gold);
+      if (element.starlight)
+        expect(element.starlight.goal, element.id).toBeGreaterThan(element.diamond.goal);
       expect(top.goal / perCampaign, element.id).toBeGreaterThan(1.2);
       expect(top.goal / perCampaign, element.id).toBeLessThan(1.7);
       if (top.since === HONOURS_VERSION)
@@ -419,6 +424,22 @@ describe('Measures', () => {
       expect(added({ records }), JSON.stringify(records)).not.toContain('far-seam-bronze');
     expect(HONOURS.byId['far-seam-gold'].progress(state({ records: done(560) })).value).toBe(560);
     expect(ranks('far-seam').map((id) => HONOURS.byId[id].goal)).toEqual([552, 582, 606]);
+  });
+
+  it('places Starway Prospector on the finales of chapters 103, 109 and 115', () => {
+    const finale = (chapter) => Math.max(...chapterLevelIds(chapter - 1));
+    expect(ranks('starway').map((id) => HONOURS.byId[id].goal)).toEqual([
+      finale(103),
+      finale(109),
+      finale(115),
+    ]);
+    const done = (id) => added({ records: { [id]: { score: 1000, stars: 1 } } });
+    expect(done(606)).not.toContain('starway-bronze');
+    expect(done(618)).toContain('starway-bronze');
+    expect(done(653)).not.toContain('starway-silver');
+    expect(done(690)).toEqual(
+      expect.arrayContaining(['far-seam-gold', 'starway-silver', 'starway-gold']),
+    );
   });
 
   it('counts the hidden finds the owner found in their own town, once each', () => {

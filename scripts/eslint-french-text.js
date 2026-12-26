@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 // Every catalog a French player can have loaded, by where its text belongs.
 export const FRENCH_CATALOGS = [
   'src/i18n/fr.json',
+  'src/i18n/town.fr.json',
   'src/i18n/problems.fr.json',
   'src/components/breaks/fr.json',
 ];
@@ -48,7 +49,7 @@ export default {
     type: 'problem',
     messages: {
       missing:
-        'French players would read this in English: {{ text }}. Add its French text to src/i18n/fr.json, or to src/i18n/problems.fr.json when it only appears after a failure.',
+        'French players would read this in English: {{ text }}. Add its French text to src/i18n/fr.json, to src/i18n/town.fr.json when only a settlement shows it, or to src/i18n/problems.fr.json when it only appears after a failure.',
       composed:
         't() cannot translate a sentence with a value already in it. Write the value as {name} and pass it: t(message, { name }).',
       composedError:

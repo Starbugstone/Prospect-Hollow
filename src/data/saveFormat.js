@@ -3,7 +3,11 @@
 // 5: a town may stand in an era that a 1.2 client does not know (New Hollow Rising and The
 // Quiet Signal). That client would fold the era back to the frontier and save over the town,
 // so it must open a schema 5 save read-only instead.
-export const SAVE_SCHEMA_VERSION = 5;
+// 6: chests, unfinished boards and VIP offers may belong to levels 607–690. A client that ends
+// at 606 would open such a chest at chapter-one value and drop such a board.
+// Raise it with every new level, era or other content that an older client would misread;
+// testing/shared-game-rules.test.js pins the counts.
+export const SAVE_SCHEMA_VERSION = 6;
 const OLDEST_SAVE_SCHEMA_VERSION = 2;
 export const SUPPORTED_SAVE_SCHEMAS = Object.freeze(
   Array.from(

@@ -8,13 +8,14 @@ import { HONOURS, MINE_ELEMENTS, SHOWCASE_SLOTS } from '../../data/honours';
 import { elementLevels } from '../../data/honourLevels';
 import { distinctionBadge, isPlayerDistinction } from '../../data/playerDistinctions';
 
-// Each metal is named and shaped (round, hexagon, rosette, octagon), never told apart
+// Each metal is named and shaped (round, hexagon, rosette, octagon, star), never told apart
 // by colour alone. A metal added to RANK_METALS without a label shows its ID.
 const METAL_LABELS = {
   bronze: 'Bronze',
   silver: 'Silver',
   gold: 'Gold',
   diamond: 'Diamond',
+  starlight: 'Starlight',
 };
 const DIFFICULTIES = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 export const TAB_LABELS = { mine: 'Mine', town: 'Town', friends: 'Friends', player: 'Player' };
@@ -39,6 +40,15 @@ export const outline = (count, outer, inner = outer, turn = -90) =>
     const angle = ((turn + (i * 360) / count) * Math.PI) / 180;
     return `${(50 + radius * Math.cos(angle)).toFixed(1)},${(50 + radius * Math.sin(angle)).toFixed(1)}`;
   }).join(' ');
+
+// Outlines of the small rank icon, drawn as small as 9 px. Starlight's badge frame has eight
+// points; at this size it would read as gold's rosette, so its icon keeps four long ones.
+export const METAL_ICON_SHAPES = {
+  silver: outline(6, 46),
+  gold: outline(16, 49, 26),
+  diamond: outline(8, 46, 46, -67.5),
+  starlight: outline(8, 54, 17),
+};
 
 export const metalLabel = (metal) => t(METAL_LABELS[metal] ?? metal);
 export const difficultyLabel = (definition) =>

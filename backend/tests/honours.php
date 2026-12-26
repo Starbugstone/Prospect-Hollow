@@ -164,7 +164,7 @@ $adminAudit = 'honours-test-' . bin2hex(random_bytes(4));
 try {
     // ---------- Shared definitions ----------
     check(
-        $schema['honours']['version'] === 9 &&
+        $schema['honours']['version'] === 10 &&
             $schema['honours']['showcaseSlots'] === 3 &&
             $schema['honours']['counters'] === [
                 'gems' => 'map',
@@ -555,6 +555,21 @@ try {
                 ARRAY_FILTER_USE_BOTH,
             ),
         'Far Seam Prospector names the last levels of chapters 92, 97 and 101 in the exported rules',
+    );
+    check(
+        array_map(fn($metal) => $definitions['starway-' . $metal]['goal'], [
+            'bronze',
+            'silver',
+            'gold',
+        ]) === [618, 654, 690] &&
+            !array_filter(
+                [618 => 102, 654 => 108, 690 => 114],
+                fn($chapter, $id) => ($rules['levels'][$id]['chapterIndex'] ?? null) !== $chapter ||
+                    ($rules['levels'][$id + 1]['chapterIndex'] ?? null) === $chapter ||
+                    $validator->starScoreTarget($id) === null,
+                ARRAY_FILTER_USE_BOTH,
+            ),
+        'Starway Prospector names the last levels of chapters 103, 109 and 115',
     );
     // The replay credits the crystal elements from each level's authored pieces.
     check(
@@ -1303,7 +1318,7 @@ try {
         check(
             str_contains(
                 $public->projection($odd, 'Odd', 'honours'),
-                '"honours":{"version":9,"earned":{},"showcase":[]}',
+                '"honours":{"version":10,"earned":{},"showcase":[]}',
             ),
             'garbage still projects an empty object',
         );

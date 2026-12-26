@@ -6,7 +6,7 @@ import { BUILDINGS, createTown } from '../src/data/town';
 import { ERAS } from '../src/data/eras';
 import { plotInEra } from '../src/game/town/TownEras';
 import { useCampaignStore } from '../src/stores/campaignStore';
-import french from '../src/i18n/fr.json';
+import { frenchText as french } from '../scripts/eslint-french-text.js';
 import { bound, find, renderFragment, sfc } from './helpers/componentFragments';
 
 // The village panels and the counts the player reads in them, rendered from TownView's

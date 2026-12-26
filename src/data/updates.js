@@ -2,6 +2,11 @@
 // text are English keys for t(); add the French text to src/i18n/fr.json.
 const UPDATES = [
   {
+    date: '2026-12-26',
+    title: '84 new mine puzzles: the way to First light',
+    text: 'The campaign now reaches level 690. Fourteen new chapters pair the mechanics you know in new ways: an hourglass cavern you turn over, lanterns a spore burst reaches across solid rock, color locks that wait for a changing gem, a sealed sky you fall up into and a path of eleven markers to finish. Your stars and honours stay as they are. The museum still opens every replay; without it, replays return once you finish the new chapters. Moves stay unlimited.',
+  },
+  {
     date: '2026-11-17',
     title: 'Beyond New Hollow: two new eras on the Moon',
     text: 'New Hollow outgrows its first ring in New Hollow Rising: the crater widens, twelve new buildings rise on an outer ring, a little tram circles the new streets and the first Moon-born children walk to the Crater School. Five Moon buildings modernize, and Hollowborn Square adds a moonstone monument. Then, in The Quiet Signal, a black stone beyond the far rim starts to pulse, and a new neighbourhood grows round it to listen, understand and answer.',
