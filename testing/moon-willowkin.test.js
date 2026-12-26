@@ -1,5 +1,6 @@
 import { afterEach, expect, it } from 'vitest';
-import { Group, Scene } from 'three';
+import { Group, Layers, Scene } from 'three';
+import { ERAS } from '../src/data/eras';
 import { MOON_LOTS, moonEntrance } from '../src/data/moonSettlement';
 import { animalModel, animateAnimal } from '../src/game/town/TownAnimalModels';
 import { TownPrimitives } from '../src/game/town/TownPrimitives';
@@ -163,4 +164,31 @@ it('reuses the valley Willowkin and fitted space suit, with the shared animation
 it('falls back to a built home when a preferred home is missing', () => {
   expect(moonSettlerPlan({ settlerDomes: 1 }, 0, 'willowkinDome').home).toBe('settlerDomes');
   expect(moonSettlerPlan({}, 0, 'willowkinDome').ring).toBe(true);
+});
+
+it('draws a full settlement of residents, rovers and tram in a few shared draws, shadows kept', () => {
+  const view = scene();
+  const buildings = Object.fromEntries(Object.keys(MOON_LOTS).map((id) => [id, 3]));
+  view.populate({ era: ERAS.findLast((era) => era.enabled).id, buildings });
+  const roots = [...view.settlers, ...view.walkers].map(({ root }) => root);
+  expect(roots.length).toBeGreaterThan(30);
+  const camera = new Layers();
+  camera.enable(2);
+  // No figure draws its own meshes; their instances do, and still cast a shadow. Glass helmets
+  // are the exception: each is sorted by its own distance, so overlapping ones blend correctly.
+  const own = [];
+  for (const root of roots)
+    root.traverse((part) => part.isMesh && part.layers.test(camera) && own.push(part));
+  expect(own.length).toBeGreaterThan(0);
+  expect(own.every((part) => part.material.transparent)).toBe(true);
+  expect(own.length).toBeLessThanOrEqual(roots.length);
+  view.residents.update();
+  const drawn = view.residents.group.children.filter((mesh) => mesh.visible);
+  expect(drawn.length).toBeGreaterThan(0);
+  expect(drawn.length).toBeLessThanOrEqual(20);
+  expect(drawn.every((mesh) => mesh.layers.test(camera) && !mesh.material.transparent)).toBe(true);
+  expect(drawn.some((mesh) => mesh.castShadow)).toBe(true);
+  // A rebuilt settlement leaves nobody of the old one behind.
+  view.populate({ buildings: { ribbonLanding: 1 } });
+  expect(view.residents.roots).toEqual([...view.settlers, ...view.walkers].map(({ root }) => root));
 });

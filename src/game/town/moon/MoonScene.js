@@ -17,6 +17,7 @@ import { MOON_SETTLEMENT } from '../../../data/settlements';
 import { areaUnlocked } from '../../../data/townLandmarks';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { TownActors } from '../TownActors';
 import { createTownControls } from '../TownControls';
 import { createTapGesture } from '../TownTapGesture';
 import { cameraAction, focusCamera } from '../TownCamera';
@@ -967,6 +968,10 @@ export class MoonScene extends TownPrimitives {
     const tram = createMoonTram(this.d, this.life, town?.buildings);
     if (tram) this.walkers.push(tram);
     if (this.tramRails) this.tramRails.visible = !!tram;
+    // As in the valley, matching parts of everyone on the move draw together: a figure is up
+    // to 40 meshes, and a full settlement has some forty of them.
+    this.residents ??= new TownActors(this.scene, { castShadow: true, sortGlass: true });
+    this.residents.rebuild([...this.settlers, ...this.walkers].map(({ root }) => root));
     this.move(this.elapsed);
   }
   move(time) {
@@ -1268,6 +1273,7 @@ export class MoonScene extends TownPrimitives {
   render() {
     if (this.contextUnavailable) return;
     try {
+      this.residents?.update();
       this.renderer.render(this.scene, this.camera);
     } catch (error) {
       // As in the valley (TownDiorama.drawFrame): stop, and let the owner fall back.
@@ -1416,6 +1422,7 @@ export class MoonScene extends TownPrimitives {
     this.wayfarer?.dispose();
     this.vipArrivals?.dispose();
     this.construction.dispose();
+    this.residents?.dispose();
     this.endLotReveals();
     this.upgradeGlow.dispose();
     this.selectionRoot?.removeFromParent();
