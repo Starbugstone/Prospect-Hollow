@@ -398,10 +398,11 @@ function buildExpansionLevel(id, spec, trial) {
   }
   // Low gravity: the whole cavern falls up, or the rows above the seam do. A moon
   // lock or dial shares its cell's direction: the dial shows it, an opened lock keeps it.
+  // A sealed chamber takes it too, for when its wall breaks.
   if (spec.gravity === 'up' || spec.gravity === 'split')
     for (const [index, tile] of tiles.entries())
       if (
-        (isPlayableCell(tile) || isGravitySwitch(tile)) &&
+        (isPlayableCell(tile) || isGravitySwitch(tile) || tile.sealed) &&
         (spec.gravity === 'up' || Math.floor(index / cols) < (spec.seam ?? Math.floor(rows / 2)))
       )
         tile.fall = 'up';

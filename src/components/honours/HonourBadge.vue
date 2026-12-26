@@ -212,7 +212,8 @@ import { locale, number } from '../../i18n';
 import { outline, tenureUnit } from './honourDisplay';
 
 // One badge frame system for the collection, showcase, museum and popup. The frame is
-// the rank's metal: round bronze, hexagon silver, rosette gold and cut octagon diamond.
+// the rank's metal: round bronze, hexagon silver, rosette gold, cut octagon diamond
+// and eight-pointed starlight.
 // A player distinction (definition.player) is a glowing shield in its own colours, and
 // the time distinction engraves its current step ("2 years").
 const props = defineProps({
@@ -300,6 +301,17 @@ const PALETTES = {
     rim: '#6aa3b8',
     field: '#f6fbfc',
     shape: [octagon(47), octagon(41), octagon(36)],
+  },
+  starlight: {
+    stops: [
+      [0, '#fff3cf'],
+      [0.45, '#b7a2ee'],
+      [1, '#4a3a92'],
+    ],
+    edge: '#33276b',
+    rim: '#7a66c0',
+    field: '#fbf9ff',
+    shape: [outline(16, 49, 39), outline(32, 38.5, 38.5), outline(32, 34, 34)],
   },
 };
 const art = computed(() => props.definition.art ?? {});

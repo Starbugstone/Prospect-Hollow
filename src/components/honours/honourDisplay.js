@@ -8,13 +8,14 @@ import { HONOURS, MINE_ELEMENTS, SHOWCASE_SLOTS } from '../../data/honours';
 import { elementLevels } from '../../data/honourLevels';
 import { distinctionBadge, isPlayerDistinction } from '../../data/playerDistinctions';
 
-// Each metal is named and shaped (round, hexagon, rosette, octagon), never told apart
+// Each metal is named and shaped (round, hexagon, rosette, octagon, star), never told apart
 // by colour alone. A metal added to RANK_METALS without a label shows its ID.
 const METAL_LABELS = {
   bronze: 'Bronze',
   silver: 'Silver',
   gold: 'Gold',
   diamond: 'Diamond',
+  starlight: 'Starlight',
 };
 const DIFFICULTIES = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 export const TAB_LABELS = { mine: 'Mine', town: 'Town', friends: 'Friends', player: 'Player' };

@@ -31,9 +31,13 @@ export function buildMinePlaque(d, town) {
   root.userData.distinction = definition.id;
   root.userData.distinctionName = definition.name;
   const metal =
-    { bronze: '#bd8b58', silver: '#c8d1dc', gold: '#edc66e', diamond: '#b4e0e3' }[
-      definition.metal
-    ] ?? '#bfb6db';
+    {
+      bronze: '#bd8b58',
+      silver: '#c8d1dc',
+      gold: '#edc66e',
+      diamond: '#b4e0e3',
+      starlight: '#a895e2',
+    }[definition.metal] ?? '#bfb6db';
   d.box(root, 0.72, 0.82, 0.09, 0, 0, 0, '#655343', true);
   const plate = d.box(root, 0.55, 0.62, 0.08, 0, 0, 0.07, metal, true);
   plate.name = definition.name;

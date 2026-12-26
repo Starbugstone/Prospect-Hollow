@@ -1,6 +1,6 @@
 # Settlement eras
 
-Seventeen eras are playable. The campaign has 606 puzzles in 101 chapters; town
+Seventeen eras are playable. The campaign has 690 puzzles in 115 chapters; town
 advancement and mine progress are independent.
 
 | Era                        | Year         | Saved id        |

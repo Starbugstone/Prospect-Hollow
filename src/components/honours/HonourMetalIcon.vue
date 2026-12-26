@@ -13,12 +13,13 @@
 <script setup>
 import { outline } from './honourDisplay';
 // A metal's outline repeats its badge frame: round bronze, hexagon silver, rosette gold
-// and octagon diamond. `open` draws it unfilled, as for a rank not yet earned.
+// octagon diamond and eight-pointed starlight. `open` draws it unfilled, as for a rank not yet earned.
 defineProps({ metal: { type: String, default: 'bronze' }, open: Boolean });
 const SHAPES = {
   silver: outline(6, 46),
   gold: outline(16, 49, 26),
   diamond: outline(8, 46, 46, -67.5),
+  starlight: outline(16, 50, 29),
 };
 </script>
 <style>

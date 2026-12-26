@@ -81,6 +81,9 @@ defineProps({ track: { type: Object, required: true } });
 .honour-track-diamond {
   --honour-metal: #2f7890;
 }
+.honour-track-starlight {
+  --honour-metal: #6a51a8;
+}
 .honour-track-steps li .honour-metal-icon {
   color: var(--honour-metal, #62665a);
 }

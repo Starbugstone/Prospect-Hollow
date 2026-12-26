@@ -149,7 +149,7 @@ describe('append-only floating seam chapters', () => {
     const six = hollow
       .filter((level) => level.boardLayout.gemTypes.length === 6)
       .map(({ id }) => id);
-    expect(six).toEqual([411, 429]);
+    expect(six).toEqual([411, 429, 643, 648]);
     for (const level of hollow)
       expect(new Set(level.boardLayout.gemTypes).size).toBe(level.boardLayout.gemTypes.length);
   });
@@ -188,7 +188,7 @@ describe('append-only floating seam chapters', () => {
 
 // Chapters 92–101: the boards of the 1.3.0 plan (docs/history/beyond-new-hollow-1.3.0.md) step 3, after the trials that proved them.
 describe('chapters 92–101, levels 547–606', () => {
-  const crystal = levels.slice(CRYSTAL_SEAM_FIRST_LEVEL - 1);
+  const crystal = levels.slice(CRYSTAL_SEAM_FIRST_LEVEL - 1, 606);
   const first = (obstacle) =>
     levels.find((level) =>
       obstaclesInLevel(level.tiles, level.theme).some(({ id }) => id === obstacle),
@@ -196,9 +196,10 @@ describe('chapters 92–101, levels 547–606', () => {
 
   it('appends ten six-level chapters after level 546 with their own names', () => {
     expect(CRYSTAL_SEAM_FIRST_LEVEL).toBe(547);
-    expect(LEVEL_COUNT).toBe(606);
-    expect(CHAPTERS.slice(91).map(({ id }) => id)).toEqual(CRYSTAL_SEAM_PLANS.map(({ id }) => id));
-    expect(CHAPTERS.slice(91).map(({ name }) => name)).toEqual([
+    expect(CHAPTERS.slice(91, 101).map(({ id }) => id)).toEqual(
+      CRYSTAL_SEAM_PLANS.map(({ id }) => id),
+    );
+    expect(CHAPTERS.slice(91, 101).map(({ name }) => name)).toEqual([
       'Echo gallery',
       'Turning orchard',
       'The deep lantern',
@@ -211,7 +212,7 @@ describe('chapters 92–101, levels 547–606', () => {
       'The far seam',
     ]);
     expect(crystal.map(({ id }) => id)).toEqual(Array.from({ length: 60 }, (_, i) => 547 + i));
-    const names = LEVEL_NAMES.slice(546);
+    const names = LEVEL_NAMES.slice(546, 606);
     expect(new Set(names).size).toBe(60);
     expect(new Set(LEVEL_NAMES).size).toBe(LEVEL_COUNT);
     for (const [index, plan] of CRYSTAL_SEAM_PLANS.entries()) {
@@ -300,9 +301,13 @@ describe('chapters 92–101, levels 547–606', () => {
     expect(campaign.nextMiningLevel).toBe(547);
     expect(campaign.canPlay(547)).toBe(true);
     expect(campaign.canPlay(548)).toBe(false);
-    // A perfect 546-level campaign is no longer complete; it has 60 levels left to play.
-    expect(campaign.completion).toMatchObject({ perfect: 546, total: 606, complete: false });
-    expect(campaign.completion.unplayed).toBe(60);
+    // A perfect 546-level campaign is no longer complete.
+    expect(campaign.completion).toMatchObject({
+      perfect: 546,
+      total: LEVEL_COUNT,
+      complete: false,
+      unplayed: LEVEL_COUNT - 546,
+    });
     const game = useGameStore();
     game.bootstrap();
     expect(game.startLevel(547)).toBe(true);
@@ -327,7 +332,8 @@ describe('chapters 92–101, levels 547–606', () => {
 
 describe('floating seam play', () => {
   // 548, 554 and 560 teach the three crystal mechanics; 577 and 601 have route chambers.
-  it.each([408, 412, 414, 548, 554, 560, 577, 601])(
+  // 612, 618, 667 and 684 are chapters 102–115's print, hourglass, sealed sky and staged floors.
+  it.each([408, 412, 414, 548, 554, 560, 577, 601, 612, 618, 667, 684])(
     'completes level %i through normal play beyond 100 moves after its speed target elapsed',
     async (id) => {
       let random = id * 7919;

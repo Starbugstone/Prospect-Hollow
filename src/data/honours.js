@@ -1,6 +1,6 @@
 // Town Honours (issue #60): one registry of honour families, each a ladder of metal
-// ranks (bronze → silver → gold, with diamond and later metals kept for future
-// content). A shipped rank's goal is fixed: new levels, eras or bonuses add ranks or
+// ranks (bronze → silver → gold → diamond → starlight, with later metals kept for
+// future content). A shipped rank's goal is fixed: new levels, eras or bonuses add ranks or
 // families at the end and never move an existing goal (see AGENTS.md). Earned
 // honours are permanent and keep the requirement version they were earned under.
 //
@@ -23,14 +23,15 @@ import { PERSONAL_AREAS } from './townLandmarks';
 // The saved block's shape and the catch-up generation: saves from an older generation
 // are re-evaluated once on load. It is not a requirement version (see `version` on a
 // rank) and a new rank or family raises it so existing saves earn what they prove.
-export const HONOURS_VERSION = 9;
+export const HONOURS_VERSION = 10;
 // Ranks in ladder order. A family may stop early; new ranks only ever append.
-export const RANK_METALS = Object.freeze(['bronze', 'silver', 'gold', 'diamond']);
+export const RANK_METALS = Object.freeze(['bronze', 'silver', 'gold', 'diamond', 'starlight']);
 const METAL_DIFFICULTY = Object.freeze({
   bronze: 'easy',
   silver: 'medium',
   gold: 'hard',
   diamond: 'hard',
+  starlight: 'hard',
 });
 export const HONOUR_TABS = Object.freeze(['mine', 'town', 'friends']);
 export const SHOWCASE_SLOTS = 3;
@@ -79,7 +80,12 @@ export const GEM_DIAMONDS = Object.freeze({
   topaz: 22000,
   amethyst: 20000,
   moonstone: 21000,
+  // Added with levels 607–690 (honours generation 10).
+  peridot: 18000,
+  starmetal: 15500,
 });
+// Starlight ranks for the gems that levels 607–690 took past their diamond.
+export const GEM_STARLIGHTS = Object.freeze({ ruby: 55000, sapphire: 55000, emerald: 55000 });
 const GEM_TEXT = Object.freeze({
   ruby: [
     'Ruby Laureate',
@@ -144,6 +150,7 @@ export const MINE_ELEMENTS = Object.freeze([
     name: 'Relic Keeper',
     goals: [10, 125, 360],
     diamond: { goal: 650, since: 4 },
+    starlight: { goal: 840, since: 10 },
     obstacle: 'relic',
     art: '/art/relic.svg',
     label: 'Relics',
@@ -156,6 +163,7 @@ export const MINE_ELEMENTS = Object.freeze([
     name: 'Lamplighter',
     goals: [10, 50, 125],
     diamond: { goal: 275, since: 4 },
+    starlight: { goal: 350, since: 10 },
     obstacle: 'lantern',
     label: 'Lanterns',
     requirement: 'Light {goal} lanterns in normal or continuous play.',
@@ -179,6 +187,7 @@ export const MINE_ELEMENTS = Object.freeze([
     name: 'Ore Merchant',
     goals: [10, 40, 110],
     diamond: { goal: 340, since: 4 },
+    starlight: { goal: 540, since: 10 },
     obstacle: 'ore-orders',
     label: 'Ore orders',
     requirement: 'Fill {goal} ore orders.',
@@ -190,6 +199,7 @@ export const MINE_ELEMENTS = Object.freeze([
     name: 'Core Engineer',
     goals: [10, 50, 125],
     diamond: { goal: 190, since: 4 },
+    starlight: { goal: 235, since: 10 },
     obstacle: 'charge-core',
     label: 'Charge cores',
     requirement: 'Release {goal} charge cores.',
@@ -200,17 +210,20 @@ export const MINE_ELEMENTS = Object.freeze([
     name: 'Gate Breaker',
     goals: [10, 50, 130],
     diamond: { goal: 300, since: 4 },
+    starlight: { goal: 410, since: 10 },
     obstacle: 'blast-gate',
     label: 'Blast gates',
     requirement: 'Break {goal} blast gates.',
     popup: '{goal} blast gates broken',
   },
   // The crystal mechanics of levels 547–606 (honours generation 8), calibrated on the authored
-  // chapters: bronze is the teaching board, silver within one campaign, gold about 1.5.
+  // chapters: bronze is the teaching board, silver within one campaign, gold about 1.5. Levels
+  // 607–690 use them far more, so each has a diamond at about 1.5 of the longer campaign.
   {
     id: 'traceTwins',
     name: 'Twin Tracer',
     goals: [1, 8, 15],
+    diamond: { goal: 60, since: 10 },
     since: 8,
     obstacle: 'trace-twins',
     label: 'Trace twins',
@@ -227,6 +240,7 @@ export const MINE_ELEMENTS = Object.freeze([
     id: 'crossgrain',
     name: 'Crossgrain Mender',
     goals: [3, 25, 50],
+    diamond: { goal: 105, since: 10 },
     since: 8,
     obstacle: 'crossgrain',
     label: 'Crossgrain crystals',
@@ -237,6 +251,7 @@ export const MINE_ELEMENTS = Object.freeze([
     id: 'chords',
     name: 'Crystal Harmonist',
     goals: [2, 20, 45],
+    diamond: { goal: 130, since: 10 },
     since: 8,
     obstacle: 'chord',
     label: 'Chord crystals',
@@ -610,7 +625,12 @@ export function honourFamilies({
             goal,
             ...(GEM_SINCE[gem] ? { since: GEM_SINCE[gem] } : {}),
           })),
-          ...(GEM_DIAMONDS[gem] ? [{ metal: 'diamond', goal: GEM_DIAMONDS[gem], since: 4 }] : []),
+          ...(GEM_DIAMONDS[gem]
+            ? [{ metal: 'diamond', goal: GEM_DIAMONDS[gem], since: GEM_SINCE[gem] ? 10 : 4 }]
+            : []),
+          ...(GEM_STARLIGHTS[gem]
+            ? [{ metal: 'starlight', goal: GEM_STARLIGHTS[gem], since: 10 }]
+            : []),
         ],
       };
     }),
@@ -626,7 +646,8 @@ export function honourFamilies({
       requirement: element.requirement,
       popup: element.popup,
       // Diamond ranks arrived with the floating seam (levels 403–546), when the longer
-      // campaign passed the shipped gold goals. Shipped goals never change.
+      // campaign passed the shipped gold goals, and starlight ranks with levels 607–690.
+      // Shipped goals never change.
       ranks: [
         ...element.goals.map((goal, index) => ({
           metal: RANK_METALS[index],
@@ -634,9 +655,9 @@ export function honourFamilies({
           ...(element.since ? { since: element.since } : {}),
           ...(index === 0 ? element.first : {}),
         })),
-        ...(element.diamond
-          ? [{ metal: 'diamond', goal: element.diamond.goal, since: element.diamond.since }]
-          : []),
+        ...['diamond', 'starlight'].flatMap((metal) =>
+          element[metal] ? [{ metal, ...element[metal] }] : [],
+        ),
       ],
     })),
     {
@@ -654,6 +675,22 @@ export function honourFamilies({
         { metal: 'bronze', goal: 552, since: 8 },
         { metal: 'silver', goal: 582, since: 8 },
         { metal: 'gold', goal: 606, name: 'The Far Seam', since: 8 },
+      ],
+    },
+    {
+      id: 'starway',
+      tab: 'mine',
+      name: 'Starway Prospector',
+      art: { image: '/art/rewards/starway.svg' },
+      measure: { kind: 'level' },
+      requirement: 'Complete level {goal}.',
+      popup: 'Level {goal} completed',
+      progress: 'Furthest level {value} of {goal}',
+      // Fixed level numbers: the finales of chapters 103, 109 and 115 (src/data/starwayLevels.js).
+      ranks: [
+        { metal: 'bronze', goal: 618, since: 10 },
+        { metal: 'silver', goal: 654, since: 10 },
+        { metal: 'gold', goal: 690, name: 'First Light', since: 10 },
       ],
     },
     {

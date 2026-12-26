@@ -1,6 +1,6 @@
 # Documentation
 
-Current content: **606 puzzles, 101 six-level chapters and 17 playable eras**
+Current content: **690 puzzles, 115 six-level chapters and 17 playable eras**
 (reviewed 17 November 2026). The runtime definitions in `src/data/campaign.js` and
 `src/data/eras.js` own those catalogs. Mine progression and town-era advancement
 are independent; puzzle moves remain unlimited.
@@ -16,6 +16,8 @@ are independent; puzzle moves remain unlimited.
   gravity and floatstones, including the latest mechanic videos.
 - [Crystal seams, 547–606](crystal-seam-levels.md): trace twins, crossgrain and chord crystals,
   two new shapes and ten chapters of new pairings.
+- [The way to First light, 607–690](starway-levels.md): fourteen chapters of new pairings, their
+  calibration and what returning players keep.
 - [Town Honours](honours.md): permanent ranks, extension rules and measured goals.
 - [Combined economy balance](economy-balance.md): mining, town income, moonstones and honours pacing.
 - [Moonstones](moonstones.md): the saved Moon resource, workshop production, sales and monuments.
