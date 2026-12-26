@@ -130,5 +130,11 @@
   "The town leaves your account with its cloud saves and save history. Its public page and share link stop working, and its name becomes free for other players.": "La ville quitte votre compte avec ses sauvegardes en ligne et leur historique. Sa page publique et son lien de partage cessent de fonctionner, et son nom devient libre pour les autres joueurs.",
   "This device keeps a copy you can still play, but it will no longer be backed up.": "Cet appareil garde une copie toujours jouable, mais elle ne sera plus sauvegardée en ligne.",
   "This device has no copy of this town. Save a backup file first if you might want it back.": "Cet appareil n’a aucune copie de cette ville. Enregistrez d’abord une sauvegarde si vous pourriez vouloir la récupérer.",
-  "Leave the mine before deleting the town you are playing.": "Quittez la mine avant de supprimer la ville en cours."
+  "Leave the mine before deleting the town you are playing.": "Quittez la mine avant de supprimer la ville en cours.",
+  "Find the astronaut in your own town from your game.": "Trouvez l’astronaute de votre propre ville depuis votre partie.",
+  "This town has no astronaut yet.": "Cette ville n’a pas encore d’astronaute.",
+  "This town has no wandering pair yet.": "Cette ville n’a pas encore de duo vagabond.",
+  "Find the wandering pair in your own town from your game.": "Trouvez le duo vagabond de votre propre ville depuis votre partie.",
+  "You found an astronaut recently. Come back later.": "Vous avez trouvé un astronaute récemment. Revenez plus tard.",
+  "A visitor found this town's astronaut recently. Come back later.": "Un visiteur a trouvé l’astronaute de cette ville récemment. Revenez plus tard."
 }
