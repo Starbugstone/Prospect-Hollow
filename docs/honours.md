@@ -1014,3 +1014,18 @@ Each family reads a fixed list, so a later building never changes it. Gold in bo
 families is what the required buildings alone earn: 18 without the Kite Observatory, 21 without
 the Firefly Walk. Two Horizons counts a site once its first stage is paid, as Landmark Patron
 does; that family's own list shipped fixed, so these sites never join it.
+
+**Calibration.** `measure-campaign.mjs` over 690 levels × seeds 1–3, normal and continuous, then
+`measure-honours.mjs` to 2,760 normal puzzles. Median run at which each rank is earned, with the
+range over the seeds; numbers above 690 are replays from level 1.
+
+| Family           | Goals B / S / G        | Normal only                                   | +1 or +3 continuous visits / level |
+| ---------------- | ---------------------- | --------------------------------------------- | ---------------------------------- |
+| Passage Builder  | 1 / 9 / 18             | 863 (825–866) / 881 (849–884) / 904 (871–906) | 862 / 880 / 903                    |
+| Keeper of Spring | 1 / 12 / 21            | 917 (888–917) / 937 (911–937) / 955 (927–957) | 916 / 936 / 955                    |
+| Two Horizons     | 1 / 2                  | 861 (822–863) / 916 (885–916)                 | 860 / 915                          |
+| Starway          | Levels 618 / 654 / 690 | 618 / 654 / 690                               | the same                           |
+
+Every new rank is reached in all three seeds and patterns, in the order the story tells it. This
+model replays the cheap first levels, so its dates are late: replaying the last chapter instead
+completes the whole town at run 723 ([economy balance](economy-balance.md#690-levels-and-19-eras-2026-12-26)).
