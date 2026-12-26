@@ -40,7 +40,9 @@ const WRITERS = Object.freeze({
   juniper: 'Juniper Ames · navigator, born on the Moon',
   all: 'Juniper, Maren and Osier',
 });
-// In the order the story unfolds. Each appears once its moment is reached and stays.
+// In the order the story unfolds. Each appears once its moment is reached and stays. Players
+// build in any order the unlocks allow, so a letter's moment must imply every earlier letter's:
+// a later one never arrives first, and none slips in between two already read.
 const STARWARD_LETTERS = Object.freeze([
   {
     id: 'passage-last-star',
@@ -51,7 +53,10 @@ const STARWARD_LETTERS = Object.freeze([
   {
     id: 'passage-not-a-word',
     from: WRITERS.maren,
-    when: (town) => level(town, 'chartHouse') >= 2,
+    // The gardens stand before the sail loft can: a chart house left at level 1 still hears it.
+    when: (town) =>
+      level(town, 'chartHouse') >= 2 ||
+      (level(town, 'chartHouse') >= 1 && level(town, 'provisionGardens') >= 1),
     text: 'I pointed everything I own at Juniper’s dark patch. No pulse, no pattern, not a word. Whatever is out there is not calling us. It is drifting, and it is cold. I would like very much to be wrong about how long it has been alone.',
   },
   {
@@ -81,7 +86,7 @@ const STARWARD_LETTERS = Object.freeze([
   {
     id: 'spring-still-warm',
     from: WRITERS.osier,
-    when: (town) => level(town, 'mistTerraces') >= 1,
+    when: (town) => level(town, 'receivingDock') >= 1 && level(town, 'mistTerraces') >= 1,
     text: 'Most of what was in the rooms is dust. In the last one, behind the frost, there was a drawer, and in the drawer there was a seed. I held it for an hour. It is older than the valley, and it is warm.',
   },
   {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Group } from 'three';
 import { ERAS, eraEvolution } from '../src/data/eras';
-import { BUILDINGS, createTown } from '../src/data/town';
+import { BUILDINGS, BUILDING_BY_ID, createTown } from '../src/data/town';
 import {
   MOON_DISTRICTS,
   MOON_LOTS,
@@ -208,19 +208,33 @@ describe('The Wayfarer’s story', () => {
     }
   });
 
-  it('sends its letters in order as the buildings rise, and never takes one back', () => {
-    const levels = {};
-    let before = starwardLetters(townIn('starward-passage')).map(({ id }) => id);
-    expect(before).toEqual([]);
-    for (const lot of [...lotsOf('departureSound'), ...lotsOf('glasswaterVale')])
-      for (const level of [1, 2, 3]) {
-        levels[lot] = level;
-        const now = starwardLetters(at(levels)).map(({ id }) => id);
-        expect(now.filter((id) => before.includes(id))).toEqual(before);
+  it('sends its letters in one order, whichever way the player builds', () => {
+    const lots = [...lotsOf('departureSound'), ...lotsOf('glasswaterVale')];
+    const open = (levels, id) =>
+      BUILDING_BY_ID[id].unlock.every(
+        (need) => !lots.includes(need.id) || (levels[need.id] ?? 0) >= need.level,
+      );
+    let seed = 690;
+    const pick = (list) => list[(seed = (seed * 16807) % 2147483647) % list.length];
+    let story = null;
+    for (let round = 0; round < 100; round++) {
+      const levels = {};
+      let before = [];
+      for (;;) {
+        const next = lots.filter((id) => (levels[id] ?? 0) < 3 && open(levels, id));
+        if (!next.length) break;
+        const id = pick(next);
+        levels[id] = (levels[id] ?? 0) + 1;
+        const now = starwardLetters({ buildings: levels }).map((letter) => letter.id);
+        expect(now.slice(0, before.length), `${id} ${levels[id]}`).toEqual(before);
         before = now;
       }
-    expect(new Set(before).size).toBe(before.length);
-    expect(before.at(-1)).toBe('spring-further-on');
+      expect(Object.keys(levels)).toHaveLength(lots.length);
+      story ??= before;
+      expect(before).toEqual(story);
+    }
+    expect(story).toHaveLength(11);
+    expect(story.at(-1)).toBe('spring-further-on');
   });
 });
 

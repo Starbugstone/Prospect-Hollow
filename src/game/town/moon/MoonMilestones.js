@@ -69,6 +69,16 @@ function shots(list) {
     return { eye, focus };
   };
 }
+/**
+ * Looks from `eye` the way of something far off, at a point no further than `reach`: a focus
+ * out past the rim would be lifted over every hill between, and the camera with it.
+ */
+const toward =
+  (eye, positionAt, reach = 24) =>
+  (time, out) => {
+    const far = positionAt(time, out).distanceTo(eye);
+    return far > reach ? out.lerpVectors(eye, out, reach / far) : out;
+  };
 /** Sparks left hanging along a flight; they spread and go out behind it. */
 function wake(
   parent,
@@ -214,13 +224,13 @@ class WayfarerDeparture extends Milestone {
     const keel = V(x - WAYFARER_BERTH.z, WAYFARER_BERTH.y, z);
     this.ship = wayfarerFlight(d, this.root);
     const lift = flight([
-      [3.4, keel.x, keel.y, keel.z],
+      [3.4, keel.x, keel.y + 0.5, keel.z],
       [6.4, keel.x, 7, keel.z],
       [8.4, x + 5, 8.5, z + 10],
       [10.2, x + 17, 9.5, z + 9],
       [12, x + 16, 13, z - 13],
       [14, x - 10, 27, z - 70],
-      [18, 56, 58, -205],
+      [22, 56, 58, -205],
     ]);
     this.path = (time, out) =>
       time <= 3.4 ? out.copy(keel).setY(keel.y + ramp(time, 1.6, 1.8) * 0.5) : lift(time, out);
@@ -241,22 +251,21 @@ class WayfarerDeparture extends Milestone {
       }),
     );
     this.gather('departureBerth', 16, 8.6);
+    const below = (time, out) => this.path(time, out).setY(out.y - 2.6);
+    const passing = V(x - 12, 5.5, z + 13),
+      leaving = V(x - 9, 5, z + 17),
+      last = V(x + 4, 5.6, z + 19);
     this.look = shots([
       { at: 0, eye: V(x - 14, 6.5, z + 15), focus: V(x + 1, 2.6, z), portrait: 1.35 },
       { at: 3.6, eye: V(x - 12, 4.4, z + 12), focus: V(x + 1, 3.2, z), portrait: 1.35 },
       { at: 6.6, eye: V(x - 13, 3.6, z + 14), focus: this.path, portrait: 1.2 },
+      { at: 9, eye: passing, focus: toward(passing, below), portrait: 1.15 },
+      { at: 11.5, eye: leaving, focus: toward(leaving, below) },
       {
-        at: 9,
-        eye: V(x - 12, 5.5, z + 13),
-        focus: (time, out) => this.path(time, out).setY(out.y - 2.6),
-        portrait: 1.15,
+        at: 14.2,
+        eye: last,
+        focus: toward(last, (time, out) => this.path(time, out).setY(20)),
       },
-      {
-        at: 11.5,
-        eye: V(x - 9, 5, z + 17),
-        focus: (time, out) => this.path(time, out).setY(out.y - 2.6),
-      },
-      { at: 14.2, eye: V(x + 4, 5.6, z + 19), focus: (time, out) => this.path(time, out).setY(20) },
       { at: 17, eye: V(x + 5.5, 5.4, z + 17), focus: V(x - 0.4, 6.6, z), portrait: 1.1 },
     ]);
   }
@@ -469,6 +478,8 @@ class FirstSpring extends Milestone {
     this.crest = glow(this.root, '#c8ffd9', 20, 0);
     this.crest.position.set(x, 5, z);
     // The tree's own seeds, on their way up and out.
+    const middle = V(x, 0, z),
+      up = V(0, 1, 0);
     const rising = (time, out) => {
       const turn = time * 1.7,
         reach = 0.6 + time * 0.5;
@@ -478,8 +489,8 @@ class FirstSpring extends Milestone {
       wake(
         this.root,
         (time, out) => {
-          rising(time, out).sub(V(x, 0, z));
-          return out.applyAxisAngle(V(0, 1, 0), (n * Math.PI * 2) / 3).add(V(x, 0, z));
+          rising(time, out).sub(middle);
+          return out.applyAxisAngle(up, (n * Math.PI * 2) / 3).add(middle);
         },
         { count: 90, length: 6, color: n % 2 ? '#ffd76a' : '#9dffb0', size: 1.1 },
       ),

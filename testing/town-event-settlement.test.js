@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { BUILDINGS, BUILDING_BY_ID, MOON_BUILDINGS, createTown } from '../src/data/town';
-import { TOWN_PRESENTATIONS, queueBuildingPresentations } from '../src/data/townPresentations';
+import {
+  TOWN_PRESENTATIONS,
+  queueBuildingPresentations,
+  replayablePresentations,
+} from '../src/data/townPresentations';
 import {
   canPresentEvent,
   eraSettlement,
@@ -110,6 +114,21 @@ it.each(MOON_BUILDINGS.map((b) => b.id).filter((id) => !MILESTONES.includes(id))
     expect(Object.values(TOWN_PRESENTATIONS).some((d) => d.building === id)).toBe(false);
   },
 );
+it('plays a seen Moon milestone again on the Moon, and leaves its receipt alone', () => {
+  const town = { ...createTown(), presentations: { 'wayfarer-departure': 'pending' } };
+  expect(replayablePresentations(town)).toEqual([]);
+  town.presentations = { 'wayfarer-departure': 'seen', 'railway-opening': 'seen' };
+  const [departure, ...others] = replayablePresentations(town);
+  expect(departure.id).toBe('wayfarer-departure');
+  expect(others).toEqual([]);
+  const saved = JSON.stringify(town),
+    monument = { ...departure };
+  expect(stage(town, 'moon').presentation).toBeUndefined();
+  expect(stage(town, 'moon', { monument }).presentation).toBe(monument);
+  // Asked for in the valley, it waits for the Moon's map.
+  expect(stage(town, 'valley', { monument })).toMatchObject({ waiting: { settlement: 'moon' } });
+  expect(JSON.stringify(town)).toBe(saved);
+});
 it('selects a local presentation even when an older receipt waits in the other settlement; defaults unknown content to the valley', () => {
   const definitions = {
     ...TOWN_PRESENTATIONS,

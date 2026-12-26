@@ -103,13 +103,16 @@ const SCENES = {
         const times = list(process.env.PH_TIMES, null)?.map(Number) ?? [
           ...Array.from({ length: Math.floor(duration / 2) + 1 }, (_, n) => n * 2),
         ];
+        const peak = [0, 0];
         for (const time of times) {
-          const clear = await page.evaluate((t) => {
+          const [clear, ...cost] = await page.evaluate((t) => {
             window.frameAt(t);
             const s = window.getMoon().scene,
-              { x, y, z } = s.camera.position;
-            return y - s.terrainHeight(x, z);
+              { x, y, z } = s.camera.position,
+              { calls, triangles } = s.renderer.info.render;
+            return [y - s.terrainHeight(x, z), calls, triangles];
           }, time);
+          cost.forEach((value, n) => (peak[n] = Math.max(peak[n], value)));
           assert.ok(clear > 0.5, `${id} at ${time}s: the camera is ${clear} above the ground`);
           await shoot(`${id}-${String(time).padStart(4, '0')}`);
         }
@@ -136,11 +139,8 @@ const SCENES = {
           assert.ok(Math.abs(value - start[n]) < 0.01, `${id}: the player's view returns`),
         );
         await pose('after');
-        const draw = await page.evaluate(() => {
-          const { render } = window.getMoon().scene.renderer.info;
-          return [render.calls, render.triangles];
-        });
-        console.log(`${id} ${width}x${height}: ok (${draw[0]} draws, ${draw[1]} triangles)`);
+        assert.ok(peak[0] < 400 && peak[1] < 400000, `${id}: ${peak} draws and triangles`);
+        console.log(`${id} ${width}x${height}: ok (up to ${peak[0]} draws, ${peak[1]} triangles)`);
       }
       assert.deepEqual(errors, []);
       await page.close();

@@ -368,6 +368,26 @@
           </section>
         </div>
         <section
+          v-if="greatDays.length"
+          class="town-story-letters town-great-days"
+          aria-labelledby="town-great-days-heading"
+        >
+          <h2 id="town-great-days-heading">{{ t('Great days of New Hollow') }}</h2>
+          <ul>
+            <li v-for="scene in greatDays" :key="scene.id">
+              <p>{{ t(scene.title) }}</p>
+              <button
+                class="town-secondary"
+                :aria-label="t('Watch again: {scene}', { scene: t(scene.title) })"
+                :disabled="!!playingRaid"
+                @click="replayGreatDay(scene)"
+              >
+                {{ t('Watch again') }}
+              </button>
+            </li>
+          </ul>
+        </section>
+        <section
           v-if="valleyLetters.length"
           class="town-story-letters"
           aria-labelledby="town-valley-letters-heading"
@@ -701,6 +721,7 @@ import TownSettlementNotice from './TownSettlementNotice.vue';
 import {
   acknowledgementKey,
   eraSettlement,
+  eventSettlement,
   placeSettlement,
   presentedTown,
   townEventStage,
@@ -732,7 +753,11 @@ import TownGuestbook from './TownGuestbook.vue';
 import TownVisitorNotice from './TownVisitorNotice.vue';
 import { useTownVisitors } from '../../composables/useTownVisitors';
 import TownPresentationCinematic from './TownPresentationCinematic.vue';
-import { monumentPresentation, pendingPresentation } from '../../data/townPresentations';
+import {
+  monumentPresentation,
+  pendingPresentation,
+  replayablePresentations,
+} from '../../data/townPresentations';
 
 import { motorTraffic, modernTransport } from '../../game/town/TownEvolution';
 import { civicIncident } from '../../data/townEvents';
@@ -1057,6 +1082,14 @@ function replayUnveiling(id) {
   const area = AREA_BY_ID[id];
   if (area && !monumentWork(town.value, area))
     showMonument(id, Math.min(areaStage(town.value, area), areaMaximum(town.value, area)));
+}
+// A milestone already seen plays again from the Story tab, on its own settlement's map. It
+// touches no receipt: like a replayed unveiling, it is only shown.
+const greatDays = computed(() => replayablePresentations(eventTown.value));
+function replayGreatDay(definition) {
+  closeDialog();
+  monumentShow.value = { definition: { ...definition }, serial: `replay-${++monumentShows}` };
+  nextTick(() => townScene.value?.showSettlement(eventSettlement(definition)));
 }
 const monumentSites = computed(() =>
   [

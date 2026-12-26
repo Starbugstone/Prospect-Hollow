@@ -626,8 +626,11 @@ and answer no tap.
 ### Three milestones
 
 These are the only Moon buildings with a cinematic. Each plays once, through the shared
-presentation timeline (`townPresentations.js`, `MoonMilestones.js`), and can be skipped, replayed
-from the Story tab and seen as still pictures with reduced motion.
+presentation timeline (`townPresentations.js`, `MoonMilestones.js`), and can be skipped, watched
+again from the Story tab (Great days of New Hollow, `replay: true`) and seen as still pictures
+with reduced motion. A scene looks toward the far-off ship at a point near the camera: a focus
+beyond the rim would be lifted over the hills between, and the camera with it.
+`testing/moon-milestones.test.js` plays each one frame by frame and fails on a jolt.
 
 | Scene                   | When              | What changes for good                                       |
 | ----------------------- | ----------------- | ----------------------------------------------------------- |
@@ -642,6 +645,10 @@ Pavilion, Glass Fern, Rain Arch) use the five-level moonstone schedule of the ea
 are optional.
 
 Honours: Passage Builder, Keeper of Spring and Two Horizons ([the honours guide](honours.md)).
+Each era also brings the valley an animal, the passage tern and the spring sheep, and gives the
+Willowkin a spyglass or a seedling to carry. The letters arrive in one order whichever way the
+player builds: each one's moment implies every earlier one's.
+
 `testing/starward-eras.test.js` covers the districts, buildings, letters, milestones and
 residents, and `testing/browser/moon-milestones.cjs` plays the three scenes in the browser.
 

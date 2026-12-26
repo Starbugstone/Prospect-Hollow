@@ -34,7 +34,7 @@ export const TOWN_PRESENTATIONS = Object.freeze({
   },
   // The story after The Quiet Signal has three milestones on the Moon, each once: the ship
   // leaves, it comes home, and what it brought back grows. `level` is the building level
-  // that completes the milestone (the first by default).
+  // that completes the milestone (the first by default); `replay` keeps it in the Story tab.
   'wayfarer-departure': {
     id: 'wayfarer-departure',
     building: 'departureBerth',
@@ -42,6 +42,7 @@ export const TOWN_PRESENTATIONS = Object.freeze({
     duration: 18,
     title: 'The Wayfarer sets sail',
     fanfare: true,
+    replay: true,
     chapters: [
       { at: 0, text: 'The whole harbour has come to see it off.' },
       { at: 3.4, text: 'The lines fall away, and the sails open without a sound.' },
@@ -56,6 +57,7 @@ export const TOWN_PRESENTATIONS = Object.freeze({
     duration: 22,
     title: 'The Wayfarer comes home',
     fanfare: true,
+    replay: true,
     chapters: [
       { at: 0, text: 'A light crosses the face of the Earth.' },
       { at: 5, text: 'The Wayfarer is back, and it is not alone.' },
@@ -73,6 +75,7 @@ export const TOWN_PRESENTATIONS = Object.freeze({
     duration: 20,
     title: 'The Returning Spring',
     fanfare: true,
+    replay: true,
     chapters: [
       { at: 0, text: 'A seed older than the valley, in ground that was never green.' },
       { at: 4.5, text: 'The tree opens.' },
@@ -122,6 +125,11 @@ export function normalizePresentations(saved, town, definitions = TOWN_PRESENTAT
 export function pendingPresentation(town) {
   return Object.values(TOWN_PRESENTATIONS).find((d) => town.presentations?.[d.id] === 'pending');
 }
+/** The scenes a town has seen and can watch again, in the order they happened. */
+export const replayablePresentations = (town) =>
+  Object.values(TOWN_PRESENTATIONS).filter(
+    ({ id, replay }) => replay && town.presentations?.[id] === 'seen',
+  );
 export function acknowledgePresentation(town, id) {
   if (!TOWN_PRESENTATIONS[id] || town.presentations?.[id] !== 'pending') return null;
   return { ...town, presentations: { ...town.presentations, [id]: 'seen' } };
