@@ -477,8 +477,10 @@ const powerName = computed(
 );
 const scoreTarget = computed(() => game.objectives.find((o) => o.type === 'score')?.target ?? 0);
 const buildingsReady = () => Object.values(campaign.town.projects).some(constructionReady);
+// A newer save in the cloud closes the mine until it is loaded, which the way in tries first.
+const mayAsk = (id, mode) => campaign.newerInCloud || campaign.canPlay(id, mode);
 const startLevel = (id, mode = 'normal') => {
-  if (puzzleEntry.asked || !campaign.canPlay(id, mode)) return;
+  if (puzzleEntry.asked || !mayAsk(id, mode)) return;
   if (!game.sessionActive && buildingsReady()) {
     pendingMineEntry.value = { id, mode };
     return;
@@ -505,7 +507,8 @@ const returnToConstruction = () => {
   nextTick(() => townView.value?.showConstructionSites());
 };
 const enterMine = async (id, mode) => {
-  if (puzzleEntry.asked || !campaign.canPlay(id, mode)) return;
+  if (puzzleEntry.asked || !mayAsk(id, mode)) return;
+  const nextLevel = mode === 'normal' && !campaign.records[id];
   // The last puzzle is left first, so a newer cloud save can load before the next one. In the
   // museum that also settles its last move.
   if (game.sessionActive && (game.levelCleared || game.playMode === 'continuous')) {
@@ -514,6 +517,11 @@ const enterMine = async (id, mode) => {
   }
   try {
     if (beforePuzzle && !(await beforePuzzle())) return;
+    // Another device completed it meanwhile: the player still asked for the next level.
+    if (nextLevel && campaign.records[id]) {
+      if (!campaign.newLevelsLeft) return;
+      id = campaign.nextLevel;
+    }
     if (!campaign.canPlay(id, mode)) return;
     view.value = 'town';
     returnToMuseum.value = false;

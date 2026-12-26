@@ -567,6 +567,69 @@ it('keeps the village closed between two puzzles when the check loads another sa
   view.unmount();
 });
 
+it('tries again from the mine after the newer save failed to load', async () => {
+  const { default: App } = await import('../src/App.vue');
+  window.scrollTo = () => {};
+  const provided = { beforePuzzle, cancelPuzzle, puzzleEntry };
+  const { state, unmount: close } = await mountView(App, 'src/App.vue', {}, provided);
+  game.startLevel(1);
+  cloudSaves({ newer: true });
+  await shell.syncNow();
+  answer = async () => {
+    throw new TypeError('Failed to fetch');
+  };
+  game.exitLevel();
+  await settled();
+  state.startLevel(1);
+  await vi.waitFor(() => expect(puzzleEntry.asked).toBe(false));
+  expect([game.sessionActive, reload.mock.calls.length]).toEqual([false, 0]);
+  answer = async () => cloudTown;
+  state.startLevel(1);
+  await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
+  expect(game.sessionActive).toBe(false);
+  close();
+});
+
+it('starts the level that is next once the check loaded a save with that level done', async () => {
+  const { default: App } = await import('../src/App.vue');
+  window.scrollTo = () => {};
+  const provided = { beforePuzzle, cancelPuzzle, puzzleEntry };
+  const { state, unmount: close } = await mountView(App, 'src/App.vue', {}, provided, {
+    key: () => shell.viewVersion.value,
+  });
+  expect(campaign.nextLevel).toBe(2);
+  cloudSaves({ records: { 1: record, 2: record } });
+  state.startLevel(campaign.nextLevel);
+  await vi.waitFor(() => expect(game.currentLevelId).toBe(3));
+  game.exitLevel();
+  // A replay the player chose stays that replay.
+  cloudSaves({ records: { 1: record, 2: record, 3: record } });
+  state.startLevel(2);
+  await vi.waitFor(() => expect(game.currentLevelId).toBe(2));
+  close();
+});
+
+it('opens no other town over a win the device could not store', async () => {
+  const { selectAccountTown } = await import('../src/components/account/accountContext');
+  const other = '22222222-2222-4222-8222-222222222222';
+  const playing = townStorage.selectedKey();
+  localStorage.setItem(
+    playing.replace(cloudTown.townId, other),
+    localStorage.getItem(playing).replaceAll(cloudTown.townId, other),
+  );
+  game.startLevel(1);
+  full = true;
+  campaign.recordVictory({ id: 1, score: 5000, target: 1, combo: 1, runId: game.runId });
+  game.exitLevel();
+  expect(() => selectAccountTown(other)).toThrow('not saving');
+  expect(townStorage.selectedKey()).toBe(playing);
+  expect(campaign.records[1].score).toBe(5000);
+  full = false;
+  selectAccountTown(other);
+  expect(townStorage.selectedKey()).toBe(playing.replace(cloudTown.townId, other));
+  expect(townStorage.get(cloudTown.townId, 'account-a').profile.records[1].score).toBe(5000);
+});
+
 it('checks the cloud before the mine opens, and opens it once', async () => {
   const { default: App } = await import('../src/App.vue');
   let checked;

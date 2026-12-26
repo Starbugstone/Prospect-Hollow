@@ -60,7 +60,7 @@ import { computed, ref } from 'vue';
 import { cloud, deleteCachedTown } from '../../services/cloudProfile';
 import { townStorage, townKey } from '../../services/townStorage';
 import { useGameStore } from '../../stores/gameStore';
-import { useAccountContext } from './accountContext';
+import { selectAccountTown, useAccountContext } from './accountContext';
 import { t } from '../../i18n';
 const { busy, act, changed, close } = useAccountContext();
 const game = useGameStore(),
@@ -72,7 +72,7 @@ const towns = computed(() => {
 });
 function open(town) {
   if (game.sessionActive) return;
-  townStorage.select(town.id, cloud.account.id);
+  selectAccountTown(town.id);
   changed();
   close();
 }

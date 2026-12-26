@@ -593,6 +593,7 @@ function schedule() {
 }
 function resume() {
   if (document.hidden || !cloud.account || cloud.sessionExpired || !canSync()) return;
+  retrySave();
   scheduler.resume();
   // A clean town may have changed on another device, and a blocked one may have been
   // reset by support. Check only on return, at most once per minute, never on every
