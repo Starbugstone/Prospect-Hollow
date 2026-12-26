@@ -499,7 +499,7 @@
           "gates": 300,
           "traceTwins": 60,
           "crossgrain": 105,
-          "chords": 130
+          "chords": 100
         },
         "fusions": {},
         "forge": 0,
@@ -583,10 +583,10 @@
         "mine-crossgrain-silver": 105,
         "mine-crossgrain-gold": 105,
         "mine-crossgrain-diamond": 105,
-        "mine-chords-bronze": 130,
-        "mine-chords-silver": 130,
-        "mine-chords-gold": 130,
-        "mine-chords-diamond": 130
+        "mine-chords-bronze": 100,
+        "mine-chords-silver": 100,
+        "mine-chords-gold": 100,
+        "mine-chords-diamond": 100
       }
     },
     {

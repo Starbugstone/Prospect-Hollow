@@ -50,6 +50,10 @@ No journey drives these surfaces; do not claim them from a passing `all`:
 - [Crystal seam levels](../../../docs/crystal-seam-levels.md), 547–606:
   `testing/browser/new-crystal-trials.cjs` drives five prototype entries, and
   `testing/levels/crystal-seam-calibration.test.js` checks campaign tuning.
+- [Starway levels](../../../docs/starway-levels.md), 607–690: `testing/starbridges.test.js` for the
+  starbridge rules, and `testing/browser/starbridge.cjs` for a real crossing by touch at phone
+  sizes. `PH_LEVEL`, `PH_LOCALE`, `PH_REDUCED=1` and `PH_SHOTS=<folder>` pick the case; a run
+  that takes pictures needs one viewport at a time (`PH_SIZES=390x844`).
 - Parcel geometry, map cameras, shared build flow and settlers: the regression
   files named in `AGENTS.md`. The Moon input fixture taps one parcel
   label and one parcel with names off, not every parcel state.

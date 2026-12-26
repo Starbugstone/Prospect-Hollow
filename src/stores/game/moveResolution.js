@@ -15,6 +15,7 @@ import {
   BOARD_BONUSES,
   canSwapCells,
   canSwapGem,
+  canTrade,
   isAnchored,
   isAdjacent,
 } from '../../game/engine/TileRules';
@@ -396,7 +397,7 @@ export function queueSwap(store, aIndex, bIndex) {
     bIndex < 0 ||
     aIndex >= snapshot.length ||
     bIndex >= snapshot.length ||
-    !isAdjacent(aIndex, bIndex, store.boardCols)
+    !canTrade(tilesOf(store), aIndex, bIndex, store.boardCols)
   )
     return false;
   // Bind input to visible pieces, never the not-yet-shown final cascade board.

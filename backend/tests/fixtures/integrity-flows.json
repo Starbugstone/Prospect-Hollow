@@ -28765,12 +28765,12 @@
                 "production": 2,
                 "runId": 1,
                 "levelId": 607,
-                "score": 33500,
-                "target": 33500,
-                "starTarget": 41800,
+                "score": 14000,
+                "target": 14000,
+                "starTarget": 14800,
                 "combo": 4,
-                "elapsedMs": 3745000,
-                "speedTargetMs": 145000,
+                "elapsedMs": 3695000,
+                "speedTargetMs": 95000,
                 "jewels": 217,
                 "bonusGems": 2,
                 "comboCounts": { "2": 3, "5": 1 },
@@ -29406,7 +29406,7 @@
           "604": { "score": 1000, "stars": 1 },
           "605": { "score": 1000, "stars": 1 },
           "606": { "score": 1000, "stars": 1 },
-          "607": { "score": 33500, "stars": 2, "bestTimeMs": 3745000 }
+          "607": { "score": 14000, "stars": 2, "bestTimeMs": 3695000 }
         },
         "continuousRecords": {},
         "powers": [
@@ -30959,12 +30959,12 @@
                 "production": 2,
                 "runId": 1,
                 "levelId": 690,
-                "score": 96500,
-                "target": 96500,
-                "starTarget": 125000,
+                "score": 68000,
+                "target": 68000,
+                "starTarget": 85200,
                 "combo": 4,
-                "elapsedMs": 3701000,
-                "speedTargetMs": 101000,
+                "elapsedMs": 3716000,
+                "speedTargetMs": 116000,
                 "jewels": 217,
                 "bonusGems": 2,
                 "comboCounts": { "2": 3, "5": 1 },
@@ -31683,7 +31683,7 @@
           "687": { "score": 1000, "stars": 1 },
           "688": { "score": 1000, "stars": 1 },
           "689": { "score": 1000, "stars": 1 },
-          "690": { "score": 96500, "stars": 2, "bestTimeMs": 3701000 }
+          "690": { "score": 68000, "stars": 2, "bestTimeMs": 3716000 }
         },
         "continuousRecords": {},
         "powers": [

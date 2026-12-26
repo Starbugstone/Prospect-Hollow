@@ -980,18 +980,19 @@ an existing save catches up once and shows the new ranks as new.
 
 | Family                  | Pieces per campaign | Old top (campaigns) | New rank         |
 | ----------------------- | ------------------: | ------------------: | ---------------- |
-| Relic Keeper            |                 579 |          650 (1.12) | Starlight 840    |
-| Lamplighter             |                 244 |          275 (1.13) | Starlight 350    |
-| Ore Merchant            |                 369 |          340 (0.92) | Starlight 540    |
+| Relic Keeper            |                 573 |          650 (1.13) | Starlight 840    |
+| Lamplighter             |                 247 |          275 (1.11) | Starlight 350    |
+| Ore Merchant            |                 367 |          340 (0.93) | Starlight 540    |
 | Core Engineer           |                 162 |          190 (1.17) | Starlight 235    |
 | Gate Breaker            |                 284 |          300 (1.06) | Starlight 410    |
 | Twin Tracer             |                  41 |           15 (0.37) | Diamond 60       |
 | Crossgrain Mender       |                  71 |           50 (0.70) | Diamond 105      |
-| Crystal Harmonist       |                  90 |           45 (0.50) | Diamond 130      |
+| Crystal Harmonist       |                  68 |           45 (0.66) | Diamond 100      |
 | Ruby, Sapphire, Emerald |     36,200 (common) |       40,000 (1.10) | Starlight 55,000 |
 | Peridot Laureate        |              12,000 |        9,000 (0.75) | Diamond 18,000   |
 | Starmetal Laureate      |              10,300 |        7,800 (0.76) | Diamond 15,500   |
 
-Trail Surveyor (75 of 57, 1.32), Topaz (1.20), Amethyst (1.37) and Moonstone (1.29) keep their tops.
+Starbridges get no family: like portals they are tools, charged but never consumed
+(`NON_MASTERY_ELEMENTS`). Trail Surveyor (75 of 57, 1.32), Topaz (1.20), Amethyst (1.37) and Moonstone (1.29) keep their tops.
 Gems per campaign add the 546-level figures above, six seeds of levels 547–606 and thirty of
 607–690. They are estimates from normal play; continuous play counts too and shortens them.

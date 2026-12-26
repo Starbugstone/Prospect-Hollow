@@ -16,7 +16,7 @@ are independent; puzzle moves remain unlimited.
   gravity and floatstones, including the latest mechanic videos.
 - [Crystal seams, 547–606](crystal-seam-levels.md): trace twins, crossgrain and chord crystals,
   two new shapes and ten chapters of new pairings.
-- [The way to First light, 607–690](starway-levels.md): fourteen chapters of new pairings, their
+- [The way to First light, 607–690](starway-levels.md): fourteen chapters with starbridges and new pairings, their
   calibration and what returning players keep.
 - [Town Honours](honours.md): permanent ranks, extension rules and measured goals.
 - [Combined economy balance](economy-balance.md): mining, town income, moonstones and honours pacing.

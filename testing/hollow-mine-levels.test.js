@@ -14,7 +14,8 @@ import { CRYSTAL_SEAM_FIRST_LEVEL, CRYSTAL_SEAM_PLANS } from '../src/data/crysta
 import { obstaclesInLevel } from '../src/data/obstacles';
 import { isPortalPad } from '../src/game/engine/BoardTopology';
 import { generateLevelConfigs } from '../src/game/engine/LevelGenerator';
-import { cargoPath, cargoReachesExit } from '../src/game/engine/GravityFrames';
+import { cargoPath } from '../src/game/engine/GravityFrames';
+import { cargoArrives } from '../src/game/engine/Starbridges';
 import { HintEngine } from '../src/game/engine/HintEngine';
 import { PlayClock } from '../src/game/engine/PlayClock';
 import { layerCount } from '../src/game/engine/TileRules';
@@ -102,7 +103,7 @@ describe('append-only floating seam chapters', () => {
       ).toBe(0);
   });
 
-  it('gives every floatstone a straight way to a hatch or, after a flip, a basket', () => {
+  it('gives every floatstone a way to a hatch, over a starbridge if need be, or after a flip to a basket', () => {
     const floats = hollow.filter((level) => level.board.some((gem) => gem?.float));
     expect(floats.length).toBeGreaterThan(0);
     for (const level of floats) {
@@ -112,7 +113,7 @@ describe('append-only floating seam chapters', () => {
         if (!gem?.float) continue;
         expect(
           [tiles, ...(switched ? [flipped(tiles)] : [])].some((state) =>
-            cargoReachesExit(board, opened(state), index, cols, rows),
+            cargoArrives(board, opened(state), index, cols, rows),
           ),
           `level ${level.id} cell ${index}`,
         ).toBe(true);

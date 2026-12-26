@@ -14,6 +14,7 @@ import { collectFinishedFossils, releaseCutRoots } from './DeepMineMechanics.js'
 import { bentBeams, blastLog, hasLenses, recordLensBeams } from './LensBeams.js';
 import { hasPhaseSeals, shiftPhases } from './PhaseSeals.js';
 import { hasSealedChambers, openBreakthroughs } from './Breakthroughs.js';
+import { BRIDGE_TRADE, chargeBridges } from './Starbridges.js';
 import { gravityPath, incomingGravity, isPlayableCell, isRoutedBoard } from './BoardTopology.js';
 import {
   applyFrameGravity,
@@ -56,6 +57,7 @@ export class TileManager {
     const hasSignals = tiles.some((tile) => tile.signalHealth > 0);
     const hasFossils = tiles.some((tile) => tile.fossilGroup != null);
     const hasRoots = tiles.some((tile) => tile.rootKnot);
+    const hasBridges = tiles.some((tile) => tile.bridgeCharge > 0);
     const steps = [];
 
     let iteration = 0;
@@ -157,17 +159,20 @@ export class TileManager {
         }
       }
 
-      if (!damageTargets.size && !pendingBonus && switchIndex === undefined) {
+      const trade = pendingMatches.some(({ type }) => type === BRIDGE_TRADE);
+      if (!damageTargets.size && !pendingBonus && switchIndex === undefined && !trade) {
         break;
       }
 
       const step = {
         index: iteration,
-        matches: pendingMatches.map((match) => ({
-          type: match.type,
-          indices: [...match.indices],
-          orientation: match.orientation,
-        })),
+        matches: pendingMatches
+          .filter(({ type }) => type !== BRIDGE_TRADE)
+          .map((match) => ({
+            type: match.type,
+            indices: [...match.indices],
+            orientation: match.orientation,
+          })),
         cleared: [...cleared].sort((a, b) => a - b),
         drops: [],
         spawns: [],
@@ -282,6 +287,15 @@ export class TileManager {
         cleared.delete(target);
         step.bonuses.push({ type: gem.type, index: target, gem, core: index });
       }
+      if (hasBridges)
+        chargeBridges(
+          tiles,
+          [
+            ...damageTargets,
+            ...[...matchedIndices].flatMap((index) => neighborsOf(index, totalCols, totalRows)),
+          ],
+          step,
+        );
       damageTargets.forEach((index) => {
         if (fusionTargets.has(index) && (!tiles[index]?.lensOnly || turnedHits(index) > 0)) {
           totalLayersCleared += this.applyFusionHit(

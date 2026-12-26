@@ -1,7 +1,8 @@
 import { BonusActivator } from './BonusActivator.js';
 import { blastLog } from './LensBeams.js';
 import { applyBonuses, detectBonusFromMatches } from './MatchPatterns.js';
-import { BOARD_BONUSES, canSwapCells, canSwapGem, isAdjacent } from './TileRules.js';
+import { BOARD_BONUSES, canSwapCells, canSwapGem, canTrade } from './TileRules.js';
+import { BRIDGE_TRADE, bridged } from './Starbridges.js';
 import { getBonusFusion } from './BonusFusion.js';
 import { isPlayableCell } from './BoardTopology.js';
 
@@ -50,7 +51,7 @@ export class MatchEngine {
       aIndex >= board.length ||
       bIndex >= board.length ||
       aIndex === bIndex ||
-      !isAdjacent(aIndex, bIndex, cols) ||
+      !canTrade(tiles, aIndex, bIndex, cols) ||
       !canSwapCells(board, tiles, aIndex, bIndex, cols, rows)
     )
       return noMatch(board, cols, rows);
@@ -89,7 +90,15 @@ export class MatchEngine {
       };
     }
 
-    if (!matches.length) return noMatch(board, cols, rows);
+    if (!matches.length) {
+      if (!bridged(tiles, aIndex, bIndex)) return noMatch(board, cols, rows);
+      // Across an open bridge the trade is the move, whether or not it lines anything up.
+      return {
+        ...noMatch(nextBoard, cols, rows),
+        matches: [{ type: BRIDGE_TRADE, indices: [] }],
+        swap,
+      };
+    }
 
     return {
       matches,

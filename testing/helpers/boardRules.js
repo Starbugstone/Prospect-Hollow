@@ -1,4 +1,4 @@
-import { cargoReachesExit } from '../../src/game/engine/GravityFrames';
+import { cargoArrives } from '../../src/game/engine/Starbridges';
 import { bentBeams } from '../../src/game/engine/LensBeams';
 
 // Layout rules that every hollow-mine board follows, shipped or on trial.
@@ -32,8 +32,7 @@ function gravityStates(tiles) {
 export function strandedCargo({ board, tiles, boardCols: cols, boardRows: rows }) {
   const states = gravityStates(opened(tiles));
   return board.flatMap((gem, index) =>
-    gem?.type === 'relic' &&
-    !states.some((state) => cargoReachesExit(board, state, index, cols, rows))
+    gem?.type === 'relic' && !states.some((state) => cargoArrives(board, state, index, cols, rows))
       ? [index]
       : [],
   );

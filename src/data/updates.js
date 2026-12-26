@@ -3,8 +3,8 @@
 const UPDATES = [
   {
     date: '2026-12-26',
-    title: '84 new mine puzzles: the way to First light',
-    text: 'The campaign now reaches level 690. Fourteen new chapters pair the mechanics you know in new ways: an hourglass cavern you turn over, lanterns a spore burst reaches across solid rock, color locks that wait for a changing gem, a sealed sky you fall up into and a path of eleven markers to finish. Your stars and honours stay as they are. The museum still opens every replay; without it, replays return once you finish the new chapters. Moves stay unlimited.',
+    title: 'Starbridges and 84 new mine puzzles',
+    text: 'The campaign now reaches level 690, with a new mechanic: starbridges. Match beside two linked rings to charge them, and a bridge of light opens across solid rock. Then send gems, bonuses, pearls and floatstones over it, whenever you like. Bridges return in later chapters, down three landings, to islands too small for a match and in the finale. The other new chapters mix what you know: an hourglass cavern you turn over, color locks that wait for a changing gem and a sealed sky you fall up into. Your stars and honours stay as they are. The museum still opens every replay; without it, replays return once you finish the new chapters. Moves stay unlimited.',
   },
   {
     date: '2026-11-17',

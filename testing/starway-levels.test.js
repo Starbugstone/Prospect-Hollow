@@ -81,7 +81,7 @@ describe('chapters 102–115, levels 607–690', () => {
     const upside = starway.filter(
       ({ tiles }) => hasSealedChambers(tiles) && tiles.some((tile) => tile.fall === 'up'),
     );
-    expect(upside.map(({ id }) => id)).toEqual([667, 668, 669, 670, 671, 672]);
+    expect(upside.map(({ id }) => id)).toEqual([667, 668, 669, 670, 672]);
     for (const { id, tiles } of upside)
       expect(
         tiles.filter((tile) => tile.sealed && tile.fall !== 'up'),
@@ -158,7 +158,7 @@ describe('chapters 102–115, levels 607–690', () => {
     }
     // Some of them; the tip says which ones are left to the player.
     for (const [id, kind, minimum] of [
-      [612, (tile) => tile.fossilGroup, 4],
+      [624, (tile) => tile.fossilGroup, 4],
       [657, signal('crossgrain'), 4],
       [660, signal('crossgrain'), 4],
       [685, signal('lantern'), 4],

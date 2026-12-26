@@ -59128,9 +59128,9 @@
     "607": {
       "id": 607,
       "chapterIndex": 101,
-      "chestTarget": 33500,
-      "starScoreTarget": 41800,
-      "speedTargetMs": 145000,
+      "chestTarget": 14000,
+      "starScoreTarget": 14800,
+      "speedTargetMs": 95000,
       "miningMultiplier": 102,
       "chestCoins": {
         "1": 51000,
@@ -59138,15 +59138,16 @@
         "3": 26250
       },
       "honourElements": {
-        "traceTwins": 1
+        "relics": 1,
+        "oreOrders": 1
       }
     },
     "608": {
       "id": 608,
       "chapterIndex": 101,
-      "chestTarget": 40500,
-      "starScoreTarget": 51000,
-      "speedTargetMs": 181000,
+      "chestTarget": 32500,
+      "starScoreTarget": 32400,
+      "speedTargetMs": 115000,
       "miningMultiplier": 102,
       "chestCoins": {
         "1": 51000,
@@ -59154,15 +59155,16 @@
         "3": 26250
       },
       "honourElements": {
-        "traceTwins": 2
+        "relics": 2,
+        "oreOrders": 1
       }
     },
     "609": {
       "id": 609,
       "chapterIndex": 101,
-      "chestTarget": 34000,
-      "starScoreTarget": 42600,
-      "speedTargetMs": 151000,
+      "chestTarget": 28000,
+      "starScoreTarget": 31400,
+      "speedTargetMs": 115000,
       "miningMultiplier": 102,
       "chestCoins": {
         "1": 51000,
@@ -59170,16 +59172,16 @@
         "3": 26250
       },
       "honourElements": {
-        "oreOrders": 1,
-        "traceTwins": 2
+        "relics": 2,
+        "oreOrders": 1
       }
     },
     "610": {
       "id": 610,
       "chapterIndex": 101,
-      "chestTarget": 53500,
-      "starScoreTarget": 69200,
-      "speedTargetMs": 177000,
+      "chestTarget": 35000,
+      "starScoreTarget": 44600,
+      "speedTargetMs": 117000,
       "miningMultiplier": 102,
       "chestCoins": {
         "1": 51000,
@@ -59187,17 +59189,17 @@
         "3": 26250
       },
       "honourElements": {
+        "relics": 2,
         "oreOrders": 1,
-        "gates": 4,
-        "traceTwins": 2
+        "gates": 2
       }
     },
     "611": {
       "id": 611,
       "chapterIndex": 101,
-      "chestTarget": 26500,
-      "starScoreTarget": 34200,
-      "speedTargetMs": 141000,
+      "chestTarget": 17000,
+      "starScoreTarget": 17000,
+      "speedTargetMs": 95000,
       "miningMultiplier": 102,
       "chestCoins": {
         "1": 51000,
@@ -59205,15 +59207,16 @@
         "3": 26250
       },
       "honourElements": {
-        "traceTwins": 1
+        "relics": 1,
+        "oreOrders": 1
       }
     },
     "612": {
       "id": 612,
       "chapterIndex": 101,
-      "chestTarget": 49500,
-      "starScoreTarget": 62800,
-      "speedTargetMs": 159000,
+      "chestTarget": 42500,
+      "starScoreTarget": 47200,
+      "speedTargetMs": 137000,
       "miningMultiplier": 102,
       "chestCoins": {
         "1": 51000,
@@ -59221,9 +59224,9 @@
         "3": 26250
       },
       "honourElements": {
+        "relics": 3,
         "oreOrders": 2,
-        "gates": 3,
-        "traceTwins": 2
+        "gates": 1
       }
     },
     "613": {
@@ -59336,9 +59339,9 @@
     "619": {
       "id": 619,
       "chapterIndex": 103,
-      "chestTarget": 29000,
-      "starScoreTarget": 35600,
-      "speedTargetMs": 121000,
+      "chestTarget": 26500,
+      "starScoreTarget": 33000,
+      "speedTargetMs": 145000,
       "miningMultiplier": 104,
       "chestCoins": {
         "1": 52000,
@@ -59346,17 +59349,15 @@
         "3": 26750
       },
       "honourElements": {
-        "relics": 2,
-        "oreOrders": 1,
-        "chords": 2
+        "traceTwins": 1
       }
     },
     "620": {
       "id": 620,
       "chapterIndex": 103,
-      "chestTarget": 39500,
-      "starScoreTarget": 50000,
-      "speedTargetMs": 127000,
+      "chestTarget": 38500,
+      "starScoreTarget": 49000,
+      "speedTargetMs": 181000,
       "miningMultiplier": 104,
       "chestCoins": {
         "1": 52000,
@@ -59364,17 +59365,15 @@
         "3": 26750
       },
       "honourElements": {
-        "relics": 2,
-        "oreOrders": 1,
-        "chords": 4
+        "traceTwins": 2
       }
     },
     "621": {
       "id": 621,
       "chapterIndex": 103,
-      "chestTarget": 35000,
-      "starScoreTarget": 43800,
-      "speedTargetMs": 124000,
+      "chestTarget": 36500,
+      "starScoreTarget": 45400,
+      "speedTargetMs": 151000,
       "miningMultiplier": 104,
       "chestCoins": {
         "1": 52000,
@@ -59382,52 +59381,15 @@
         "3": 26750
       },
       "honourElements": {
-        "relics": 2,
         "oreOrders": 1,
-        "chords": 3
+        "traceTwins": 2
       }
     },
     "622": {
       "id": 622,
       "chapterIndex": 103,
-      "chestTarget": 41000,
-      "starScoreTarget": 51400,
-      "speedTargetMs": 170000,
-      "miningMultiplier": 104,
-      "chestCoins": {
-        "1": 52000,
-        "2": 4000,
-        "3": 26750
-      },
-      "honourElements": {
-        "relics": 4,
-        "oreOrders": 2,
-        "chords": 5
-      }
-    },
-    "623": {
-      "id": 623,
-      "chapterIndex": 103,
-      "chestTarget": 29000,
-      "starScoreTarget": 36600,
-      "speedTargetMs": 98000,
-      "miningMultiplier": 104,
-      "chestCoins": {
-        "1": 52000,
-        "2": 4000,
-        "3": 26750
-      },
-      "honourElements": {
-        "relics": 1,
-        "oreOrders": 1,
-        "chords": 1
-      }
-    },
-    "624": {
-      "id": 624,
-      "chapterIndex": 103,
-      "chestTarget": 52500,
-      "starScoreTarget": 69000,
+      "chestTarget": 49000,
+      "starScoreTarget": 62400,
       "speedTargetMs": 177000,
       "miningMultiplier": 104,
       "chestCoins": {
@@ -59436,10 +59398,43 @@
         "3": 26750
       },
       "honourElements": {
-        "relics": 4,
+        "oreOrders": 1,
+        "gates": 4,
+        "traceTwins": 2
+      }
+    },
+    "623": {
+      "id": 623,
+      "chapterIndex": 103,
+      "chestTarget": 26500,
+      "starScoreTarget": 33000,
+      "speedTargetMs": 141000,
+      "miningMultiplier": 104,
+      "chestCoins": {
+        "1": 52000,
+        "2": 4000,
+        "3": 26750
+      },
+      "honourElements": {
+        "traceTwins": 1
+      }
+    },
+    "624": {
+      "id": 624,
+      "chapterIndex": 103,
+      "chestTarget": 52000,
+      "starScoreTarget": 65200,
+      "speedTargetMs": 159000,
+      "miningMultiplier": 104,
+      "chestCoins": {
+        "1": 52000,
+        "2": 4000,
+        "3": 26750
+      },
+      "honourElements": {
         "oreOrders": 2,
-        "gates": 2,
-        "chords": 6
+        "gates": 3,
+        "traceTwins": 2
       }
     },
     "625": {
@@ -59533,9 +59528,9 @@
     "630": {
       "id": 630,
       "chapterIndex": 104,
-      "chestTarget": 37500,
-      "starScoreTarget": 47800,
-      "speedTargetMs": 94000,
+      "chestTarget": 35000,
+      "starScoreTarget": 40200,
+      "speedTargetMs": 92000,
       "miningMultiplier": 105,
       "chestCoins": {
         "1": 52500,
@@ -59544,7 +59539,7 @@
       },
       "honourElements": {
         "lanterns": 6,
-        "oreOrders": 2,
+        "oreOrders": 1,
         "cores": 2,
         "gates": 1
       }
@@ -60214,9 +60209,9 @@
     "671": {
       "id": 671,
       "chapterIndex": 111,
-      "chestTarget": 27000,
-      "starScoreTarget": 33600,
-      "speedTargetMs": 118000,
+      "chestTarget": 22500,
+      "starScoreTarget": 28000,
+      "speedTargetMs": 95000,
       "miningMultiplier": 112,
       "chestCoins": {
         "1": 56000,
@@ -60224,7 +60219,7 @@
         "3": 28750
       },
       "honourElements": {
-        "relics": 2,
+        "relics": 1,
         "oreOrders": 1
       }
     },
@@ -60284,9 +60279,9 @@
     "675": {
       "id": 675,
       "chapterIndex": 112,
-      "chestTarget": 30500,
-      "starScoreTarget": 37800,
-      "speedTargetMs": 86000,
+      "chestTarget": 45500,
+      "starScoreTarget": 57200,
+      "speedTargetMs": 87000,
       "miningMultiplier": 113,
       "chestCoins": {
         "1": 56500,
@@ -60294,7 +60289,7 @@
         "3": 29000
       },
       "honourElements": {
-        "lanterns": 3,
+        "lanterns": 6,
         "oreOrders": 1,
         "cores": 2
       }
@@ -60409,9 +60404,9 @@
     "682": {
       "id": 682,
       "chapterIndex": 113,
-      "chestTarget": 49500,
-      "starScoreTarget": 62400,
-      "speedTargetMs": 149000,
+      "chestTarget": 34000,
+      "starScoreTarget": 39600,
+      "speedTargetMs": 95000,
       "miningMultiplier": 114,
       "chestCoins": {
         "1": 57000,
@@ -60419,7 +60414,7 @@
         "3": 29250
       },
       "honourElements": {
-        "relics": 3,
+        "relics": 1,
         "oreOrders": 2
       }
     },
@@ -60546,9 +60541,9 @@
     "690": {
       "id": 690,
       "chapterIndex": 114,
-      "chestTarget": 96500,
-      "starScoreTarget": 125000,
-      "speedTargetMs": 101000,
+      "chestTarget": 68000,
+      "starScoreTarget": 85200,
+      "speedTargetMs": 116000,
       "miningMultiplier": 115,
       "chestCoins": {
         "1": 57500,
@@ -60556,11 +60551,12 @@
         "3": 29500
       },
       "honourElements": {
+        "relics": 1,
         "surveys": 1,
         "oreOrders": 3,
-        "gates": 2,
+        "gates": 1,
         "traceTwins": 1,
-        "chords": 3
+        "chords": 2
       }
     }
   },
@@ -61577,7 +61573,7 @@
     },
     {
       "index": 101,
-      "id": "stamped-beds",
+      "id": "starbridges",
       "gift": {
         "id": "color-wand",
         "kind": "power",
@@ -61597,7 +61593,7 @@
     },
     {
       "index": 103,
-      "id": "singing-sidings",
+      "id": "stamped-beds",
       "gift": {
         "id": "tile-breaker",
         "kind": "power",
@@ -62757,5 +62753,5 @@
       "seenGeneration": 10
     }
   },
-  "contentDigest": "a7a2d0e4c9c9999d9c9fa61ff027f354dc4abceb405d47b4bdeb7ade2df00d93"
+  "contentDigest": "db2e831e052dbc042c85f8a00433e21f4473989a84a480aefb8b009fd24eb219"
 }

@@ -217,6 +217,14 @@ export const OBSTACLES = [
     present: (tile) => tile.portal === 'in',
   },
   {
+    id: 'starbridge',
+    name: 'Starbridges',
+    art: '/art/obstacles/starbridge.svg',
+    instruction:
+      'Two rings of the same shape share one bridge. Match on or beside either ring, or blast one, to charge both. Three charges open a bridge of light: tap one ring, then the other, and what is on them changes places, with no match needed. Pearls and floatstones can cross, and a bonus fires where it lands.',
+    present: (tile) => Number.isInteger(tile.bridgeTo),
+  },
+  {
     id: 'phase-seal',
     name: 'Phase seals',
     art: '/art/obstacles/phase-seal.svg',

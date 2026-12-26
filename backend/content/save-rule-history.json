@@ -4675,44 +4675,44 @@
     ],
     "607": [
       {
-        "chestTarget": 33500,
-        "starScoreTarget": 41800,
-        "speedTargetMs": 145000
+        "chestTarget": 14000,
+        "starScoreTarget": 14800,
+        "speedTargetMs": 95000
       }
     ],
     "608": [
       {
-        "chestTarget": 40500,
-        "starScoreTarget": 51000,
-        "speedTargetMs": 181000
+        "chestTarget": 32500,
+        "starScoreTarget": 32400,
+        "speedTargetMs": 115000
       }
     ],
     "609": [
       {
-        "chestTarget": 34000,
-        "starScoreTarget": 42600,
-        "speedTargetMs": 151000
+        "chestTarget": 28000,
+        "starScoreTarget": 31400,
+        "speedTargetMs": 115000
       }
     ],
     "610": [
       {
-        "chestTarget": 53500,
-        "starScoreTarget": 69200,
-        "speedTargetMs": 177000
+        "chestTarget": 35000,
+        "starScoreTarget": 44600,
+        "speedTargetMs": 117000
       }
     ],
     "611": [
       {
-        "chestTarget": 26500,
-        "starScoreTarget": 34200,
-        "speedTargetMs": 141000
+        "chestTarget": 17000,
+        "starScoreTarget": 17000,
+        "speedTargetMs": 95000
       }
     ],
     "612": [
       {
-        "chestTarget": 49500,
-        "starScoreTarget": 62800,
-        "speedTargetMs": 159000
+        "chestTarget": 42500,
+        "starScoreTarget": 47200,
+        "speedTargetMs": 137000
       }
     ],
     "613": [
@@ -4759,44 +4759,44 @@
     ],
     "619": [
       {
-        "chestTarget": 29000,
-        "starScoreTarget": 35600,
-        "speedTargetMs": 121000
+        "chestTarget": 26500,
+        "starScoreTarget": 33000,
+        "speedTargetMs": 145000
       }
     ],
     "620": [
       {
-        "chestTarget": 39500,
-        "starScoreTarget": 50000,
-        "speedTargetMs": 127000
+        "chestTarget": 38500,
+        "starScoreTarget": 49000,
+        "speedTargetMs": 181000
       }
     ],
     "621": [
       {
-        "chestTarget": 35000,
-        "starScoreTarget": 43800,
-        "speedTargetMs": 124000
+        "chestTarget": 36500,
+        "starScoreTarget": 45400,
+        "speedTargetMs": 151000
       }
     ],
     "622": [
       {
-        "chestTarget": 41000,
-        "starScoreTarget": 51400,
-        "speedTargetMs": 170000
+        "chestTarget": 49000,
+        "starScoreTarget": 62400,
+        "speedTargetMs": 177000
       }
     ],
     "623": [
       {
-        "chestTarget": 29000,
-        "starScoreTarget": 36600,
-        "speedTargetMs": 98000
+        "chestTarget": 26500,
+        "starScoreTarget": 33000,
+        "speedTargetMs": 141000
       }
     ],
     "624": [
       {
-        "chestTarget": 52500,
-        "starScoreTarget": 69000,
-        "speedTargetMs": 177000
+        "chestTarget": 52000,
+        "starScoreTarget": 65200,
+        "speedTargetMs": 159000
       }
     ],
     "625": [
@@ -4836,9 +4836,9 @@
     ],
     "630": [
       {
-        "chestTarget": 37500,
-        "starScoreTarget": 47800,
-        "speedTargetMs": 94000
+        "chestTarget": 35000,
+        "starScoreTarget": 40200,
+        "speedTargetMs": 92000
       }
     ],
     "631": [
@@ -5123,9 +5123,9 @@
     ],
     "671": [
       {
-        "chestTarget": 27000,
-        "starScoreTarget": 33600,
-        "speedTargetMs": 118000
+        "chestTarget": 22500,
+        "starScoreTarget": 28000,
+        "speedTargetMs": 95000
       }
     ],
     "672": [
@@ -5151,9 +5151,9 @@
     ],
     "675": [
       {
-        "chestTarget": 30500,
-        "starScoreTarget": 37800,
-        "speedTargetMs": 86000
+        "chestTarget": 45500,
+        "starScoreTarget": 57200,
+        "speedTargetMs": 87000
       }
     ],
     "676": [
@@ -5200,9 +5200,9 @@
     ],
     "682": [
       {
-        "chestTarget": 49500,
-        "starScoreTarget": 62400,
-        "speedTargetMs": 149000
+        "chestTarget": 34000,
+        "starScoreTarget": 39600,
+        "speedTargetMs": 95000
       }
     ],
     "683": [
@@ -5256,9 +5256,9 @@
     ],
     "690": [
       {
-        "chestTarget": 96500,
-        "starScoreTarget": 125000,
-        "speedTargetMs": 101000
+        "chestTarget": 68000,
+        "starScoreTarget": 85200,
+        "speedTargetMs": 116000
       }
     ]
   },

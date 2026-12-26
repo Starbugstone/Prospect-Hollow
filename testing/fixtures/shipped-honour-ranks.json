@@ -3072,7 +3072,7 @@
     "version": 2
   },
   "mine-chords-diamond": {
-    "goal": 130,
+    "goal": 100,
     "measure": {
       "kind": "count",
       "counter": "mine",

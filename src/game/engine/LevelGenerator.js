@@ -13,6 +13,7 @@ import { chapterIndexOf, chapterSlotOf } from '../../data/chapters.js';
 import { layerCount } from './TileRules.js';
 import { CORE_BONUSES, CORE_CHARGES } from './ChapterMechanics.js';
 import { getLevelStarTarget } from '../../data/starRating.js';
+import { BRIDGE_CHARGES } from './Starbridges.js';
 import { applyDeepMineSpec } from './DeepMineMechanics.js';
 import { isCellFixture, isGravitySwitch, isPlayableCell } from './BoardTopology.js';
 
@@ -318,6 +319,17 @@ function buildExpansionLevel(id, spec, trial) {
     Object.assign(tiles[from - cols], { portalTo: to + cols, portalPair: pair });
     layout.blockedCells.push(cellAt(from), cellAt(to));
   }
+  // The two rings of a starbridge lie on the floor of ordinary cells and share one charge.
+  for (const [pair, ends] of (spec.bridges ?? []).entries())
+    for (const [end, index] of ends.entries()) {
+      const charges = spec.bridgeCharges ?? BRIDGE_CHARGES;
+      Object.assign(tiles[index], {
+        bridge: pair,
+        bridgeTo: ends[1 - end],
+        bridgeCharge: charges,
+        bridgeMax: charges,
+      });
+    }
   // Lens mirrors are fixtures on edge voids; `out` is the way a turned beam leaves.
   for (const { index, out } of spec.lenses ?? []) if (tiles[index]) tiles[index].lens = out;
   // Floatstones are relics that rise; a chain or root vine may hold one in place.
@@ -366,6 +378,7 @@ function buildExpansionLevel(id, spec, trial) {
     tile.type === 'standard' &&
     !tile.health &&
     !tile.phaseSeal &&
+    tile.bridge === undefined &&
     !isCellFixture(tile) &&
     !fossilCells.has(index) &&
     !sporeCells.has(index) &&

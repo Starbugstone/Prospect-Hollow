@@ -1490,27 +1490,30 @@
     "traceTwins": 2
   },
   "607": {
-    "traceTwins": 1
+    "relics": 1,
+    "oreOrders": 1
   },
   "608": {
-    "traceTwins": 2
+    "relics": 2,
+    "oreOrders": 1
   },
   "609": {
-    "oreOrders": 1,
-    "traceTwins": 2
+    "relics": 2,
+    "oreOrders": 1
   },
   "610": {
+    "relics": 2,
     "oreOrders": 1,
-    "gates": 4,
-    "traceTwins": 2
+    "gates": 2
   },
   "611": {
-    "traceTwins": 1
+    "relics": 1,
+    "oreOrders": 1
   },
   "612": {
+    "relics": 3,
     "oreOrders": 2,
-    "gates": 3,
-    "traceTwins": 2
+    "gates": 1
   },
   "613": {
     "relics": 2,
@@ -1542,35 +1545,27 @@
     "crossgrain": 3
   },
   "619": {
-    "relics": 2,
-    "oreOrders": 1,
-    "chords": 2
+    "traceTwins": 1
   },
   "620": {
-    "relics": 2,
-    "oreOrders": 1,
-    "chords": 4
+    "traceTwins": 2
   },
   "621": {
-    "relics": 2,
     "oreOrders": 1,
-    "chords": 3
+    "traceTwins": 2
   },
   "622": {
-    "relics": 4,
-    "oreOrders": 2,
-    "chords": 5
+    "oreOrders": 1,
+    "gates": 4,
+    "traceTwins": 2
   },
   "623": {
-    "relics": 1,
-    "oreOrders": 1,
-    "chords": 1
+    "traceTwins": 1
   },
   "624": {
-    "relics": 4,
     "oreOrders": 2,
-    "gates": 2,
-    "chords": 6
+    "gates": 3,
+    "traceTwins": 2
   },
   "625": {
     "lanterns": 4,
@@ -1597,7 +1592,7 @@
   },
   "630": {
     "lanterns": 6,
-    "oreOrders": 2,
+    "oreOrders": 1,
     "cores": 2,
     "gates": 1
   },
@@ -1744,7 +1739,7 @@
     "oreOrders": 2
   },
   "671": {
-    "relics": 2,
+    "relics": 1,
     "oreOrders": 1
   },
   "672": {
@@ -1762,7 +1757,7 @@
     "cores": 2
   },
   "675": {
-    "lanterns": 3,
+    "lanterns": 6,
     "oreOrders": 1,
     "cores": 2
   },
@@ -1796,7 +1791,7 @@
     "oreOrders": 1
   },
   "682": {
-    "relics": 3,
+    "relics": 1,
     "oreOrders": 2
   },
   "683": {
@@ -1829,10 +1824,11 @@
     "chords": 1
   },
   "690": {
+    "relics": 1,
     "surveys": 1,
     "oreOrders": 3,
-    "gates": 2,
+    "gates": 1,
     "traceTwins": 1,
-    "chords": 3
+    "chords": 2
   }
 }

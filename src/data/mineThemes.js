@@ -462,6 +462,19 @@ const themes = {
       decoration('M300 360h4M1140 420h4M220 720h4M1240 780h4M700 120h4', 'none', 0.9, 10),
     ],
   },
+  starbridges: {
+    style: palette('#11182c', '#2c3f6b', '#293a5e', '#a9d8f2', '#4a6088', '#e4fbff'),
+    relic: pearl,
+    decorations: [
+      decoration('M0 420q360-330 720-120t720-150', 'none', 0.42, 6),
+      decoration(
+        'M70 640a46 46 0 1 0 1 0M1370 560a46 46 0 1 0 1 0M120 860h4M260 760h4M1180 780h4M1320 900h4M420 140h4M980 90h4',
+        'none',
+        0.6,
+        8,
+      ),
+    ],
+  },
   'stamped-beds': {
     style: palette('#231a1c', '#54403f', '#533f3c', '#c9a592', '#6f5146', '#ffe2c4'),
     decorations: [
@@ -480,19 +493,6 @@ const themes = {
         7,
       ),
       decoration('M0 760q180-60 360 0M1080 780q180-60 360 0', 'none', 0.4, 6),
-    ],
-  },
-  'singing-sidings': {
-    style: palette('#141c26', '#2f4660', '#2d4055', '#a5c4e0', '#51647a', '#ffeec6'),
-    relic: moonGem,
-    decorations: [
-      decoration(
-        'M0 740h360M0 780h360M40 730v60M120 730v60M200 730v60M280 730v60M1080 740h360M1080 780h360M1160 730v60M1240 730v60M1320 730v60',
-        'none',
-        0.4,
-        6,
-      ),
-      decoration('M140 300v-90l60-16v90M1260 280v-90l60-16v90', 'none', 0.55, 6),
     ],
   },
   'lamp-niches': {

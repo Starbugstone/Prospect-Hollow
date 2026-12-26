@@ -251,7 +251,7 @@ export const MINE_ELEMENTS = Object.freeze([
     id: 'chords',
     name: 'Crystal Harmonist',
     goals: [2, 20, 45],
-    diamond: { goal: 130, since: 10 },
+    diamond: { goal: 100, since: 10 },
     since: 8,
     obstacle: 'chord',
     label: 'Chord crystals',
@@ -282,8 +282,9 @@ export const NON_MASTERY_ELEMENTS = Object.freeze([
   'lens',
   // Phase seals wear down like ice and appear in a few chapters.
   'phase-seal',
-  // Portals are fixtures, never consumed.
+  // Portals and starbridges are fixtures, never consumed.
   'portal',
+  'starbridge',
   // Breakthrough walls open one chamber in a handful of levels.
   'cracked-wall',
   // Gravity switches turn the cavern over; they are tools, not a tally.
