@@ -3,6 +3,7 @@ import vue from 'eslint-plugin-vue';
 import globals from 'globals';
 import accountAddress from './scripts/eslint-account-address.js';
 import frenchText from './scripts/eslint-french-text.js';
+import readOnlySave from './scripts/eslint-read-only-save.js';
 
 // Everything drawn over a settlement map (AGENTS.md, settlement maps): the maps, every
 // component TownView mounts inside `.town-map-frame` and every component those draw.
@@ -236,6 +237,12 @@ export default [
     ignores: ['src/admin/**', 'src/services/playerData.js'],
     plugins: { address: { rules: { 'never-shown': accountAddress } } },
     rules: { 'address/never-shown': 'error' },
+  },
+  {
+    files: ['src/**/*.{js,vue}'],
+    ignores: ['src/stores/campaignStore.js'],
+    plugins: { save: { rules: { 'read-only-first': readOnlySave } } },
+    rules: { 'save/read-only-first': 'error' },
   },
   {
     // Players read the game in English or French. The admin panel is English only.
