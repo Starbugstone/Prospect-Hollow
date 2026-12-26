@@ -34,6 +34,14 @@ function resetSession() {
   bearer = '';
   cloud.csrf = '';
 }
+// The server ended this session. The player stays, with the town that is open.
+function expireSession() {
+  resetSession();
+  cloud.sessionExpired = true;
+  townStorage.expireSession();
+  sessionGeneration = townStorage.auth().generation;
+  cloud.storageVersion++;
+}
 export async function request(
   path,
   body,
@@ -114,13 +122,7 @@ export async function request(
     throw new Error('The server returned a different town. Your local save has been kept.');
   if (townId && !authentication) noticeCloudCopy(townId, owner, path, method, response, data);
   if (!response.ok) {
-    if (response.status === 401 && !authentication) {
-      resetSession();
-      cloud.sessionExpired = true;
-      townStorage.expireSession();
-      sessionGeneration = townStorage.auth().generation;
-      cloud.storageVersion++;
-    }
+    if (response.status === 401 && !authentication) expireSession();
     const error = new Error(data.error ?? 'Cloud save unavailable. Your local progress is safe.');
     error.status = response.status;
     error.data = data;
@@ -294,9 +296,17 @@ export function disconnect() {
   townStorage.logout();
   cloud.storageVersion++;
 }
-export async function logout(all = false) {
+// `storeTown` throws while the open town holds progress this device cannot store: a puzzle may
+// have been won while the server answered. That town then stays, with its session over.
+export async function logout(all = false, storeTown = () => {}) {
   // Revocation must succeed before claiming the server session is signed out.
   await request(all ? 'auth/revoke-all' : 'auth/logout', {});
+  try {
+    storeTown();
+  } catch (error) {
+    expireSession();
+    throw error;
+  }
   disconnect();
 }
 const rejectedCreation = (error) =>

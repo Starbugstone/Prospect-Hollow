@@ -130,7 +130,8 @@ beforeEach(async () => {
     key: (index) => [...values.keys()][index] ?? null,
     getItem: (key) => values.get(key) ?? null,
     setItem: (key, value) => {
-      if (full && values === saves) throw new DOMException('Full', 'QuotaExceededError');
+      if (values === saves && (full === true || (full && value.length > 1000)))
+        throw new DOMException('Full', 'QuotaExceededError');
       values.set(key, value);
     },
     removeItem: (key) => values.delete(key),
@@ -825,6 +826,29 @@ it('signs out only once a win the device could not store is stored', async () =>
   full = false;
   await signOut();
   expect(townStorage.auth().account).toBeFalsy();
+  expect(JSON.parse(localStorage.getItem(playing)).records[1].score).toBe(5000);
+});
+
+it('keeps a win that could not be stored while the server was signing out', async () => {
+  const { signOut } = await import('../src/components/account/accountContext');
+  const playing = townStorage.selectedKey();
+  game.startLevel(1);
+  answer = async () => {
+    full = true;
+    campaign.recordVictory({ id: 1, score: 5000, target: 1, combo: 1, runId: game.runId });
+    game.exitLevel();
+    // Room for the account's own small record, not for the town.
+    full = 'towns';
+    return { ok: true };
+  };
+  await expect(signOut()).rejects.toThrow('not saving');
+  expect(townStorage.selectedKey()).toBe(playing);
+  expect(campaign.records[1].score).toBe(5000);
+  // The server ended the session all the same.
+  expect(shell.cloud.sessionExpired).toBe(true);
+  expect(townStorage.auth()).toMatchObject({ expired: true, account: { id: 'account-a' } });
+  full = false;
+  expect(campaign.save()).toBe(true);
   expect(JSON.parse(localStorage.getItem(playing)).records[1].score).toBe(5000);
 });
 

@@ -45,7 +45,7 @@ export function selectAccountTown(id) {
 }
 export async function signOut(everywhere = false) {
   storeLiveTown();
-  await logout(everywhere);
+  await logout(everywhere, storeLiveTown);
 }
 
 export const countBuildings = (profile) => profileSummary(profile)?.buildings ?? 0;
