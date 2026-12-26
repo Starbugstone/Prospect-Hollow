@@ -7,7 +7,11 @@ import { LEVEL_NAMES } from '../src/data/levelNames';
 import { mineThemeAppearance } from '../src/data/mineThemes';
 import { STAR_SCORE_TARGETS } from '../src/data/starScoreTargets';
 import { STARWAY_FIRST_LEVEL, STARWAY_PLANS } from '../src/data/starwayLevels';
-import { hasSealedChambers } from '../src/game/engine/Breakthroughs';
+import { obstaclesInLevel } from '../src/data/obstacles';
+import { frenchText as fr } from '../scripts/eslint-french-text.js';
+import { hasSealedChambers, openBreakthroughs } from '../src/game/engine/Breakthroughs';
+import { traceCopies } from '../src/game/engine/CrystalMechanics';
+import { isPlayableCell } from '../src/game/engine/BoardTopology';
 import { generateLevelConfigs, levelConfig } from '../src/game/engine/LevelGenerator';
 import { useCampaignStore } from '../src/stores/campaignStore';
 import { useGameStore } from '../src/stores/gameStore';
@@ -83,6 +87,106 @@ describe('chapters 102–115, levels 607–690', () => {
         tiles.filter((tile) => tile.sealed && tile.fall !== 'up'),
         `level ${id}`,
       ).toEqual([]);
+  });
+
+  it('opens each sealed chamber only when its own wall is broken', () => {
+    let checked = 0;
+    for (const { id, tiles } of levels) {
+      const names = new Set(tiles.flatMap((tile) => (tile?.sealed ? [tile.chamber] : [])));
+      for (const name of names) {
+        checked++;
+        const own = tiles.flatMap((tile, index) => (tile?.waist === name ? [index] : []));
+        const broken = tiles.map((tile) => ({
+          ...tile,
+          health: tile.waist === name ? 0 : tile.health,
+        }));
+        const others = tiles.map((tile) => ({
+          ...tile,
+          health: tile.waist && tile.waist !== name ? 0 : tile.health,
+        }));
+        const opened = (state) => {
+          const step = { tileUpdates: [], spawns: [] };
+          openBreakthroughs(
+            structuredClone(state),
+            step,
+            Array(state.length).fill(null),
+            () => ({}),
+          );
+          return step.breakthroughs ?? [];
+        };
+        expect(own.length, `level ${id} wall ${name}`).toBeGreaterThan(0);
+        expect(opened(others), `level ${id} chamber ${name}`).not.toContain(name);
+        expect(opened(broken), `level ${id} chamber ${name}`).toContain(name);
+      }
+    }
+    expect(checked).toBeGreaterThan(24);
+  });
+
+  it('puts what a tip promises within reach of a print', () => {
+    // Goals a single row or column of three through one stamp can reach at its partner.
+    const printed = ({ tiles, boardCols: cols, boardRows: rows }) => {
+      const reached = new Set();
+      for (const [from, tile] of tiles.entries()) {
+        if (tile.signal !== 'trace') continue;
+        for (const [step, position, length] of [
+          [1, from % cols, cols],
+          [cols, Math.floor(from / cols), rows],
+        ])
+          for (let start = position - 2; start <= position; start++) {
+            if (start < 0 || start + 2 >= length) continue;
+            const indices = [0, 1, 2].map((n) => from + (start + n - position) * step);
+            if (indices.some((index) => !isPlayableCell(tiles[index]))) continue;
+            for (const copy of traceCopies(tiles, [{ type: 'ruby', indices }], cols, rows, true))
+              for (const target of copy.targets) reached.add(target);
+          }
+      }
+      return reached;
+    };
+    const goals = (level, kind) =>
+      level.tiles.flatMap((tile, index) => (kind(tile) ? [index] : []));
+    const signal = (name) => (tile) => tile.signal === name;
+    const at = (id) => levels[id - 1];
+    // Every one of them.
+    for (const [id, kind] of [
+      [650, signal('survey')],
+      [655, signal('crossgrain')],
+      [656, signal('crossgrain')],
+    ]) {
+      const cells = goals(at(id), kind);
+      expect(cells.length, `level ${id}`).toBeGreaterThan(0);
+      expect([...printed(at(id))], `level ${id}`).toEqual(expect.arrayContaining(cells));
+    }
+    // Some of them; the tip says which ones are left to the player.
+    for (const [id, kind, minimum] of [
+      [612, (tile) => tile.fossilGroup, 4],
+      [657, signal('crossgrain'), 4],
+      [660, signal('crossgrain'), 4],
+      [685, signal('lantern'), 4],
+      [685, signal('chord'), 2],
+    ]) {
+      const reached = printed(at(id));
+      const cells = goals(at(id), kind).filter((index) => reached.has(index));
+      expect(cells.length, `level ${id}`).toBeGreaterThanOrEqual(minimum);
+    }
+  });
+
+  it('words the pearl and floatstone guides for the gravity of the board', () => {
+    const guide = (id, obstacle) =>
+      obstaclesInLevel(levels[id - 1].tiles, levels[id - 1].theme).find(
+        (item) => item.id === obstacle,
+      )?.instruction;
+    // Slopes and one basket at the bottom; pearls and floatstones as first met.
+    expect(guide(397, 'pearl')).toContain('roll inward');
+    expect(guide(409, 'floatstone')).toMatch(/^Floatstones rise/);
+    // Upside down, or turned over by a dial.
+    for (const id of [669, 688]) {
+      expect(guide(id, 'pearl'), `level ${id}`).toContain('down or up');
+      expect(guide(id, 'floatstone'), `level ${id}`).toContain('against gravity');
+      expect(guide(id, 'relic'), `level ${id}`).toBeUndefined();
+    }
+    for (const { tiles, theme, id } of levels)
+      for (const { instruction } of obstaclesInLevel(tiles, theme))
+        expect(fr[instruction], `level ${id}: ${instruction}`).toBeTruthy();
   });
 
   // Three full games per level need headroom on slower Docker workers.

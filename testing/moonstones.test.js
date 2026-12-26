@@ -12,6 +12,7 @@ import { createLocalIntegrityPlugin } from '../src/services/localIntegrity';
 import { advanceMoonstoneProduction, MOONSTONE_ECONOMY } from '../src/data/moonstones';
 import { priceCurrency, currencyBalance, canAffordPrice, payPrice } from '../src/data/townCurrency';
 import { AREA_BY_ID, landmarkOffer } from '../src/data/townLandmarks';
+import { SAVE_SCHEMA_VERSION } from '../src/data/saveFormat';
 import { createSaveFile, parseSaveFile } from '../src/services/saveTransfer';
 
 let values;
@@ -47,7 +48,7 @@ it('credits old keepsakes exactly once, including after selling and export/impor
   campaign.importSave(createSaveFile(campaign.profile()));
   campaign.reloadLocal();
   expect(campaign.town).toMatchObject({ moonstones: 1, moonstonesEarned: 5 });
-  expect(parseSaveFile(campaign.exportSave()).schemaVersion).toBe(5);
+  expect(parseSaveFile(campaign.exportSave()).schemaVersion).toBe(SAVE_SCHEMA_VERSION);
 });
 it('fallback for empty saves and malformed modern balances is bounded', () => {
   expect(normalizeTown()).toMatchObject({ moonstones: 0, moonstonesEarned: 0 });

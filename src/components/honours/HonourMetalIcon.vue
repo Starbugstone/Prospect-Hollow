@@ -11,16 +11,10 @@
   </svg>
 </template>
 <script setup>
-import { outline } from './honourDisplay';
-// A metal's outline repeats its badge frame: round bronze, hexagon silver, rosette gold
-// octagon diamond and eight-pointed starlight. `open` draws it unfilled, as for a rank not yet earned.
+import { METAL_ICON_SHAPES as SHAPES } from './honourDisplay';
+// A metal's outline repeats its badge frame: round bronze, hexagon silver, rosette gold,
+// octagon diamond and a four-pointed star for starlight. `open` draws it unfilled, as for a rank not yet earned.
 defineProps({ metal: { type: String, default: 'bronze' }, open: Boolean });
-const SHAPES = {
-  silver: outline(6, 46),
-  gold: outline(16, 49, 26),
-  diamond: outline(8, 46, 46, -67.5),
-  starlight: outline(16, 50, 29),
-};
 </script>
 <style>
 .honour-metal-icon {

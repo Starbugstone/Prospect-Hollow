@@ -26,6 +26,7 @@ import { problemFrench, setLocale } from '../src/i18n';
 import { frenchText as fr } from '../scripts/eslint-french-text.js';
 import { useCampaignStore } from '../src/stores/campaignStore';
 import { useSettingsStore } from '../src/stores/settingsStore';
+import { METAL_ICON_SHAPES } from '../src/components/honours/honourDisplay';
 import HonourBadge from '../src/components/honours/HonourBadge.vue';
 import HonourCardRow from '../src/components/honours/HonourCardRow.vue';
 import HonourCollectionList from '../src/components/honours/HonourCollectionList.vue';
@@ -816,6 +817,38 @@ describe('Visiting a town’s honours', () => {
     const html = await render(HonourCardRow, { honours });
     expect(html).toContain('aria-label="Showcase: Score Ace · Silver"');
     expect(html).toContain('2 honours');
+  });
+});
+
+describe('Small rank icons', () => {
+  it('gives every metal a shape of its own at 9 px', () => {
+    // Points, and how far the notches between them cut in: gold and starlight are both stars.
+    const shape = (points) => {
+      const radii = points
+        .split(' ')
+        .map((point) => point.split(',').map(Number))
+        .map(([x, y]) => Math.hypot(x - 50, y - 50));
+      const outer = Math.max(...radii);
+      const tips = radii.filter((radius) => radius > outer - 1).length;
+      return { tips, notch: 1 - Math.min(...radii) / outer };
+    };
+    const shapes = Object.entries(METAL_ICON_SHAPES).map(([metal, points]) => ({
+      metal,
+      ...shape(points),
+    }));
+    expect(shapes.map(({ metal }) => metal)).toEqual(RANK_METALS.filter((id) => id !== 'bronze'));
+    for (const a of shapes)
+      for (const b of shapes)
+        if (a.metal !== b.metal)
+          expect(
+            a.tips !== b.tips || Math.abs(a.notch - b.notch) > 0.3,
+            `${a.metal} and ${b.metal}`,
+          ).toBe(true);
+    const [gold, starlight] = ['gold', 'starlight'].map((id) =>
+      shapes.find(({ metal }) => metal === id),
+    );
+    expect(starlight.tips).toBeLessThanOrEqual(gold.tips / 2);
+    expect(starlight.notch - gold.notch).toBeGreaterThan(0.15);
   });
 });
 

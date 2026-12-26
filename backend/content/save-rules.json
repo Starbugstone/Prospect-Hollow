@@ -1,11 +1,12 @@
 {
   "version": 1,
-  "profileSchemaVersion": 5,
+  "profileSchemaVersion": 6,
   "supportedSchemaVersions": [
     2,
     3,
     4,
-    5
+    5,
+    6
   ],
   "maxSafeInteger": 9007199254740991,
   "levelCount": 690,
@@ -59210,8 +59211,8 @@
     "612": {
       "id": 612,
       "chapterIndex": 101,
-      "chestTarget": 53500,
-      "starScoreTarget": 68000,
+      "chestTarget": 49500,
+      "starScoreTarget": 62800,
       "speedTargetMs": 159000,
       "miningMultiplier": 102,
       "chestCoins": {
@@ -59849,7 +59850,7 @@
       "id": 650,
       "chapterIndex": 108,
       "chestTarget": 37000,
-      "starScoreTarget": 47800,
+      "starScoreTarget": 47000,
       "speedTargetMs": 81000,
       "miningMultiplier": 109,
       "chestCoins": {
@@ -59955,8 +59956,8 @@
     "656": {
       "id": 656,
       "chapterIndex": 109,
-      "chestTarget": 29500,
-      "starScoreTarget": 38600,
+      "chestTarget": 36000,
+      "starScoreTarget": 46600,
       "speedTargetMs": 175000,
       "miningMultiplier": 110,
       "chestCoins": {
@@ -59972,8 +59973,8 @@
     "657": {
       "id": 657,
       "chapterIndex": 109,
-      "chestTarget": 35000,
-      "starScoreTarget": 44600,
+      "chestTarget": 32500,
+      "starScoreTarget": 41000,
       "speedTargetMs": 166000,
       "miningMultiplier": 110,
       "chestCoins": {
@@ -60026,8 +60027,8 @@
     "660": {
       "id": 660,
       "chapterIndex": 109,
-      "chestTarget": 68000,
-      "starScoreTarget": 85600,
+      "chestTarget": 70000,
+      "starScoreTarget": 88200,
       "speedTargetMs": 159000,
       "miningMultiplier": 110,
       "chestCoins": {
@@ -60391,9 +60392,9 @@
     "681": {
       "id": 681,
       "chapterIndex": 113,
-      "chestTarget": 46500,
-      "starScoreTarget": 60800,
-      "speedTargetMs": 124000,
+      "chestTarget": 39000,
+      "starScoreTarget": 48600,
+      "speedTargetMs": 122000,
       "miningMultiplier": 114,
       "chestCoins": {
         "1": 57000,
@@ -60408,8 +60409,8 @@
     "682": {
       "id": 682,
       "chapterIndex": 113,
-      "chestTarget": 43000,
-      "starScoreTarget": 55400,
+      "chestTarget": 49500,
+      "starScoreTarget": 62400,
       "speedTargetMs": 149000,
       "miningMultiplier": 114,
       "chestCoins": {
@@ -60459,8 +60460,8 @@
     "685": {
       "id": 685,
       "chapterIndex": 114,
-      "chestTarget": 63000,
-      "starScoreTarget": 79000,
+      "chestTarget": 61500,
+      "starScoreTarget": 77000,
       "speedTargetMs": 93000,
       "miningMultiplier": 115,
       "chestCoins": {
@@ -62328,7 +62329,7 @@
     "progressionVersion": 2
   },
   "defaultProfile": {
-    "schemaVersion": 5,
+    "schemaVersion": 6,
     "records": {},
     "continuousRecords": {},
     "powers": [
@@ -62756,5 +62757,5 @@
       "seenGeneration": 10
     }
   },
-  "contentDigest": "f2c8a2b79d8c68606c6221af344498d0e70d1a737c68cb2d90fb4bc8bf4aca3a"
+  "contentDigest": "a7a2d0e4c9c9999d9c9fa61ff027f354dc4abceb405d47b4bdeb7ade2df00d93"
 }

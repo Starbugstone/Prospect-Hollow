@@ -62,6 +62,8 @@ const pearl = {
   exitTexture: 'tile-pearl-exit',
   art: '/art/obstacles/pearl.svg',
   instruction:
+    'Pearls fall with gravity, down or up. Clear the gems ahead of a pearl so it travels to a basket. Swap a bonus gem with a pearl to fire it in the pearl’s place. Pearls cannot be destroyed.',
+  slopeInstruction:
     'Clear below the pearls. They roll inward along the marked slopes to one basket. Make bonus gems in the wide upper chamber and blast the gate at the narrow bottom to open the exit. Swap a bonus gem with a pearl to fire it in the pearl’s place.',
 };
 const themes = {
@@ -621,6 +623,7 @@ const themes = {
   },
   'first-light': {
     style: palette('#17152b', '#4a4382', '#413b70', '#ffd8a8', '#6a5f8e', '#fffdf0'),
+    relic: pearl,
     decorations: [
       decoration(
         'M60 820L190 640 130 460 290 300 230 140M1380 840L1250 660 1310 480 1150 320 1210 160',

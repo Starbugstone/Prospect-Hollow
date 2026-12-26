@@ -4,7 +4,7 @@ const UPDATES = [
   {
     date: '2026-12-26',
     title: '84 new mine puzzles: the way to First light',
-    text: 'The campaign now reaches level 690. Fourteen new chapters pair the mechanics you know in new ways: an hourglass cavern you turn over, lanterns only a spore burst can reach, color locks that wait for a changing gem, a sealed sky you fall up into and a path of eleven markers to finish. Your stars, honours and unlocked replays stay as they are. Moves stay unlimited.',
+    text: 'The campaign now reaches level 690. Fourteen new chapters pair the mechanics you know in new ways: an hourglass cavern you turn over, lanterns a spore burst reaches across solid rock, color locks that wait for a changing gem, a sealed sky you fall up into and a path of eleven markers to finish. Your stars and honours stay as they are. The museum still opens every replay; without it, replays return once you finish the new chapters. Moves stay unlimited.',
   },
   {
     date: '2026-11-17',

@@ -28,7 +28,7 @@ export const STARWAY_PLANS = [
         board: '.t...j./......./......./......./......./.11.22./t11.22j/......./.......',
         ice: 100,
         chestTarget: 40500,
-        tip: 'Each upper stamp prints beside its own fossil. A row that reaches towards the middle leaves its copy on the rock; one that hugs the wall falls short. Look at the facets to see which stamp prints where.',
+        tip: 'Each upper stamp prints beside its own fossil. A row that reaches towards the middle copies itself over the whole width of the rock; one that hugs the wall covers only half of it. Look at the facets to see which stamp prints where.',
       },
       {
         board: '...t.../......./..j..../......./.11.j../.11.22./..t.22./..33.../..33...',
@@ -52,15 +52,15 @@ export const STARWAY_PLANS = [
         tip: 'A quiet print: one fossil, one pair of stamps. Print a row across the rock and finish it with a bonus.',
       },
       {
-        board: '.t...j./......./......./11B.B22/11...22/..t.j../33.D.44/33...44/.......',
+        board: '.t...j./......./......./11B.B22/11t.j22/......./.33D44./.33.44./.......',
         fossilLayers: 1,
         ice: 60,
         orders: [
           ['ruby', 70],
           ['sapphire', 70],
         ],
-        chestTarget: 53500,
-        tip: 'Four fossils stand round two stamps. A row printed there cracks the upper beds from inside; a column reaches the lower ones. Break the gates with the same bonuses that open the last of the rock.',
+        chestTarget: 49500,
+        tip: 'Four fossils stand round two stamps. A row printed there cracks the upper beds from inside; a column reaches down to the lower ones. Break the gates with the same bonuses that open the last of the rock.',
       },
     ],
   },
@@ -152,7 +152,7 @@ export const STARWAY_PLANS = [
         ice: 0,
         orders: [['sapphire', 60]],
         chestTarget: 39500,
-        tip: 'Two sidings, two drop columns and two crystals on each. A row across the middle can touch both columns, but each crystal still needs three different colours of its own.',
+        tip: 'Two sidings, two drop columns and two crystals on each. A row across the middle can touch both columns, but each crystal has three sockets of its own to fill: three different colours, or a blast for any you are missing.',
       },
       {
         board: 'R..p.../......./s....../R..s.../......./s....../P....../_....../_..E...',
@@ -472,13 +472,13 @@ export const STARWAY_PLANS = [
         tip: 'Survey markers light in order, starting at the bottom. The stamps link the two ends of the trail: a match on one prints a blast at the other, and a print lights the next marker if it lands on or beside it.',
       },
       {
-        board: '..l..../.t...../......./l....../......l/......./.....t./....l../.......',
+        board: '......./.tl..../......./.l...../......./.....l./....lt./......./.......',
         survey: true,
         surveyOrder: [4, 3, 2, 1],
         ice: 0,
         orders: [['emerald', 55]],
         chestTarget: 37000,
-        tip: 'Four markers cross the cavern from corner to corner. The stamps stand one step away from the trail, so a print rarely lands on a marker itself: count one cell further when you aim it.',
+        tip: 'Four markers climb from the lower stamp to the upper one, and each lies in line with one of them. A row or column through one stamp lands its copy on a marker beside the other, so read the trail from the bottom and choose which end to press.',
       },
       {
         board: '.l...l./.t...j./......./..l.l../......./..l.l../......./.j...t./.l...l.',
@@ -537,17 +537,17 @@ export const STARWAY_PLANS = [
         tip: 'A crossgrain crystal needs one match across and one down. A print is a blast, and a blast seals one crack of either kind. Print a row from the upper stamp to reach the crystals below.',
       },
       {
-        board: '.t...../......./...i.../..iti../...i.../......./......./......./.......',
+        board: '......./.t...../...i.../..iti../...i.../......./......./......./.......',
         ice: 90,
-        chestTarget: 29500,
+        chestTarget: 36000,
         tip: 'The lower stamp stands inside a cross of four crystals. A row printed there reaches the two at its sides; a column reaches the ones above and below. Finish each crystal with a match in the missing direction.',
       },
       {
-        board: '.t...j./......./......./i.j.t.i/......./i.....i/......./..i.i../.......',
+        board: '.t...j./......./......./i.j.t.i/......./..i.i../......./.i...i./.......',
         ice: 75,
         orders: [['sapphire', 45]],
-        chestTarget: 35000,
-        tip: 'Crystals on the walls are easy to match down and hard to match across. Let the prints seal them from the side, and use rows of your own for the pair on the floor.',
+        chestTarget: 32500,
+        tip: 'Crystals on the walls are easy to match down and hard to match across. A row through an upper stamp seals one from the side, and a column through it reaches the crystal under its partner. The pair on the floor is yours alone.',
       },
       {
         board: 't.....j/......./.iBiBi./......./...t.../......./.iDiDi./...j.../.......',
@@ -566,14 +566,14 @@ export const STARWAY_PLANS = [
         tip: 'Two crystals and one light press. Seal a crack with the print, then finish by hand.',
       },
       {
-        board: '.t.i.j./......./i..i..i/......./.j.D.t./......./i..i..i/......./.i...i.',
+        board: '.t.i.j./......./.i.i.i./......./.j.D.t./......./.i.i.i./......./.i...i.',
         ice: 60,
         orders: [
           ['ruby', 100],
           ['sapphire', 100],
         ],
-        chestTarget: 68000,
-        tip: 'Nine crystals turn round one thick gate. Each press works once, so save it for a wall crystal that needs a crack sealed from the side, and let crosses take whole rows of the rest.',
+        chestTarget: 70000,
+        tip: 'Nine crystals turn round one thick gate. A column through one stamp prints along its partner’s column, so save each press for a crystal that still needs a crack sealed, and let crosses take whole rows of the rest.',
       },
     ],
   },
@@ -618,7 +618,7 @@ export const STARWAY_PLANS = [
           ['emerald', 60],
         ],
         chestTarget: 45500,
-        tip: 'Two thick knots, each in a ring of crystals. Matches rarely reach the middle of a ring; a bomb there cuts into the knot and gives white light to every crystal round it.',
+        tip: 'Two thick knots, each in a ring of crystals. Matches rarely reach the middle of a ring. A bomb beside the knot cuts into it and gives white light to the crystals within its reach; one from each side covers the whole ring.',
       },
       {
         board: '......./......./...s.../..KkK../...s.../......./......./......./.......',
@@ -752,7 +752,7 @@ export const STARWAY_PLANS = [
         ice: 0,
         orders: [['ruby', 55]],
         chestTarget: 30500,
-        tip: 'Two islands and a lantern in the open. The floor brazier’s cross turns at the prisms and finds the lower island; the upper one lies off every diagonal and answers only to a blast along its own row or column.',
+        tip: 'Two islands and a lantern in the open. The floor brazier’s cross turns at the prisms and finds the lower island. The upper one lies off every diagonal: reach it along its own column, or with a blast in its row or close by.',
       },
       {
         board: 'L..o..L/......./..._.../.D_l_D./..._.../.._l_../..._.../......./L..o..L',
@@ -785,7 +785,7 @@ export const STARWAY_PLANS = [
           ['sapphire', 65],
         ],
         chestTarget: 37000,
-        tip: 'Four braziers, four prisms, two islands and two lanterns in the open. Decide what each cross is for before it is ready: a beam that turns, a row that lights an island, or a thick gate.',
+        tip: 'Four braziers, four prisms, two lanterns tucked into the rock and two in the open. Decide what each cross is for before it is ready: a beam that turns, a row that lights a lantern, or a thick gate.',
       },
     ],
   },
@@ -818,23 +818,23 @@ export const STARWAY_PLANS = [
         ice: 0,
         orders: [['emerald', 55]],
         chestTarget: 53500,
-        tip: 'Three pearls and a stair of phase seals. Matches that wear down a seal also clear the shaft beside it, so follow each pearl down and use the seal next to it.',
+        tip: 'Three pearls and a stair of phase seals. A row through a seal wears it down and clears the shaft beside it in the same move, so follow each pearl down and use the seal next to it.',
       },
       {
         board:
-          '.R...R./......./......./......./......./WYW_.../..._.z./..._www/.z._.../..._.../.E._.E.',
+          '.R...R./......./......./......./......./WWW_.../..._.../..._www/.z._.../..._.../.E._.E.',
         chambers: [
           { id: 'a', rows: [6, 10], cols: [0, 2] },
           { id: 'b', rows: [8, 10], cols: [4, 6] },
         ],
         ice: 0,
         orders: [['ruby', 55]],
-        chestTarget: 46500,
-        tip: 'Two stairs lead down side by side. The left door is thick but stands close to the wide room; the right one is thin and lies deeper. Each pearl needs its own stair, and a phase seal waits on both.',
+        chestTarget: 39000,
+        tip: 'Two stairs lead down side by side. The left door stands close to the wide room; the right one lies deeper. Each pearl needs its own stair, and a phase seal waits below the left door.',
       },
       {
         board:
-          '.R.R.R./......./......./......./......./_wwwww_/.Z...Z./......./_wwwww_/......./.E.E.E.',
+          '.R.R.R./......./......./......./......./_WWWWW_/.Z...Z./......./_wwwww_/......./.E.E.E.',
         chambers: [
           { id: 'a', rows: [6, 7] },
           { id: 'b', rows: [9, 10] },
@@ -844,7 +844,7 @@ export const STARWAY_PLANS = [
           ['ruby', 55],
           ['sapphire', 55],
         ],
-        chestTarget: 43000,
+        chestTarget: 49500,
         tip: 'Three landings with a sealed floor between each. The pearls wait on the first until you break through, and again on the second. Save a bonus for the lower floor while the pearls are still falling.',
       },
       {
@@ -888,11 +888,11 @@ export const STARWAY_PLANS = [
     levels: [
       {
         board:
-          'l..s..l/......./.t...j./......./..s.s../......./.j...t./......./...l.../......./l.....l',
+          '.l.s.l./......./.t...j./......./.s...s./......./.j...t./......./.l...l./......./...l...',
         ice: 0,
         orders: [['sapphire', 90]],
-        chestTarget: 63000,
-        tip: 'Lanterns, stamps and chord crystals share one deep cavern. A print lights a lantern it lands on and adds white light to a crystal, so look across the board before you spend a stamp.',
+        chestTarget: 61500,
+        tip: 'Lanterns, stamps and chord crystals share one deep cavern. A column through a stamp prints beside its partner: it lights a lantern it lands on and adds white light to a crystal, so look across the board before you spend a stamp.',
       },
       {
         board:

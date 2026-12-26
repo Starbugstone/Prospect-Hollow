@@ -293,19 +293,22 @@ function buildExpansionLevel(id, spec, trial) {
   // A route chamber is one of several ways in: its wall counts toward no goal, so the
   // player may break it or leave it standing.
   for (const {
-    id = 'a',
+    id: chamber = 'a',
     rows: [first, last],
     cols: [left, right] = [0, cols - 1],
     route = false,
   } of spec.chambers ?? []) {
+    // Without a wall the chamber would open on the first move.
+    if (!tiles.some((tile) => tile.waist === chamber))
+      throw new Error(`Level ${id}: chamber ${chamber} has no wall of its own`);
     for (let index = first * cols; index < (last + 1) * cols; index++) {
       const tile = tiles[index];
       if (index % cols < left || index % cols > right) continue;
-      if (!tile || tile.type === 'void' || tile.waist === id) continue;
-      Object.assign(tile, { sealed: true, chamber: id });
+      if (!tile || tile.type === 'void' || tile.waist === chamber) continue;
+      Object.assign(tile, { sealed: true, chamber });
       layout.blockedCells.push(cellAt(index));
     }
-    if (route) for (const tile of tiles) if (tile.waist === id) tile.routeWall = true;
+    if (route) for (const tile of tiles) if (tile.waist === chamber) tile.routeWall = true;
   }
   // Portal pads fill their cells. A gem falling into the entrance pad (`from`) drops
   // out of the exit pad (`to`) at the top of the board, into the cell below it.

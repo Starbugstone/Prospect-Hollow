@@ -246,6 +246,8 @@ export const OBSTACLES = [
     art: '/art/obstacles/floatstone.svg',
     instruction:
       'Floatstones rise. Clear the gems directly above one and it floats up into the gap while other gems sink past it. Bring each one to a sky hatch on the top row. Swap a bonus gem with a floatstone to fire it in its place.',
+    turnedInstruction:
+      'Floatstones go against gravity: they rise where gems fall down and sink where gems fall up. Clear the gems ahead of one and bring it to a hatch. Swap a bonus gem with a floatstone to fire it in its place.',
     present: (tile) => tile.floatStart === true,
   },
   // Themes reskin the relic (pearls); the default appearance holds the shared text.
@@ -262,6 +264,13 @@ export const unseenObstacles = (obstacles, seen) =>
         ? { ...obstacle, updated: true }
         : obstacle,
     );
+// Some guides depend on the board: slopes roll pearls inward, and gravity that points up or can
+// turn over reverses floatstones.
+const boardInstruction = (obstacle, tiles) =>
+  (tiles.some((tile) => tile?.flowTo != null) && obstacle.slopeInstruction) ||
+  (tiles.some((tile) => tile?.fall === 'up' || tile?.gravitySwitch) &&
+    obstacle.turnedInstruction) ||
+  obstacle.instruction;
 export const obstaclesInLevel = (tiles, theme) =>
   OBSTACLES.filter((obstacle) => tiles.some((tile) => tile && obstacle.present(tile))).map(
     (obstacle) => {
@@ -269,6 +278,7 @@ export const obstaclesInLevel = (tiles, theme) =>
         obstacle.id === 'relic'
           ? mineRelicAppearance(theme)
           : mineSignalAppearance(theme, obstacle.id === 'charge-core' ? 'core' : obstacle.id);
-      return skin ? { ...obstacle, ...skin } : obstacle;
+      const shown = { ...obstacle, ...skin };
+      return { ...shown, instruction: boardInstruction(shown, tiles) };
     },
   );

@@ -4,7 +4,7 @@
     {
       "name": "victory after 175 moves and an expired speed target",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000001",
@@ -401,7 +401,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000001",
@@ -851,7 +851,7 @@
     {
       "name": "run start saved while the puzzle is active",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000007",
@@ -1248,7 +1248,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000007",
@@ -1656,7 +1656,7 @@
     {
       "name": "chosen chest reward and victory shop refresh",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000011",
@@ -2053,7 +2053,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000011",
@@ -2502,7 +2502,7 @@
     {
       "name": "reload settles a full-bag forced coin chest without changing its pity counter",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000017",
@@ -2899,7 +2899,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000017",
@@ -3348,7 +3348,7 @@
     {
       "name": "shop purchase uses its real price and inventory quantity",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000024",
@@ -3745,7 +3745,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000024",
@@ -4153,7 +4153,7 @@
     {
       "name": "first free building and a paid construction purchase",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000028",
@@ -4550,7 +4550,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000028",
@@ -5004,7 +5004,7 @@
     {
       "name": "finish ready normal construction",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000035",
@@ -5401,7 +5401,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000035",
@@ -5817,7 +5817,7 @@
     {
       "name": "builder hammer finishes a new stage",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000039",
@@ -6214,7 +6214,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000039",
@@ -6630,7 +6630,7 @@
     {
       "name": "finishing the last starter-project building grants a builder hammer",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000043",
@@ -7027,7 +7027,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000043",
@@ -7443,7 +7443,7 @@
     {
       "name": "a hammer that finishes a starter project is paid back",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000047",
@@ -7840,7 +7840,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000047",
@@ -8256,7 +8256,7 @@
     {
       "name": "a starter project pays its hammer past the hammer limit",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000051",
@@ -8653,7 +8653,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000051",
@@ -9069,7 +9069,7 @@
     {
       "name": "modernization purchase uses its era price",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000055",
@@ -9468,7 +9468,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000055",
@@ -9915,7 +9915,7 @@
     {
       "name": "finish ready modernization keeps functional services",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000060",
@@ -10326,7 +10326,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000060",
@@ -10762,7 +10762,7 @@
     {
       "name": "forge collection grants one TNT",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000065",
@@ -11159,7 +11159,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000065",
@@ -11571,7 +11571,7 @@
     {
       "name": "moonstones production, collection and sale",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000069",
@@ -12008,7 +12008,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000069",
@@ -14274,7 +14274,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000145",
@@ -15621,7 +15621,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000173",
@@ -16656,7 +16656,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000185",
@@ -17533,7 +17533,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000189",
@@ -18498,7 +18498,7 @@
     {
       "name": "continuous moonstone lifetime allowance, duplicate settlement and retry",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000220",
@@ -18929,7 +18929,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000220",
@@ -19433,7 +19433,7 @@
     {
       "name": "continuous full workshop keeps crediting gems across collection in the same run",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000229",
@@ -19864,7 +19864,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000229",
@@ -20364,7 +20364,7 @@
     {
       "name": "Moon construction grants one moonstone once",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000237",
@@ -20791,7 +20791,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000237",
@@ -21253,7 +21253,7 @@
     {
       "name": "saloon collection preserves four offline hours",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000242",
@@ -21650,7 +21650,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000242",
@@ -22062,7 +22062,7 @@
     {
       "name": "visitor reserve collection and a VIP purchase",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000246",
@@ -22459,7 +22459,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000246",
@@ -22878,7 +22878,7 @@
     {
       "name": "VIP purchase at chapter 91",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000251",
@@ -23275,7 +23275,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000251",
@@ -23688,7 +23688,7 @@
     {
       "name": "first victory on level 547 after a finished 546-level campaign",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000255",
@@ -24632,7 +24632,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000255",
@@ -25629,7 +25629,7 @@
     {
       "name": "coin chest on level 606, the last of chapter 101",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000261",
@@ -26645,7 +26645,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000261",
@@ -27720,7 +27720,7 @@
     {
       "name": "first victory on level 607 after a finished 606-level campaign",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000267",
@@ -28743,7 +28743,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000267",
@@ -29819,7 +29819,7 @@
     {
       "name": "coin chest on level 690, the last of chapter 115",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000273",
@@ -30937,7 +30937,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000273",
@@ -32109,7 +32109,7 @@
     {
       "name": "VIP purchase at chapter 101",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000279",
@@ -32525,7 +32525,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000279",
@@ -32957,7 +32957,7 @@
     {
       "name": "space helmet found once for its completed puzzle",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000283",
@@ -33363,7 +33363,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000283",
@@ -33780,7 +33780,7 @@
     {
       "name": "raid bell refund and ordinary raid acknowledgment",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000287",
@@ -34189,7 +34189,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000287",
@@ -34617,7 +34617,7 @@
     {
       "name": "protected raid bounty and rescheduling retain the seen receipt",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000292",
@@ -35026,7 +35026,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000292",
@@ -35459,7 +35459,7 @@
     {
       "name": "continuous mode grants its existing economic reward",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000298",
@@ -35856,7 +35856,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000298",
@@ -36292,7 +36292,7 @@
     {
       "name": "the first continuous score before ten jewels grants no coins",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000304",
@@ -36689,7 +36689,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000304",
@@ -37111,7 +37111,7 @@
     {
       "name": "continuous honours grow beyond the coin allowance without a victory",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000309",
@@ -37792,7 +37792,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000309",
@@ -38554,7 +38554,7 @@
     {
       "name": "era progression uses the shared next-era gate",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000315",
@@ -38951,7 +38951,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000315",
@@ -39367,7 +39367,7 @@
     {
       "name": "new cozy era plot uses the shared purchase lifecycle",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000319",
@@ -39767,7 +39767,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000319",
@@ -40203,7 +40203,7 @@
     {
       "name": "consuming a stored power records one deduction",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000324",
@@ -40600,7 +40600,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000324",
@@ -41008,7 +41008,7 @@
     {
       "name": "finishing the sheriff fully defends a waiting raid",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000328",
@@ -41417,7 +41417,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000328",
@@ -41857,7 +41857,7 @@
     {
       "name": "a continuous score without coins is followed by another run",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000332",
@@ -42254,7 +42254,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000332",
@@ -42682,7 +42682,7 @@
     {
       "name": "an older saloon starts its income once before collecting",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000338",
@@ -43079,7 +43079,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000338",
@@ -43497,7 +43497,7 @@
     {
       "name": "an era advance after the cloud saw the last transition pending",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000343",
@@ -43902,7 +43902,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000343",
@@ -44318,7 +44318,7 @@
     {
       "name": "offline Town Honours: claimed victories, a forge collection and a protected raid",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000347",
@@ -44782,7 +44782,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000347",
@@ -45372,7 +45372,7 @@
     {
       "name": "optional landmark meadow: construction and upgrades",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000357",
@@ -45773,7 +45773,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000357",
@@ -46575,7 +46575,7 @@
     {
       "name": "optional landmark monument: construction and upgrades",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000380",
@@ -46976,7 +46976,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000380",
@@ -47544,7 +47544,7 @@
     {
       "name": "optional landmark motor-court: construction and upgrades",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000391",
@@ -47945,7 +47945,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000391",
@@ -48747,7 +48747,7 @@
     {
       "name": "optional landmark arts-court: construction and upgrades",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000414",
@@ -49148,7 +49148,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000414",
@@ -49950,7 +49950,7 @@
     {
       "name": "optional landmark horizon: construction and upgrades",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000437",
@@ -50351,7 +50351,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000437",
@@ -51153,7 +51153,7 @@
     {
       "name": "optional landmark light-court: construction and upgrades",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000460",
@@ -51554,7 +51554,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000460",
@@ -52356,7 +52356,7 @@
     {
       "name": "optional landmark stargazer-lawn: construction and upgrades",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000483",
@@ -52757,7 +52757,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000483",
@@ -53559,7 +53559,7 @@
     {
       "name": "optional landmark homecoming-green: construction and upgrades",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000506",
@@ -53990,7 +53990,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000506",
@@ -54822,7 +54822,7 @@
     {
       "name": "optional landmark earthrise-plaza: construction and upgrades",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000529",
@@ -55253,7 +55253,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000529",
@@ -56085,7 +56085,7 @@
     {
       "name": "optional landmark moonstone-garden: construction and upgrades",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000552",
@@ -56534,7 +56534,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000552",
@@ -57384,7 +57384,7 @@
     {
       "name": "optional landmark moonstone-garden: version-2 foundation then current upgrades",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000575",
@@ -57833,7 +57833,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000575",
@@ -58683,7 +58683,7 @@
     {
       "name": "optional landmark moonrock-court: construction and upgrades",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000598",
@@ -59132,7 +59132,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000598",
@@ -59982,7 +59982,7 @@
     {
       "name": "optional landmark moonrock-court: version-2 foundation then current upgrades",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000621",
@@ -60431,7 +60431,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000621",
@@ -61281,7 +61281,7 @@
     {
       "name": "optional landmark earthlight-conservatory: construction and upgrades",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000644",
@@ -61712,7 +61712,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000644",
@@ -62544,7 +62544,7 @@
     {
       "name": "optional landmark homecoming-commons: construction and upgrades",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000667",
@@ -62975,7 +62975,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000667",
@@ -63807,7 +63807,7 @@
     {
       "name": "optional landmark voyagers-court: construction and upgrades",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000690",
@@ -64274,7 +64274,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000690",
@@ -65136,7 +65136,7 @@
     {
       "name": "optional landmark hollowborn-square: construction and upgrades",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000713",
@@ -65603,7 +65603,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000713",
@@ -66465,7 +66465,7 @@
     {
       "name": "optional landmark hollowborn-square: version-2 foundation then current upgrades",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000736",
@@ -66932,7 +66932,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000736",
@@ -67794,7 +67794,7 @@
     {
       "name": "optional landmark willowkin-glade: construction and upgrades",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000759",
@@ -68225,7 +68225,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000759",
@@ -69081,7 +69081,7 @@
     {
       "name": "optional landmark schoolyard-court: construction and upgrades",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000783",
@@ -69530,7 +69530,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000783",
@@ -70374,7 +70374,7 @@
     {
       "name": "optional landmark crew-yard: construction and upgrades",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000806",
@@ -70823,7 +70823,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000806",
@@ -71667,7 +71667,7 @@
     {
       "name": "VIP purchase at a New Hollow shop",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000829",
@@ -72098,7 +72098,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000829",
@@ -72545,7 +72545,7 @@
     {
       "name": "unlimited workshop and forge production with partial TNT collection",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000833",
@@ -72976,7 +72976,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000833",
@@ -75309,7 +75309,7 @@
     {
       "name": "continuous gems before workshop construction never become production",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000945",
@@ -75736,7 +75736,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000945",
@@ -76246,7 +76246,7 @@
     {
       "name": "every commission sponsored, the Willowkin Glade opened from the Moon",
       "before": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000954",
@@ -76695,7 +76695,7 @@
         }
       },
       "after": {
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "integrity": {
           "version": 1,
           "epoch": "00000000-0000-4000-8000-000000000954",
