@@ -3,6 +3,11 @@
 const UPDATES = [
   {
     date: '2026-12-26',
+    title: 'Two new eras: a ship, and what it brings home',
+    text: 'The Moon’s story continues after The Quiet Signal. In The Starward Passage a harbour of copper ribs and gold sails grows east of the crater, and New Hollow builds The Wayfarer to follow the stone’s star map. In The Returning Spring it comes home towing a garden, and Glasswater Vale fills with terraces, glass and green round one very old seed. Fifteen buildings, two moonstone monument sites, three new scenes, new letters and honours. Both eras open one after the other once The Quiet Signal is complete, and everything you built stays.',
+  },
+  {
+    date: '2026-12-26',
     title: 'Starbridges and 84 new mine puzzles',
     text: 'The campaign now reaches level 690, with a new mechanic: starbridges. Match beside two linked rings to charge them, and a bridge of light opens across solid rock. Then send gems, bonuses, pearls and floatstones over it, whenever you like. Bridges return in later chapters, down three landings, to islands too small for a match and in the finale. The other new chapters mix what you know: an hourglass cavern you turn over, color locks that wait for a changing gem and a sealed sky you fall up into. Your stars and honours stay as they are. The museum still opens every replay; without it, replays return once you finish the new chapters. Moves stay unlimited.',
   },

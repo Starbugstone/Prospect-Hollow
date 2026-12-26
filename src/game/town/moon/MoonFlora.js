@@ -235,8 +235,8 @@ function compassInlay() {
       const flank = [side * width, 0, inner + 1.1];
       const corners = [
         [0, 0, inner],
-        side > 0 ? flank : [0, 0, outer],
         side > 0 ? [0, 0, outer] : flank,
+        side > 0 ? flank : [0, 0, outer],
       ];
       shape.setAttribute('position', new THREE.Float32BufferAttribute(corners.flat(), 3));
       shape.setAttribute(
@@ -262,12 +262,7 @@ function compassInlay() {
   }
   const mesh = new THREE.Mesh(
     mergeGeometries(parts),
-    new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      roughness: 0.55,
-      metalness: 0.2,
-      side: THREE.DoubleSide,
-    }),
+    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }),
   );
   parts.forEach((part) => part.dispose());
   mesh.name = 'Harbour compass';

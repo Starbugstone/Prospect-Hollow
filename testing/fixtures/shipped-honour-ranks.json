@@ -3080,5 +3080,126 @@
       "modes": ["normal", "continuous"]
     },
     "version": 2
+  },
+  "starward-passage-bronze": {
+    "goal": 1,
+    "measure": {
+      "kind": "buildingLevels",
+      "settlement": "moon",
+      "buildings": [
+        "chartHouse",
+        "condenserField",
+        "provisionGardens",
+        "sailLoft",
+        "navigatorsRow",
+        "kiteObservatory",
+        "departureBerth"
+      ]
+    },
+    "version": 1
+  },
+  "starward-passage-silver": {
+    "goal": 9,
+    "measure": {
+      "kind": "buildingLevels",
+      "settlement": "moon",
+      "buildings": [
+        "chartHouse",
+        "condenserField",
+        "provisionGardens",
+        "sailLoft",
+        "navigatorsRow",
+        "kiteObservatory",
+        "departureBerth"
+      ]
+    },
+    "version": 1
+  },
+  "starward-passage-gold": {
+    "goal": 18,
+    "measure": {
+      "kind": "buildingLevels",
+      "settlement": "moon",
+      "buildings": [
+        "chartHouse",
+        "condenserField",
+        "provisionGardens",
+        "sailLoft",
+        "navigatorsRow",
+        "kiteObservatory",
+        "departureBerth"
+      ]
+    },
+    "version": 1
+  },
+  "returning-spring-bronze": {
+    "goal": 1,
+    "measure": {
+      "kind": "buildingLevels",
+      "settlement": "moon",
+      "buildings": [
+        "receivingDock",
+        "mistTerraces",
+        "seedKitchen",
+        "seedArchive",
+        "graftingHall",
+        "gardenHomes",
+        "fireflyWalk",
+        "firstGrove"
+      ]
+    },
+    "version": 1
+  },
+  "returning-spring-silver": {
+    "goal": 12,
+    "measure": {
+      "kind": "buildingLevels",
+      "settlement": "moon",
+      "buildings": [
+        "receivingDock",
+        "mistTerraces",
+        "seedKitchen",
+        "seedArchive",
+        "graftingHall",
+        "gardenHomes",
+        "fireflyWalk",
+        "firstGrove"
+      ]
+    },
+    "version": 1
+  },
+  "returning-spring-gold": {
+    "goal": 21,
+    "measure": {
+      "kind": "buildingLevels",
+      "settlement": "moon",
+      "buildings": [
+        "receivingDock",
+        "mistTerraces",
+        "seedKitchen",
+        "seedArchive",
+        "graftingHall",
+        "gardenHomes",
+        "fireflyWalk",
+        "firstGrove"
+      ]
+    },
+    "version": 1
+  },
+  "two-horizons-bronze": {
+    "goal": 1,
+    "measure": {
+      "kind": "landmarks",
+      "areas": ["mariners-reach", "garden-of-departures"]
+    },
+    "version": 1
+  },
+  "two-horizons-silver": {
+    "goal": 2,
+    "measure": {
+      "kind": "landmarks",
+      "areas": ["mariners-reach", "garden-of-departures"]
+    },
+    "version": 1
   }
 }

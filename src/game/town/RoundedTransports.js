@@ -63,7 +63,7 @@ const SAUCER_TRAITS = {
   },
   // The Starward Passage: a gold sail raked back from the dome, on a copper spar.
   'gold-sail'(d, g, c, top) {
-    pod(d, g, [0.04, 0.62, 0.36], [0, top - 0.05, -0.95], c.traitColor).rotation.x = -0.5;
+    pod(d, g, [0.04, 0.46, 0.4], [0, top - 0.16, -0.95], c.traitColor).rotation.x = -0.5;
     pod(d, g, [0.06, 0.07, 0.62], [0, top - 0.42, -0.95], c.rim);
   },
   // The Returning Spring: a ring of green at the dome's foot and a seed lamp on top.

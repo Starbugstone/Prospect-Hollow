@@ -312,7 +312,7 @@ export class WayfarerHomecoming extends Milestone {
     const sail = flight([
       [0, -6, 27, -158],
       [4.6, 26, 19, -138],
-      [7.4, -16, 21, -96],
+      [7.2, -26, 17, -88],
       [9.4, berth.x + 17, 14, berth.z - 17],
       [11.6, mooring.x, mooring.y, mooring.z],
     ]);
@@ -366,14 +366,14 @@ export class WayfarerHomecoming extends Milestone {
       },
       {
         at: 16.4,
-        eye: V(berth.x - 11, 6.4, berth.z + 13),
-        focus: V(berth.x, 3.6, berth.z),
+        eye: V(berth.x - 13, 5.6, berth.z + 15.5),
+        focus: V(berth.x, 5, berth.z),
         portrait: 1.35,
       },
       {
         at: 22,
-        eye: V(berth.x - 5, 5.6, berth.z + 13.5),
-        focus: V(berth.x, 3.4, berth.z),
+        eye: V(berth.x - 8, 4.2, berth.z + 18),
+        focus: V(berth.x, 5.6, berth.z),
         portrait: 1.45,
       },
     ]);

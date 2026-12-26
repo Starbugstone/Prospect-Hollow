@@ -1,3 +1,4 @@
+import { CylinderGeometry } from 'three';
 import {
   MOON_PALETTE as p,
   SPRING_AMBER as AMBER,
@@ -13,6 +14,7 @@ import {
   litWindow,
   module,
   moves,
+  vaultArch,
   willowkinTree,
 } from './moonKit';
 import { GROUND, glassVault, orchardTree, planter } from './moonRising';
@@ -42,8 +44,8 @@ function branch(d, g, [x, y, z], turn, height, reach, tip = p.light) {
   }
 }
 /** A garden bed: a low kerb with rows of leaves. */
-function bed(d, g, x, z, w, dep, rows = 3) {
-  d.box(g, w, 0.18, dep, x, GROUND + 0.09, z, p.timber).name = 'Garden bed';
+function bed(d, g, x, z, w, dep, rows = 3, kerb = p.timber) {
+  d.box(g, w, 0.18, dep, x, GROUND + 0.09, z, kerb).name = 'Garden bed';
   for (let n = 0; n < rows; n++)
     d.ball(
       g,
@@ -173,6 +175,94 @@ export function driftingNursery(d, parent, open = false) {
   return nursery;
 }
 
+// The Mist terraces' three steps, front to back.
+const TERRACES = Object.freeze(
+  [
+    { width: 6.6, depth: 1.35, top: GROUND + 0.7, z: 0.6 },
+    { width: 5.8, depth: 1.35, top: GROUND + 1.75, z: -0.75 },
+    { width: 4.8, depth: 2.5, top: GROUND + 2.8, z: -2.65 },
+  ].map(Object.freeze),
+);
+/** A glass vault over one side of a step, on silver arches. */
+function terraceVault(d, g, x, y, z, length, height) {
+  const arch = vaultArch(d);
+  const half = 0.6;
+  // A half barrel along x, one unit long, high and half as wide.
+  d.geometries['moon-barrel-vault'] ??= new CylinderGeometry(
+    1,
+    1,
+    1,
+    10,
+    1,
+    false,
+    0,
+    Math.PI,
+  ).rotateZ(Math.PI / 2);
+  habitatGlass(d, d.mesh(g, 'moon-barrel-vault', [length, height, half], [x, y, z], p.glass));
+  for (const at of [-0.5, 0, 0.5])
+    d.mesh(g, arch, [0.06, height, half], [x + at * (length - 0.06), y, z], SILVER).name =
+      'Terrace arch';
+  d.rod(g, [x - length / 2, y + height, z], [x + length / 2, y + height, z], 0.03, SILVER);
+}
+// What grows on the two vaulted steps: low broad ferns, then slender spires in flower.
+const TERRACE_PLANTS = [
+  (d, g, x, y, z, length) => {
+    for (let n = 0; n < 5; n++)
+      d.ball(
+        g,
+        x + ((n + 0.5) / 5 - 0.5) * length * 0.9,
+        y + 0.2,
+        z + (n % 2 ? 0.16 : -0.14),
+        [0.32, 0.24 + (n % 2) * 0.12, 0.3],
+        p.green,
+        futureShape(d, 'leafy'),
+      ).name = 'Terrace fern';
+  },
+  (d, g, x, y, z, length) => {
+    for (let n = 0; n < 4; n++) {
+      const at = x + ((n + 0.5) / 4 - 0.5) * length * 0.88,
+        tall = 0.78 + (n % 2) * 0.24;
+      d.ball(g, at, y + tall / 2, z, [0.15, tall / 2, 0.15], p.green, 'rock').name =
+        'Terrace spire';
+      d.ball(g, at, y + tall, z, 0.09, p.flower, 'rock').name = 'Spire flower';
+    }
+  },
+];
+/** The top step: one broad tree under a dome it has nearly outgrown. */
+function terraceCrown(d, g, y, z) {
+  const r = 1.62;
+  d.mesh(g, 'cylinder', [r + 0.06, 0.3, r + 0.06], [0, y + 0.15, z], p.shell);
+  const shell = d.mesh(g, futureShape(d, 'dome'), [r, 2.15, r], [0, y + 0.3, z], p.glass);
+  habitatGlass(d, shell);
+  habitatRim(d, g, 0, y + 0.31, z, r + 0.08);
+  for (const turn of [0, Math.PI / 3, (2 * Math.PI) / 3]) {
+    let last = null;
+    for (let n = 0; n <= 8; n++) {
+      const a = (n / 8) * Math.PI,
+        reach = Math.cos(a) * r;
+      const point = [
+        Math.cos(turn) * reach,
+        y + 0.3 + Math.sin(a) * 2.16,
+        z + Math.sin(turn) * reach,
+      ];
+      if (last) d.rod(g, last, point, 0.035, SILVER);
+      last = point;
+    }
+  }
+  d.rod(g, [0, y + 0.3, z], [0, y + 1.5, z], 0.1, SILVER).name = 'Terrace tree trunk';
+  for (const [n, [x, up, dz, size]] of [
+    [-0.62, 1.25, 0.2, 0.62],
+    [0.6, 1.35, 0.1, 0.66],
+    [0, 1.3, -0.62, 0.62],
+    [0.02, 1.8, 0, 0.72],
+  ].entries()) {
+    d.ball(g, x, y + up, z + dz, [size, size * 0.6, size], p.green, futureShape(d, 'leafy')).name =
+      'Terrace tree crown';
+    d.ball(g, x * 1.2, y + up - 0.1, z + dz + 0.5, 0.1, n % 2 ? p.light : AMBER, 'rock').name =
+      'Terrace fruit';
+  }
+}
+
 export const SPRING_FORMS = {
   // The drifting nursery, brought down: a ring of glass rooms on silver stilts.
   receivingDock(d, g, level) {
@@ -209,74 +299,66 @@ export const SPRING_FORMS = {
       d.box(g, 1.4, 0.14, 0.36, -2.4, 0.42, 3.4, p.timber).name = 'Nursery bench';
     }
   },
-  // Water that climbs as mist and comes down the steps as rain.
+  // Three planted steps under glass, each its own small wood: low ferns, then slender spires,
+  // then one broad tree. Water climbs past them as mist and comes down the middle as a stair.
   mistTerraces(d, g, level) {
-    module(d, g, 0, 2.5, 1.3, 1.1, 1);
-    d.box(g, 1.4, 0.1, 1.2, 0, GROUND + 1.04, 2.5, AMBER);
-    // Three terraces, each a wide step with a pool and a green edge.
-    for (let n = 0; n < 3; n++) {
-      const y = GROUND + 0.35 + n * 0.55,
-        z = 0.6 - n * 1.35;
-      d.box(
-        g,
-        6.4 - n * 0.8,
-        0.7 + n * 1.1,
-        1.3,
-        0,
-        GROUND + (0.7 + n * 1.1) / 2,
-        z,
-        p.shell,
-      ).name = 'Terrace';
-      const top = GROUND + 0.7 + n * 1.1;
-      d.box(g, 5.4 - n * 0.8, 0.06, 0.8, 0, top + 0.02, z, p.glass).name = 'Terrace water';
-      for (const side of [-1, 1])
-        d.ball(
-          g,
-          side * (2.95 - n * 0.4),
-          top + 0.1,
-          z,
-          [0.3, 0.22, 0.55],
-          p.green,
-          futureShape(d, 'leafy'),
-        );
-      // The fall from this step to the one below.
-      if (n) d.box(g, 1.1, 1.05, 0.05, n % 2 ? -1 : 1, top - 0.5, z + 0.68, p.glass).name = 'Fall';
-      else d.box(g, 0.9, y, 0.05, 1.6, GROUND + 0.35, z + 0.68, p.glass).name = 'Fall';
+    module(d, g, 0, 2.6, 1.3, 1, 1);
+    d.box(g, 1.4, 0.1, 1.1, 0, GROUND + 1.04, 2.6, AMBER);
+    d.box(g, 2.1, 0.16, 0.62, 0, GROUND + 0.08, 1.62, SILVER);
+    d.box(g, 1.9, 0.05, 0.44, 0, GROUND + 0.17, 1.62, p.glass).name = 'Cascade pool';
+    for (const [n, step] of TERRACES.entries()) {
+      const { width, depth, top, z } = step;
+      d.box(g, width, top - GROUND, depth, 0, (GROUND + top) / 2, z, p.shell).name = 'Terrace';
+      d.box(g, width + 0.08, 0.09, depth + 0.08, 0, top - 0.08, z, SILVER).name = 'Terrace lip';
+      // The water stair: along this step, then over its edge to the one below.
+      const front = z + depth / 2,
+        below = TERRACES[n - 1]?.top ?? GROUND + 0.17;
+      d.box(g, 0.8, 0.05, depth, 0, top + 0.02, z, p.glass).name = 'Terrace water';
+      d.box(g, 0.8, top - below, 0.06, 0, (top + below) / 2, front + 0.03, p.glass).name = 'Fall';
+      const open = level <= n;
+      for (const side of [-1, 1]) {
+        const length = width / 2 - 0.62,
+          x = side * (0.5 + length / 2);
+        if (open) {
+          // Not glazed yet: a bed of seedlings that shows what is coming.
+          for (let i = 0; i < 3; i++)
+            d.ball(
+              g,
+              x + (i - 1) * length * 0.32,
+              top + 0.09,
+              z,
+              [0.2, 0.13, 0.24],
+              p.green,
+              futureShape(d, 'leafy'),
+            ).name = 'Terrace seedling';
+        } else if (n < 2) {
+          TERRACE_PLANTS[n](d, g, x, top, z, length);
+          terraceVault(d, g, x, top, z, length, n ? 1.32 : 0.86);
+        }
+      }
+      if (!open && n === 2) terraceCrown(d, g, top, z);
     }
     if (level >= 2) {
-      for (const [x, z, turn] of [
-        [-2.6, -3.2, 0.4],
-        [2.6, -3.2, -0.4],
-      ])
-        branch(d, g, [x, GROUND, z], turn, 4.4, 1.5, p.glass);
-      // The mist itself: soft pale rounds that rise from the top step.
-      for (let n = 0; n < 4; n++) {
-        const x = -1.5 + n;
-        const puff = d.ball(g, x, 3.6, -2.1, [0.55, 0.26, 0.4], p.glass, futureShape(d, 'leafy'));
+      for (const side of [-1, 1])
+        branch(d, g, [side * 3.5, GROUND, -1.7], side * -0.5, 4.2, 1.3, p.glass);
+      // The mist itself: soft pale rounds that rise off the stair.
+      for (let n = 0; n < 5; n++) {
+        const x = (n - 2) * 0.42,
+          z = 0.9 - n * 0.55;
+        const puff = d.ball(g, x, 2, z, [0.5, 0.24, 0.4], p.glass, futureShape(d, 'leafy'));
         habitatGlass(d, puff);
         puff.name = 'Rising mist';
         moves(puff, (time) => {
-          const rise = (time * 0.07 + n * 0.27) % 1;
-          puff.position.y = 3.3 + rise * 1.5;
-          puff.scale.set(0.35 + rise * 0.5, 0.18 + rise * 0.16, 0.28 + rise * 0.3);
+          const rise = (time * 0.07 + n * 0.23) % 1;
+          puff.position.y = 1.4 + n * 0.45 + rise * 1.7;
+          puff.scale.set(0.26 + rise * 0.42, 0.14 + rise * 0.14, 0.22 + rise * 0.26);
         });
       }
     }
     if (level >= 3) {
-      // A rain bow: a silver arch over the steps that lets the water fall like rain.
-      for (const side of [-1, 1])
-        d.rod(g, [side * 3.7, GROUND, 0.4], [side * 3, 3.6, -0.4], 0.07, SILVER);
-      d.rod(g, [-3, 3.6, -0.4], [3, 3.6, -0.4], 0.07, SILVER).name = 'Rain pipe';
-      for (let n = 0; n < 9; n++)
-        d.rod(
-          g,
-          [-2.6 + n * 0.65, 3.5, -0.4],
-          [-2.6 + n * 0.65, 2.1 - (n % 2) * 0.3, -0.4],
-          0.012,
-          p.glass,
-        ).name = 'Rain';
-      pool(d, g, 3.2, GROUND + 0.1, 2.6, 0.85);
-      lamp(d, g, -1.7, 3, GROUND);
+      pool(d, g, 3.3, GROUND + 0.1, 2.5, 0.8);
+      bed(d, g, -3.1, 2.5, 1.7, 0.8, 3, SILVER);
+      lamp(d, g, -1.6, 3.2, GROUND);
     }
   },
   // One roof, one oven and one very long table.
@@ -473,7 +555,7 @@ export const SPRING_FORMS = {
       d.rod(g, [-3.6, GROUND + 0.2, 3.5], [-3.6, 1.5, 3.5], 0.08, p.timber).name = 'Grafted tree';
       d.mesh(g, 'cylinder', [0.12, 0.12, 0.12], [-3.6, 1.1, 3.5], p.flower);
       d.ball(g, -3.88, 1.8, 3.5, [0.5, 0.42, 0.5], p.green, futureShape(d, 'leafy'));
-      d.ball(g, -3.3, 1.9, 3.5, [0.46, 0.4, 0.46], AMBER, futureShape(d, 'leafy'));
+      d.ball(g, -3.3, 1.9, 3.5, [0.46, 0.4, 0.46], p.light, futureShape(d, 'leafy'));
       for (const x of [-3.9, 3.9]) branch(d, g, [x, GROUND, -1.6], x > 0 ? -2.4 : 2.4, 2.9, 1.1);
       lamp(d, g, 1.3, 3.3, GROUND);
     }
@@ -565,6 +647,9 @@ export const SPRING_FORMS = {
       d.ball(g, x, GROUND + s * 0.5, z, [s, s * 0.7, s], p.green, futureShape(d, 'leafy'));
     // A gate at the front: two silver boughs that almost meet.
     for (const side of [-1, 1]) branch(d, g, [side * 1.25, GROUND, 3.6], side * -1.57, 2.1, 0.8);
+    // Its low wicker leaves keep the light of the lane out.
+    for (const side of [-1, 1])
+      d.box(g, 0.58, 0.5, 0.06, side * 0.29, GROUND + 0.3, 3.57, p.timber).name = 'Wicker gate';
     for (let n = 0; n < 5; n++)
       firefly(d, g, -2.4 + n * 1.1, 1.1 + (n % 3) * 0.3, -1.4 + (n % 2) * 1.5, n * 1.7);
     if (level >= 2) {

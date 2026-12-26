@@ -507,7 +507,7 @@ const MOON_LOT_TABLE = Object.freeze({
     at: sound(40),
     pad: 5.2,
     arrival: [
-      [0, 1.1],
+      [0, 1],
       [0, 6],
     ],
     face: 'in',
@@ -550,7 +550,7 @@ const MOON_LOT_TABLE = Object.freeze({
     at: vale(-120),
     pad: 5.6,
     arrival: [
-      [0, 1.9],
+      [0, 1.7],
       [0, 6],
     ],
     face: 'in',

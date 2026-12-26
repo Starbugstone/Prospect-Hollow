@@ -310,7 +310,9 @@ describe('Measures', () => {
         ? HONOURS.familyById.commissioner.ranks.filter((rank) =>
             rank.measure.areas.includes(area.id),
           )
-        : [HONOURS.byId['landmark-patron-bronze']];
+        : ['landmark-patron-bronze', 'two-horizons-bronze']
+            .map((id) => HONOURS.byId[id])
+            .filter((rank) => rank.measure.areas.includes(area.id));
       const other = commissions.has(area.id) ? 'landmark-patron-bronze' : 'commissioner-bronze';
       const t = town({ personalisation: { areas: { [area.id]: [area.choices[0]] } } });
       const ids = added({ town: t });
@@ -812,9 +814,12 @@ describe('Saved honours', () => {
       'new-hollow',
       'outer-ring',
       'far-rim',
+      'starward-passage',
+      'returning-spring',
       'saucer-welcome',
       'moonstone-reserve',
       'landmark-patron',
+      'two-horizons',
       'commissioner',
       'keen-eye',
     ]);

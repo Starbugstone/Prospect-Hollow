@@ -81,7 +81,7 @@ const FAR_RIM = MOON_DISTRICTS.farRim;
 const KINDS = Object.keys(SIGNAL_FORMS);
 const SIGNAL_BUILDINGS = BUILDINGS.filter((building) => building.introducedEra === ERA);
 const REQUIRED = SIGNAL_BUILDINGS.filter((building) => building.requiredForEraCompletion);
-const farLots = Object.entries(MOON_LOTS).filter(([id]) => moonLotDistrict(id));
+const farLots = Object.entries(MOON_LOTS).filter(([id]) => moonLotDistrict(id) === FAR_RIM);
 const craterLots = Object.keys(MOON_LOTS).filter((id) => !moonLotDistrict(id));
 // A town that has reached the era, whether or not the era is open to players yet.
 const signalTown = (levels = {}) => ({
@@ -165,7 +165,6 @@ describe('The Quiet Signal: opening after New Hollow Rising', () => {
 
   it('is playable, and its cinematic hands over to the Moon', () => {
     expect(ERA_BY_ID[ERA].enabled).toBe(true);
-    expect(ERAS.findLast((era) => era.enabled).id).toBe(ERA);
     expect(eraSettlement(ERA)).toBe('moon');
   });
 
@@ -370,7 +369,7 @@ describe('The Far Rim: new ground, opened by the era', () => {
 });
 
 describe('The Far Rim: paths and residents', () => {
-  const routes = () => moonApproaches().filter(({ district }) => district);
+  const routes = () => moonApproaches().filter(({ id }) => moonLotDistrict(id) === FAR_RIM);
 
   it('joins every lot to the district ring by a clear path', () => {
     expect(routes().map(({ id }) => id)).toEqual(farLots.map(([id]) => id));

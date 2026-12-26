@@ -5,9 +5,10 @@
 // so it must open a schema 5 save read-only instead.
 // 6: chests, unfinished boards and VIP offers may belong to levels 607–690. A client that ends
 // at 606 would open such a chest at chapter-one value and drop such a board.
+// 7: a town may stand in The Starward Passage or The Returning Spring, as in 5.
 // Raise it with every new level, era or other content that an older client would misread;
 // testing/shared-game-rules.test.js pins the counts.
-export const SAVE_SCHEMA_VERSION = 6;
+export const SAVE_SCHEMA_VERSION = 7;
 const OLDEST_SAVE_SCHEMA_VERSION = 2;
 export const SUPPORTED_SAVE_SCHEMAS = Object.freeze(
   Array.from(

@@ -96,7 +96,9 @@ it('holds era construction, railway, celebrations, monument unveiling and a save
   town.presentations = {};
   expect(stage(town, 'moon', { attention: [{ id: 'guest-5' }] }).waiting.settlement).toBe('valley');
 });
-it.each(MOON_BUILDINGS.map((b) => b.id))(
+// The expedition's three milestones have a scene of their own (testing/starward-eras.test.js).
+const MILESTONES = ['departureBerth', 'receivingDock', 'firstGrove'];
+it.each(MOON_BUILDINGS.map((b) => b.id).filter((id) => !MILESTONES.includes(id)))(
   'finishes %s on the Moon without a cinematic, like a valley building',
   (id) => {
     const before = createTown();

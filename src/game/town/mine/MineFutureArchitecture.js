@@ -132,8 +132,11 @@ export const FUTURE_MINE_CROWNS = {
     const gable = d.mesh(entry, futureShape(d, 'gable'), [3.4, 0.7, 1.15], [0, 2.78, 0.12], p.roof);
     gable.name = 'Mine garden gable';
     for (const side of [-1, 1]) {
-      d.rod(entry, [side * 0.75, 2.95, 0.2], [side * 0.62, 3.6, 0.2], 0.05, SPRING_SILVER);
-      d.rod(entry, [side * 0.62, 3.6, 0.2], [side * 0.16, 3.98, 0.2], 0.045, SPRING_SILVER);
+      // Flat boughs keep the finished mine within its triangle budget.
+      const lower = d.box(entry, 0.1, 0.68, 0.1, side * 0.685, 3.27, 0.2, SPRING_SILVER);
+      lower.rotation.z = side * 0.2;
+      const upper = d.box(entry, 0.62, 0.09, 0.09, side * 0.39, 3.79, 0.2, SPRING_SILVER);
+      upper.rotation.z = side * -0.69;
       const leaf = d.ball(entry, side * 0.86, 3.78, 0.22, [0.14, 0.32, 0.06], p.green, 'rock');
       leaf.rotation.z = -side * 0.6;
       leaf.name = 'Mine leaf';

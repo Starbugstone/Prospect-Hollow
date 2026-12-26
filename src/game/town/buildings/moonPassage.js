@@ -243,11 +243,11 @@ export const PASSAGE_FORMS = {
   // Food for the harbour: bean towers and a vault of peas, and stores for the voyage.
   provisionGardens(d, g, level) {
     module(d, g, 0, 1.6, 1.5, 1.3, 1.1);
-    d.box(g, 1.6, 0.1, 1.4, 0, GROUND + 1.15, 1.6, NIGHT);
+    d.box(g, 1.6, 0.1, 1.4, 0, GROUND + 1.15, 1.6, p.deep);
     glassVault(d, g, 0, -1.2, 5.4, { half: 1.2, height: 1.4 });
     for (const x of [-1.9, -0.7, 0.6, 1.8]) orchardTree(d, g, x, -1.2, 0.95, x > 0);
     const tower = (x, z, height) => {
-      d.mesh(g, 'cylinder', [0.62, 0.25, 0.62], [x, GROUND + 0.12, z], COPPER);
+      d.mesh(g, 'cylinder', [0.62, 0.25, 0.62], [x, GROUND + 0.12, z], p.flower);
       d.rod(g, [x, GROUND, z], [x, GROUND + height, z], 0.06, p.deep).name = 'Bean tower';
       for (let n = 0; n < Math.round(height / 0.55); n++)
         d.ball(
@@ -264,7 +264,7 @@ export const PASSAGE_FORMS = {
         futureShape(d, 'hoop'),
         [0.6, 0.6, 0.4],
         [x, GROUND + height, z],
-        COPPER,
+        p.flower,
       ).rotation.x = Math.PI / 2;
     };
     tower(-3.4, 1.1, 2.2);
@@ -278,7 +278,7 @@ export const PASSAGE_FORMS = {
         [2.95, 0, 2.8],
         [2.6, 0.5, 2.9],
       ]) {
-        d.box(g, 0.66, 0.46, 0.5, x, GROUND + 0.25 + y, z, COPPER).name = 'Voyage trunk';
+        d.box(g, 0.66, 0.46, 0.5, x, GROUND + 0.25 + y, z, p.flower).name = 'Voyage trunk';
         d.box(g, 0.7, 0.06, 0.12, x, GROUND + 0.34 + y, z + 0.2, p.light);
       }
     }
@@ -468,7 +468,7 @@ export const PASSAGE_FORMS = {
     };
     kite(d, g, -3.1, 5, -2.2, winch(-2.7, 1.2), 0, p.light);
     if (level >= 2) {
-      kite(d, g, 3, 6, -2.6, winch(2.7, 1.2), 1.9, p.flower);
+      kite(d, g, 3, 6, -2.6, winch(2.7, 1.2), 1.9, COPPER);
       dome(d, g, 2.6, -2.2, 0.85, 0.6);
       d.box(g, 1.3, 0.14, 0.36, -2.6, 0.42, 2.6, p.timber).name = 'Kite watchers’ bench';
     }

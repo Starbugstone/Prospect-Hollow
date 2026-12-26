@@ -202,7 +202,10 @@
         stroke-width="4"
         stroke-linecap="round"
       />
-      <path d="M-21-68q-12 8-10 43M21-68q12 8 10 43M-10-76q-9 14-8 48M10-76q9 14 8 48" v-bind="jet" />
+      <path
+        d="M-21-68q-12 8-10 43M21-68q12 8 10 43M-10-76q-9 14-8 48M10-76q9 14 8 48"
+        v-bind="jet"
+      />
       <ellipse
         v-for="[x, y] in [
           [-21, -70],

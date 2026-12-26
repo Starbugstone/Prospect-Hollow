@@ -335,14 +335,14 @@ export const LANDMARK_OPTIONS = [
     39000,
     'A small round work pod above a display terrace, its two arms reaching out to a crystal sample.',
   ),
-  // The Starward Passage: Mariners' Reach, at the harbour's edge. Bought with moonstones; these
-  // base prices are never read, as the site's schedule sets every level.
+  // The Starward Passage: Mariners' Reach, at the harbour's edge. Bought with moonstones; their
+  // base prices are those of the other moonstone sites; the site's schedule sets every level.
   option(
     'meridian-arch',
     'Meridian Arch',
     'meridian-arch',
     '#c08a5a',
-    20,
+    60,
     'A great copper arch on the line the harbour steers by, with every named star set into it.',
   ),
   option(
@@ -350,7 +350,7 @@ export const LANDMARK_OPTIONS = [
     'Sail Garden',
     'sail-garden',
     '#e8b84a',
-    20,
+    60,
     'Retired gold sails on slender masts, turning a little whenever somebody walks beneath them.',
   ),
   option(
@@ -358,7 +358,7 @@ export const LANDMARK_OPTIONS = [
     'Star Compass',
     'star-compass',
     '#2f3f6b',
-    20,
+    60,
     'A night-blue compass wide enough to stand on. Its needle has never pointed at home.',
   ),
   // The Returning Spring: the Garden of Departures, in Glasswater Vale. Moonstones too.
@@ -367,7 +367,7 @@ export const LANDMARK_OPTIONS = [
     'Seed Pavilion',
     'seed-pavilion',
     '#d99a3d',
-    20,
+    60,
     'An amber pod on silver stems that opens a little wider each time the town adds to it.',
   ),
   option(
@@ -375,7 +375,7 @@ export const LANDMARK_OPTIONS = [
     'Glass Fern',
     'glass-fern',
     '#7fb59a',
-    20,
+    60,
     'A fern of blown glass, one frond for every season the Vale has kept its seeds alive.',
   ),
   option(
@@ -383,7 +383,7 @@ export const LANDMARK_OPTIONS = [
     'Rain Arch',
     'rain-arch',
     '#a9dbe0',
-    20,
+    60,
     'Two silver boughs and a curtain of water between them. Children run through it. So does Maren.',
   ),
   // First commission: the Earthlight Conservatory, in New Hollow on the Moon. These base

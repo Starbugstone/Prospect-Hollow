@@ -82,7 +82,8 @@ it.each(Object.keys(MOON_LOTS).flatMap((id) => [1, 2, 3].map((level) => [id, lev
     root.updateMatrixWorld(true);
     try {
       expect(route.points[0]).toEqual(moonEntrance(id, level));
-      if (id !== 'craterIceWell') {
+      // An open gathering place has no door: visitors stop at the path's head and look up.
+      if (id !== 'craterIceWell' && !route.outlook) {
         const entry = route.points[0],
           next = route.points[1];
         const outward = new Vector3(next[0] - entry[0], 0, next[1] - entry[1]).normalize();
@@ -162,6 +163,11 @@ it('preserves existing lot poses, filters unbuilt lots and extends safely to a n
     if (district) {
       // A district's lots front its own ring: their hatch side looks at its centre.
       const [dx, dz] = [district.centre[0] - x, district.centre[1] - z];
+      if (Math.hypot(dx, dz) < 1e-6) {
+        // The landmark in the middle faces the opening its district leaves for it.
+        expect(Number.isFinite(rotation), id).toBe(true);
+        continue;
+      }
       expect(
         (Math.sin(rotation) * dx + Math.cos(rotation) * dz) / Math.hypot(dx, dz),
         id,
