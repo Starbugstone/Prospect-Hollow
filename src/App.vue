@@ -105,9 +105,9 @@
       :open-museum="returnToMuseum"
       @museum-change="returnToMuseum = $event"
       @home="showHome"
-      @mine="startLevel(campaign.nextLevel)"
+      @mine="startNextLevel"
       @replay="startLevel"
-      @continuous="startLevel($event, 'continuous')"
+      @continuous="startContinuousLevel"
     />
 
     <TownDialog
@@ -296,7 +296,7 @@
       :can-continue="campaign.nextMiningLevel !== null"
       :won-here="wonHere"
       :suspended="props.suspended"
-      @next="startLevel(campaign.nextMiningLevel)"
+      @next="startLevel(() => campaign.nextMiningLevel)"
       @claimed="game.levelRewards[$event.index].items = [$event.reward]"
       @menu="showTown"
       @town="showTown"
@@ -431,7 +431,7 @@ const goToMine = () => {
   if (game.sessionActive || resumedPuzzle()) return;
   if (!campaign.newLevelsLeft) {
     showMuseum();
-  } else startLevel(campaign.nextLevel);
+  } else startNextLevel();
 };
 // Remount the village on a replaced or restarted save.
 const resumeImportedVillage = () => {
@@ -515,36 +515,48 @@ const scoreTarget = computed(() => game.objectives.find((o) => o.type === 'score
 const buildingsReady = () => Object.values(campaign.town.projects).some(constructionReady);
 // A newer save in the cloud closes the mine until it is loaded, which the way in tries first.
 const mayAsk = (id, mode) => campaign.newerInCloud || campaign.canPlay(id, mode);
-const startLevel = (id, mode = 'normal') => {
+// `choice`: the level the player picked, or a function for "the next one", which the save
+// that the cloud check loads may have moved on.
+const levelOf = (choice) => (typeof choice === 'function' ? choice() : choice);
+const startLevel = (choice, mode = 'normal') => {
+  const id = levelOf(choice);
   if (puzzleEntry.asked || !mayAsk(id, mode)) return;
   if (!game.sessionActive && buildingsReady()) {
-    pendingMineEntry.value = { id, mode };
+    pendingMineEntry.value = { choice, mode };
     return;
   }
-  enterMine(id, mode);
+  enterMine(choice, mode);
 };
+const startNextLevel = () => {
+  const left = campaign.newLevelsLeft;
+  startLevel(() => (left && !campaign.newLevelsLeft ? null : campaign.nextLevel));
+};
+// The museum asks for one level, or with null for the next unfinished one.
+const startContinuousLevel = (id) =>
+  startLevel(id ?? (() => campaign.nextContinuousLevel()), 'continuous');
 const startNextContinuousLevel = () => {
   if (!game.sessionActive || game.playMode !== 'continuous' || game.animationInProgress) return;
-  const id = campaign.nextContinuousLevel(game.currentLevelId);
-  if (id === null) return;
-  if (!buildingsReady()) return enterMine(id, 'continuous');
+  const after = game.currentLevelId;
+  const next = () => campaign.nextContinuousLevel(after);
+  if (next() === null) return;
+  if (!buildingsReady()) return enterMine(next, 'continuous');
   // Exit settles the last committed move and ends its run before the village asks.
   showVillage();
-  startLevel(id, 'continuous');
+  startLevel(next, 'continuous');
 };
 const confirmMineEntry = () => {
   const entry = pendingMineEntry.value;
   pendingMineEntry.value = null;
-  if (entry) enterMine(entry.id, entry.mode);
+  if (entry) enterMine(entry.choice, entry.mode);
 };
 const returnToConstruction = () => {
   pendingMineEntry.value = null;
   showVillage();
   nextTick(() => townView.value?.showConstructionSites());
 };
-const enterMine = async (id, mode) => {
+const enterMine = async (choice, mode) => {
+  let id = levelOf(choice);
   if (puzzleEntry.asked || !mayAsk(id, mode)) return;
-  const nextLevel = mode === 'normal' && !campaign.records[id];
   // The last puzzle is left first, so a newer cloud save can load before the next one. In the
   // museum that also settles its last move.
   if (game.sessionActive && (game.levelCleared || game.playMode === 'continuous')) {
@@ -553,11 +565,7 @@ const enterMine = async (id, mode) => {
   }
   try {
     if (beforePuzzle && !(await beforePuzzle())) return;
-    // Another device completed it meanwhile: the player still asked for the next level.
-    if (nextLevel && campaign.records[id]) {
-      if (!campaign.newLevelsLeft) return;
-      id = campaign.nextLevel;
-    }
+    id = levelOf(choice);
     if (!campaign.canPlay(id, mode)) return;
     view.value = 'town';
     returnToMuseum.value = false;

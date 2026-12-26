@@ -70,7 +70,7 @@
         <button
           v-if="campaign.nextContinuousLevel() !== null"
           class="town-primary"
-          @click="$emit('continuous', campaign.nextContinuousLevel())"
+          @click="$emit('continuous', null)"
         >
           {{ t('Next unfinished level') }}
         </button>

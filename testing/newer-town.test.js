@@ -618,13 +618,75 @@ it('starts the level that is next once the check loaded a save with that level d
   });
   expect(campaign.nextLevel).toBe(2);
   cloudSaves({ records: { 1: record, 2: record } });
-  state.startLevel(campaign.nextLevel);
+  state.goToMine();
   await vi.waitFor(() => expect(game.currentLevelId).toBe(3));
   game.exitLevel();
   // A replay the player chose stays that replay.
   cloudSaves({ records: { 1: record, 2: record, 3: record } });
   state.startLevel(2);
   await vi.waitFor(() => expect(game.currentLevelId).toBe(2));
+  close();
+});
+
+it('continues with the replay that still misses a star in the loaded save', async () => {
+  const { default: App } = await import('../src/App.vue');
+  const { LEVEL_COUNT } = await import('../src/data/campaign.js');
+  window.scrollTo = () => {};
+  const provided = { beforePuzzle, cancelPuzzle, puzzleEntry };
+  const { state, unmount: close } = await mountView(App, 'src/App.vue', {}, provided, {
+    key: () => shell.viewVersion.value,
+  });
+  const stars = (...short) =>
+    Object.fromEntries(
+      Array.from({ length: LEVEL_COUNT }, (_, index) => index + 1).map((id) => [
+        id,
+        { score: 900, stars: short.includes(id) ? 2 : 3 },
+      ]),
+    );
+  cloudSaves({ records: stars(2, 5) });
+  await shell.syncNow();
+  expect(campaign.nextMiningLevel).toBe(2);
+  cloudSaves({ records: stars(5) });
+  state.startLevel(() => campaign.nextMiningLevel);
+  await vi.waitFor(() => expect(game.currentLevelId).toBe(5));
+  close();
+});
+
+it('starts the next museum level that the loaded save has left unfinished', async () => {
+  const { default: App } = await import('../src/App.vue');
+  const { CONTINUOUS_COIN_CAP } = await import('../src/data/rewards');
+  window.scrollTo = () => {};
+  const provided = { beforePuzzle, cancelPuzzle, puzzleEntry };
+  const { state, unmount: close } = await mountView(App, 'src/App.vue', {}, provided, {
+    key: () => shell.viewVersion.value,
+  });
+  const finished = (...ids) =>
+    Object.fromEntries(ids.map((id) => [id, { coins: CONTINUOUS_COIN_CAP, score: 1 }]));
+  expect(campaign.nextContinuousLevel()).toBe(1);
+  cloudSaves();
+  cloudTown.profile.continuousRecords = finished(1);
+  state.startContinuousLevel(null);
+  await vi.waitFor(() => expect(game.currentLevelId).toBe(2));
+  game.exitLevel();
+  // None is left by then: no puzzle starts.
+  cloudSaves();
+  cloudTown.profile.continuousRecords = finished(1, 2);
+  state.startContinuousLevel(null);
+  await vi.waitFor(() => expect(campaign.nextContinuousLevel()).toBeNull());
+  await vi.waitFor(() => expect(puzzleEntry.asked).toBe(false));
+  await Vue.nextTick();
+  expect(game.sessionActive).toBe(false);
+  // The one the player chose opens, finished or not.
+  state.startContinuousLevel(1);
+  await vi.waitFor(() => expect(game.currentLevelId).toBe(1));
+  game.exitLevel();
+  // A newer save that waits leaves the museum's list as it was.
+  cloudSaves();
+  await shell.syncNow();
+  expect(campaign.nextContinuousLevel()).toBe(1);
+  campaign.newerInCloud = true;
+  expect(campaign.nextContinuousLevel()).toBe(1);
+  expect(campaign.canPlay(1, 'continuous')).toBe(false);
   close();
 });
 

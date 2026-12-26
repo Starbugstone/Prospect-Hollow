@@ -47,7 +47,8 @@ const extraFrench = shallowRef({});
 export function addFrench(messages) {
   extraFrench.value = { ...extraFrench.value, ...messages };
 }
-// What the game and its server say when something fails. It loads after the first screen,
+// What the game and its server say when something fails or another save was loaded, and the
+// account dialogs opened from there. It loads after the first screen,
 // so a message already showing turns French when it arrives.
 export const loadProblemFrench = frenchText({
   chunk: () => import('./problems.fr.json'),
