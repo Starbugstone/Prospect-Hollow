@@ -1,5 +1,5 @@
 import { inject, provide, ref } from 'vue';
-import { cloud } from '../../services/cloudProfile';
+import { cloud, logout } from '../../services/cloudProfile';
 import { townStorage } from '../../services/townStorage';
 import { useCampaignStore } from '../../stores/campaignStore';
 import { profileSummary } from '../../services/townSummary';
@@ -34,11 +34,18 @@ export function provideAccountContext(events) {
 export const useAccountContext = () => inject(KEY);
 
 // Another town replaces this one in memory, so what could not be stored yet is stored first.
-export function selectAccountTown(id) {
+function storeLiveTown() {
   const campaign = useCampaignStore();
   if (campaign.saveWarning && !campaign.readOnly && !campaign.save())
     throw new Error(campaign.saveWarning);
+}
+export function selectAccountTown(id) {
+  storeLiveTown();
   townStorage.select(id, cloud.account.id);
+}
+export async function signOut(everywhere = false) {
+  storeLiveTown();
+  await logout(everywhere);
 }
 
 export const countBuildings = (profile) => profileSummary(profile)?.buildings ?? 0;

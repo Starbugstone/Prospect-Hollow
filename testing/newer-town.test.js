@@ -473,6 +473,22 @@ describe('a newer cloud save that cannot load yet', () => {
     expect(campaign.newerInCloud).toBe(true);
     expect(campaign.canPlay(1)).toBe(false);
   });
+  it('stays known when an older answer arrives late', async () => {
+    const { request } = await import('../src/services/cloudProfile');
+    const older = cloudTown;
+    let reply;
+    answer = () => new Promise((resolve) => (reply = () => resolve(older)));
+    const asked = request(`towns/${older.townId}`);
+    await vi.waitFor(() => expect(reply).toBeTruthy());
+    game.startLevel(1);
+    cloudSaves({ newer: true });
+    answer = async () => cloudTown;
+    await shell.syncNow();
+    expect(campaign.newerInCloud).toBe(true);
+    reply();
+    await asked;
+    expect(campaign.newerInCloud).toBe(true);
+  });
   it('no longer counts once a restore finds the cloud town deleted', async () => {
     const { request } = await import('../src/services/cloudProfile');
     game.startLevel(1);
@@ -793,6 +809,23 @@ it('starts the next museum level that the loaded save has left unfinished', asyn
   expect(campaign.nextContinuousLevel()).toBe(1);
   expect(campaign.canPlay(1, 'continuous')).toBe(false);
   close();
+});
+
+it('signs out only once a win the device could not store is stored', async () => {
+  const { signOut } = await import('../src/components/account/accountContext');
+  const playing = townStorage.selectedKey();
+  game.startLevel(1);
+  full = true;
+  campaign.recordVictory({ id: 1, score: 5000, target: 1, combo: 1, runId: game.runId });
+  game.exitLevel();
+  answer = async () => ({ ok: true });
+  await expect(signOut()).rejects.toThrow('not saving');
+  expect(townStorage.selectedKey()).toBe(playing);
+  expect(campaign.records[1].score).toBe(5000);
+  full = false;
+  await signOut();
+  expect(townStorage.auth().account).toBeFalsy();
+  expect(JSON.parse(localStorage.getItem(playing)).records[1].score).toBe(5000);
 });
 
 it('opens no other town over a win the device could not store', async () => {

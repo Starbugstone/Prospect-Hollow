@@ -143,8 +143,8 @@ export function rememberDistinctions(distinctions) {
 // Every copy of a town the server shows, whatever was asked, or null once it has none.
 let cloudRead = () => {};
 function noticeCloudCopy(id, owner, path, method, response, data) {
-  const { profile } = data.cloud ?? data;
-  if (profile) cloudRead(id, owner, profile);
+  const { profile, revision } = data.cloud ?? data;
+  if (profile) cloudRead(id, owner, profile, revision);
   else if (
     response.status === 404
       ? [`towns/${id}`, `towns/${id}/resolve`].includes(path)
