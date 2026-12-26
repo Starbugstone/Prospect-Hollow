@@ -2,22 +2,22 @@
 // input check (docs/future-eras.md#moon-input-check). It fails on a page error or when a
 // resident never reaches the finished place's door.
 const fs = require('node:fs');
-const { chromium, SOFTWARE_WEBGL, fixturePage, openFixture, pageErrors } = require('./helpers.cjs');
+const {
+  chromium,
+  SOFTWARE_WEBGL,
+  moonScenePage,
+  openFixture,
+  pageErrors,
+} = require('./helpers.cjs');
 const out = process.env.PH_SCREENSHOT_DIR || '/tmp/moon-shots/commission';
 fs.mkdirSync(out, { recursive: true });
-const fixture = fixturePage({
-  style: 'body{margin:0;background:#10162b}canvas{display:block;width:100vw;height:100vh}',
-  body: '<canvas></canvas>',
-  script: `
-import {MoonScene} from '/src/game/town/moon/MoonScene.js';
-import {MOON_LOTS} from '/src/data/moonSettlement.js';
+const fixture = moonScenePage(
+  'twin-hollows',
+  `
 import {AREA_BY_ID} from '/src/data/townLandmarks.js';
 window.area=AREA_BY_ID['earthlight-conservatory'];
-window.town={era:'twin-hollows',personalisation:{areas:{},areaLevels:{},construction:{}},buildings:{airport:3,spaceElevator:3,...Object.fromEntries(Object.keys(MOON_LOTS).map((id)=>[id,3]))},projects:{},coins:0};
-window.moon=new MoonScene(document.querySelector('canvas'));
-moon.update(town); moon.renderer.setAnimationLoop(null);moon.render();window.ready=true;
 `,
-});
+);
 (async () => {
   const browser = await chromium.launch({ headless: true, args: SOFTWARE_WEBGL });
   const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });

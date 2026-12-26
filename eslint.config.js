@@ -109,6 +109,45 @@ const BARE_COMPONENT_IMPORTS = [
   `:not(CallExpression) > ArrowFunctionExpression > ${COMPONENT_IMPORT}`,
   `CallExpression[callee.name!=/^(asyncGameDialog|lazyPage|sharedLoader)$/] > ArrowFunctionExpression > ${COMPONENT_IMPORT}`,
 ].map((selector) => ({ selector, message: USE_ASYNC_GAME_VIEW }));
+// The newest era, the counts and the save format change with every content release, and a test
+// that states today's value then fails in a file nobody was editing.
+const growing = (value, instead) => ({
+  selector: `CallExpression[callee.object.callee.name="expect"]${value}`,
+  message: `The game keeps growing, so compare with ${instead}, not with today's value.`,
+});
+const EXPECTED = ':has(> Literal.arguments)';
+const GROWING_VALUES = [
+  growing(
+    `[callee.object.arguments.0.name=/^(LEVEL_COUNT|HONOURS_VERSION|SAVE_SCHEMA_VERSION)$/][callee.property.name=/^to(Be|Equal)$/]${EXPECTED}`,
+    'its definition',
+  ),
+  growing(
+    `[callee.object.arguments.0.property.name="schemaVersion"]${EXPECTED}`,
+    'SAVE_SCHEMA_VERSION',
+  ),
+  growing(
+    '[callee.object.arguments.0.object.name=/^(ERAS|CHAPTERS|BUILDINGS)$/][callee.object.arguments.0.property.name="length"]' +
+      EXPECTED,
+    'its definition',
+  ),
+  growing(
+    '[callee.object.arguments.0.object.callee.object.name="ERAS"][callee.object.arguments.0.object.callee.property.name=/^(at|findLast)$/]',
+    'testing/fixtures/shipped-eras.json (never say which era is the last)',
+  ),
+  growing(
+    '[callee.object.arguments.0.callee.property.name="map"]:matches([callee.object.arguments.0.callee.object.name="ERAS"], [callee.object.arguments.0.callee.object.callee.object.name="ERAS"]) > ArrayExpression.arguments:has(> Literal)',
+    'testing/fixtures/shipped-eras.json',
+  ),
+  growing(
+    '[callee.object.arguments.0.callee.name="elementLevels"] > ObjectExpression.arguments:has(Literal)',
+    'the generated levels',
+  ),
+  {
+    selector: 'Literal[value=/ · \\d+ (of|sur) \\d+$/]',
+    message:
+      "Honour families gain ranks as the game grows, so count them from HONOURS.familyById, not with today's number.",
+  },
+];
 // Correctness rules only; Prettier owns formatting.
 export default [
   {
@@ -204,6 +243,25 @@ export default [
     ignores: ['src/admin/**'],
     plugins: { hollow: { rules: { 'french-text': frenchText } } },
     rules: { 'hollow/french-text': 'error' },
+  },
+  {
+    files: ['testing/**/*.test.js'],
+    rules: { 'no-restricted-syntax': ['error', ...GROWING_VALUES] },
+  },
+  {
+    // A page script that spells out a town misses the fields later eras add, and CI never runs
+    // these pages.
+    files: ['testing/browser/**/*.cjs'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'TemplateElement[value.raw=/\\btown\\s*=\\s*\\{(?!\\s*\\.\\.\\.)/]',
+          message:
+            'Start from createTown() of src/data/town.js, or use moonScenePage (testing/browser/helpers.cjs): a town written out here misses the fields later eras read.',
+        },
+      ],
+    },
   },
   {
     // The maps stay uncluttered (AGENTS.md, settlement maps): lists, dropdowns and

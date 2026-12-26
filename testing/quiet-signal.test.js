@@ -165,7 +165,6 @@ describe('The Quiet Signal: opening after New Hollow Rising', () => {
 
   it('is playable, and its cinematic hands over to the Moon', () => {
     expect(ERA_BY_ID[ERA].enabled).toBe(true);
-    expect(ERAS.findLast((era) => era.enabled).id).toBe(ERA);
     expect(eraSettlement(ERA)).toBe('moon');
   });
 
