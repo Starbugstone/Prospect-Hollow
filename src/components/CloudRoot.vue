@@ -479,8 +479,13 @@ const playedHere = () => {
 let openedWith = '';
 function openTown() {
   campaign.reloadLocal();
-  campaign.newerInCloud = newerSaves.has(loadedKey);
+  noteNewerSave();
   openedWith = campaign.readOnly ? playedHere() : '';
+}
+function noteNewerSave() {
+  // Another tab may have found the cloud town deleted.
+  if (townStorage.activeMeta()?.missing) newerSaves.delete(loadedKey);
+  campaign.newerInCloud = newerSaves.has(loadedKey);
 }
 async function prepareHandoff(key, checkDeadline) {
   const check = () => {
@@ -653,7 +658,7 @@ function configureTownSync() {
       const key = townKey(id, owner);
       if (profile?.schemaVersion > SAVE_SCHEMA_VERSION) newerSaves.add(key);
       else newerSaves.delete(key);
-      if (key === loadedKey) campaign.newerInCloud = newerSaves.has(key);
+      if (key === loadedKey) noteNewerSave();
     },
     integrityApplied: (id) => {
       if (townStorage.activeMeta()?.id === id) campaign.reloadLocal({ integrityOnly: true });
@@ -706,6 +711,7 @@ function fromOtherTab(event) {
   // A tab that left the stored account only follows another sign-in.
   if ((event.key === ACCOUNT_KEY || event.key === null) && (cloud.account || missedSession()))
     followStoredAccount();
+  if (loadedKey === townStorage.selectedKey()) noteNewerSave();
   // Another town's writes never reload this renderer or schedule its uploads.
   cloud.storageVersion++;
   if (!cloud.busy) updateSaveStatus();

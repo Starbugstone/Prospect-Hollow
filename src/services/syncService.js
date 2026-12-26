@@ -470,7 +470,11 @@ export function createSyncService({
     }
     if (local.meta.pending)
       return upload(id, owner, local.meta.pending, local.meta.pending.resolve);
-    if (local.meta.conflict && !canApply(id)) return;
+    if (local.meta.conflict && !canApply(id)) {
+      // Nothing may replace this progress yet, but the game must know what waits (cloudRead).
+      if (pull) await readCloud(id, owner);
+      return;
+    }
     if (!local.meta.conflict && !pull && !local.meta.dirty) return;
     const remote = await readCloud(id, owner);
     if (!remote || !current(owner)) return;

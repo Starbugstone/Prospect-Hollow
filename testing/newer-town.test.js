@@ -266,6 +266,21 @@ it('leaves a running puzzle alone, keeps its win as a backup, then reloads', asy
   ]);
 });
 
+it('looks for a newer save before a puzzle also while the device stores nothing', async () => {
+  game.startLevel(1);
+  earn();
+  cloudSaves({});
+  await shell.syncNow();
+  expect(townStorage.activeMeta().conflict).toBeTruthy();
+  full = true;
+  campaign.recordVictory({ id: 1, score: 5000, target: 1, combo: 1, runId: game.runId });
+  game.exitLevel();
+  cloudSaves({ newer: true });
+  await beforePuzzle();
+  expect(campaign.newerInCloud).toBe(true);
+  expect(campaign.canPlay(1)).toBe(false);
+  expect(campaign.records[1].score).toBe(5000);
+});
 it('keeps a win the device could not store at first when a newer save waits', async () => {
   game.startLevel(1);
   full = true;
@@ -433,6 +448,32 @@ describe('a newer cloud save that cannot load yet', () => {
     await settled();
     expect(townStorage.activeMeta().missing).toBe(true);
     expect(campaign.canPlay(1)).toBe(true);
+  });
+  it('no longer counts once another tab deleted the cloud town', async () => {
+    storing = async () => {
+      throw new DOMException('Full', 'QuotaExceededError');
+    };
+    earn();
+    cloudSaves({ newer: true });
+    await shell.syncNow();
+    expect(campaign.canPlay(1)).toBe(false);
+    townStorage.mutate(cloudTown.townId, 'account-a', (entry) => {
+      entry.meta.missing = true;
+    });
+    window.dispatchEvent(Object.assign(new Event('storage'), { key: townStorage.selectedKey() }));
+    expect(campaign.canPlay(1)).toBe(true);
+  });
+  it('no longer counts once a restore finds the cloud town deleted', async () => {
+    const { request } = await import('../src/services/cloudProfile');
+    game.startLevel(1);
+    cloudSaves({ newer: true });
+    await shell.syncNow();
+    game.exitLevel();
+    expect(campaign.newerInCloud).toBe(true);
+    status = 404;
+    answer = async () => ({ error: 'Gone' });
+    await expect(request(`towns/${cloudTown.townId}/resolve`, {}, 'PUT')).rejects.toThrow('Gone');
+    expect(campaign.newerInCloud).toBe(false);
   });
   it('no longer counts once the cloud town is deleted', async () => {
     game.startLevel(1);
