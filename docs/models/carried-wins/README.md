@@ -42,11 +42,13 @@ The client side: `testing/integrity-sync.test.js`.
 
 ## Evidence
 
+TLC treats the two devices as interchangeable, so its counts vary slightly between runs.
+
 | Config                       | Result                                                                             |
 | ---------------------------- | ---------------------------------------------------------------------------------- |
-| `pass-first-completions`     | Holds, 503,734 distinct states                                                     |
-| `pass-replays`               | Holds, 3,433,149                                                                   |
-| `pass-short-memory`          | Holds with a list of one win, 1,315,684                                            |
+| `pass-first-completions`     | Holds, about 504,000 distinct states                                               |
+| `pass-replays`               | Holds, about 3,433,000                                                             |
+| `pass-short-memory`          | Holds with a list of one win, about 1,316,000                                      |
 | `mut-remembers-nothing`      | Must fail: `EachWinPaysOnce`                                                       |
 | `mut-forgets-silently`       | Must fail: `EachWinPaysOnce`, when a forgotten win is not covered by `from`        |
 | `mut-rollback-forgets`       | Must fail: `EachWinPaysOnce`, when a new list starts at the cloud's sequence alone |

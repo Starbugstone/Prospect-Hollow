@@ -700,6 +700,7 @@ export const useCampaignStore = defineStore('campaign', {
       }
       localProfile.load();
       next.loadedTown = townIdentity();
+      next.newerInCloud = this.newerInCloud && next.loadedTown === this.loadedTown;
       this.$patch((state) => Object.assign(state, next));
     },
     collectForgeTNT(now = Date.now()) {
@@ -840,6 +841,7 @@ export const useCampaignStore = defineStore('campaign', {
         return false;
       }
       localProfile.load();
+      next.newerInCloud = this.newerInCloud && townIdentity() === this.loadedTown;
       this.$patch((state) => Object.assign(state, next));
       return true;
     },

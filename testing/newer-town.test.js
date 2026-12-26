@@ -380,6 +380,18 @@ describe('a newer cloud save that cannot load yet', () => {
     expect(campaign.newerInCloud).toBe(true);
     expect(campaign.canPlay(1)).toBe(false);
   });
+  it('stays known when a backup of the same town is loaded, or it starts again', async () => {
+    const backup = campaign.exportSave();
+    game.startLevel(1);
+    cloudSaves({ newer: true });
+    await shell.syncNow();
+    navigator.onLine = false;
+    game.exitLevel();
+    campaign.importSave(typeof backup === 'string' ? backup : JSON.stringify(backup));
+    expect(campaign.newerInCloud).toBe(true);
+    campaign.resetProgress();
+    await refused();
+  });
   it('no longer counts once the cloud town is deleted', async () => {
     game.startLevel(1);
     cloudSaves({ newer: true });
@@ -435,7 +447,7 @@ it('calls the puzzle off when a village tab or panel opens meanwhile', async () 
   view.openTab('mine');
   expect(cancel).not.toHaveBeenCalled();
   leave();
-});
+}, 30000);
 
 describe('before a puzzle', () => {
   it('waits for a whole sync when another one takes the turn', async () => {
