@@ -382,6 +382,7 @@ export function createSyncService({
       if (current(owner))
         await storage.mutate(id, owner, (r) => {
           r.meta.missing = true;
+          r.meta.conflict = null;
         });
       return null;
     }

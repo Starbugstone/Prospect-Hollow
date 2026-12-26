@@ -444,6 +444,35 @@ describe('a newer cloud save that cannot load yet', () => {
     window.dispatchEvent(Object.assign(new Event('storage'), { key: townStorage.selectedKey() }));
     expect(campaign.canPlay(1)).toBe(true);
   });
+  it('stays known when its answer arrives while a deleted town opens', async () => {
+    const { request } = await import('../src/services/cloudProfile');
+    const other = '22222222-2222-4222-8222-222222222222';
+    const playing = townStorage.selectedKey();
+    const deleted = JSON.parse(localStorage.getItem(playing).replaceAll(cloudTown.townId, other));
+    deleted._cloud.active.missing = true;
+    localStorage.setItem(playing.replace(cloudTown.townId, other), JSON.stringify(deleted));
+    const newer = cloudSaves({ newer: true });
+    let reply;
+    answer = () => new Promise((resolve) => (reply = () => resolve(newer)));
+    const asked = request(`towns/${newer.townId}`);
+    await vi.waitFor(() => expect(reply).toBeTruthy());
+    townStorage.select(other, 'account-a');
+    expect(townStorage.activeMeta().missing).toBe(true);
+    reply();
+    await asked;
+    navigator.onLine = false;
+    answer = async () => {
+      throw new TypeError('Failed to fetch');
+    };
+    await shell.activate();
+    await settled();
+    expect(campaign.canPlay(1)).toBe(true);
+    townStorage.select(newer.townId, 'account-a');
+    await shell.activate();
+    await settled();
+    expect(campaign.newerInCloud).toBe(true);
+    expect(campaign.canPlay(1)).toBe(false);
+  });
   it('no longer counts once a restore finds the cloud town deleted', async () => {
     const { request } = await import('../src/services/cloudProfile');
     game.startLevel(1);
@@ -470,7 +499,7 @@ describe('a newer cloud save that cannot load yet', () => {
     }));
     await shell.syncNow();
     vi.stubGlobal('fetch', online);
-    expect(townStorage.activeMeta().missing).toBe(true);
+    expect(townStorage.activeMeta()).toMatchObject({ missing: true, conflict: null });
     expect(campaign.canPlay(1)).toBe(true);
   });
   it('no longer counts once the cloud holds this format again', async () => {

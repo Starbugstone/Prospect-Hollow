@@ -467,7 +467,8 @@ function openTown() {
 }
 function noteNewerSave() {
   // Another tab may have found the cloud town deleted.
-  if (townStorage.activeMeta()?.missing) newerSaves.delete(loadedKey);
+  if (loadedKey === townStorage.selectedKey() && townStorage.activeMeta()?.missing)
+    newerSaves.delete(loadedKey);
   campaign.newerInCloud = newerSaves.has(loadedKey);
 }
 // A town saved by a newer version: reload the page once, which loads that version. When this
