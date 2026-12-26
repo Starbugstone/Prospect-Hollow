@@ -9,6 +9,7 @@ import { chapterIndexOf } from '../../data/chapters';
 import { mineSignalAppearance, mineRelicAppearance } from '../../data/mineThemes';
 import { BonusEffects } from './BonusEffects';
 import { FloatstoneTrail } from './FloatstoneTrail';
+import { StarbridgeView } from './StarbridgeView';
 import { BoardJuice, burstCount, clearRipple } from './BoardJuice';
 import {
   isCellFixture,
@@ -19,6 +20,7 @@ import {
   withPortalPads,
 } from '../engine/BoardTopology';
 import { isDiagonalLens, isLens, lensGeometry } from '../engine/LensBeams';
+import { bridged } from '../engine/Starbridges';
 import {
   boardEdges,
   fallDelays,
@@ -115,6 +117,7 @@ export class BoardAnimator {
     this.bonuses = new BonusEffects(this);
     this.floatTrail = new FloatstoneTrail(this);
     this.juice = new BoardJuice(this);
+    this.bridges = new StarbridgeView(this);
     this.iceSprites = new Map();
     this.fossilSprites = new Map();
     this.fixtureSprites = new Map();
@@ -186,6 +189,7 @@ export class BoardAnimator {
     this.iceSprites.clear();
     this.fossilSprites.clear();
     this.fixtureSprites.clear();
+    this.bridges.clear();
     this.rootLinks = null;
     this.rootLinksKey = '';
     this.boardOutline = null;
@@ -370,11 +374,14 @@ export class BoardAnimator {
     const a = this.gemSprites.get(this.indexToGemId[aIndex]);
     const b = this.gemSprites.get(this.indexToGemId[bIndex]);
     if (!a || !b) return;
-    this.juice.swap(a, b, MOTION.swap);
-    await Promise.all([
-      this.tween(a, { ...this.position(bIndex), duration: MOTION.swap, ease: 'Back.easeOut' }),
-      this.tween(b, { ...this.position(aIndex), duration: MOTION.swap, ease: 'Back.easeOut' }),
-    ]);
+    if (bridged(this.tiles, aIndex, bIndex)) await this.bridges.cross(aIndex, bIndex, a, b);
+    else {
+      this.juice.swap(a, b, MOTION.swap);
+      await Promise.all([
+        this.tween(a, { ...this.position(bIndex), duration: MOTION.swap, ease: 'Back.easeOut' }),
+        this.tween(b, { ...this.position(aIndex), duration: MOTION.swap, ease: 'Back.easeOut' }),
+      ]);
+    }
     if (generation !== this.generation) return;
     [this.indexToGemId[aIndex], this.indexToGemId[bIndex]] = [
       this.indexToGemId[bIndex],
@@ -505,6 +512,10 @@ export class BoardAnimator {
       this.drawCells(
         step.breakthroughs?.length ? undefined : (step.tileUpdates ?? []).map(({ index }) => index),
       );
+      if (step.bridgeCharges?.length) {
+        await this.bridges.charge(step.bridgeCharges);
+        if (generation !== this.generation) return;
+      }
       if (step.gravityFlip) {
         this.bonuses.callout(
           t(step.gravityFlip.up ? 'GRAVITY UP!' : 'GRAVITY DOWN!'),
@@ -1169,6 +1180,7 @@ export class BoardAnimator {
       .setStrokeStyle(contrast ? 2 : 1, stroke, contrast ? 1 : frozen ? 0.5 : 0.22);
     this.drawFossilFloor(index);
     this.drawTileOverlay(index);
+    this.bridges.draw(index);
   }
 
   // Cracks traced from the cracked stone art, in its 160-unit frame.
@@ -1466,9 +1478,10 @@ export class BoardAnimator {
     });
     this.markers.delete(key);
   }
-  highlightCell(index, active = true) {
-    if (active) this.showMarkers('selected', [index], 0xf8d890);
-    else this.clearMarkers('selected');
+  // `partner` is the far ring of an open starbridge, which a gem at `index` can cross to.
+  highlightCell(index, partner) {
+    this.showMarkers('selected', [index, partner].filter(Number.isInteger), 0xf8d890);
+    if (Number.isInteger(partner)) this.bridges.select(index);
   }
   clearCellHighlights() {
     this.clearMarkers('selected');

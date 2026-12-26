@@ -2,6 +2,11 @@
 // text are English keys for t(); add the French text to src/i18n/fr.json.
 const UPDATES = [
   {
+    date: '2026-12-26',
+    title: 'Starbridges and 84 new mine puzzles',
+    text: 'The campaign now reaches level 690, with a new mechanic: starbridges. Match beside two linked rings to charge them, and a bridge of light opens across solid rock. Then send gems, bonuses, pearls and floatstones over it, whenever you like. Bridges return in later chapters, down three landings, to islands too small for a match and in the finale. The other new chapters mix what you know: an hourglass cavern you turn over, color locks that wait for a changing gem and a sealed sky you fall up into. Your stars and honours stay as they are. The museum still opens every replay; without it, replays return once you finish the new chapters. Moves stay unlimited.',
+  },
+  {
     date: '2026-11-17',
     title: 'Beyond New Hollow: two new eras on the Moon',
     text: 'New Hollow outgrows its first ring in New Hollow Rising: the crater widens, twelve new buildings rise on an outer ring, a little tram circles the new streets and the first Moon-born children walk to the Crater School. Five Moon buildings modernize, and Hollowborn Square adds a moonstone monument. Then, in The Quiet Signal, a black stone beyond the far rim starts to pulse, and a new neighbourhood grows round it to listen, understand and answer.',

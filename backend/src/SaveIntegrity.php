@@ -1416,8 +1416,8 @@ final class SaveIntegrity
         $journal = $this->journal($incoming['integrity'] ?? null);
         $old = $previous ? self::arrayOf($previous) : null;
         // A client that writes an older format than the stored save cannot understand it (from
-        // schema 3: Moon resources, 4: stored production, 5: eras a 1.2 client does not know),
-        // so its upload would fold the town back. Schema 2 saves predate the guard.
+        // schema 3: Moon resources, 4: stored production, 5: eras a 1.2 client does not know,
+        // 6: levels 607–690), so its upload would fold the town back. Schema 2 saves predate the guard.
         // A restore the player chose is the exception once it proves to be a save this town
         // already held: a stored history snapshot or a signed checkpoint of this town.
         $oldSchema = $old['schemaVersion'] ?? 2;

@@ -37,7 +37,7 @@ function finished(era) {
     buildingEraLevels: compact(town.buildingEraLevels),
   };
 }
-// Every counted goal, `offset` away from its bronze, silver, gold or diamond.
+// Every counted goal, `offset` away from its rank in one metal.
 const counted = (metal, offset) => (state) => {
   const { counts } = state.honours;
   for (const { metal: own, measure, goal } of HONOURS.definitions) {
@@ -57,6 +57,7 @@ const STATES = {
   'exactly silver': counted('silver', 0),
   'exactly gold': counted('gold', 0),
   'exactly diamond': counted('diamond', 0),
+  'exactly starlight': counted('starlight', 0),
   'three fusions, two listed seams and keys no rank lists': ({ honours }) => {
     honours.counts.fusions = { 'bomb+bomb': 3, 'bomb+cross': 1, 'cross+cross': 1, 'later+one': 9 };
     honours.counts.continuousLevels = { 'level-1': 1, 'level-546': 1, 'level-547': 1 };

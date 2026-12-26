@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { useCampaignStore } from '../src/stores/campaignStore';
 import { TUTORIAL_PUZZLE_LIMIT, townTip, villageTutorial } from '../src/data/guidance';
-import fr from '../src/i18n/fr.json';
+import { frenchText as fr } from '../scripts/eslint-french-text.js';
 
 let saved;
 beforeEach(() => {

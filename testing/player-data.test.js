@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createSSRApp, h } from 'vue';
 import { renderToString } from 'vue/server-renderer';
-import fr from '../src/i18n/fr.json';
+import { frenchText as fr } from '../scripts/eslint-french-text.js';
 import { setLocale } from '../src/i18n';
 import {
   PRIVACY_DATA,

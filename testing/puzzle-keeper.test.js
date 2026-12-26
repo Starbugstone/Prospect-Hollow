@@ -4,6 +4,7 @@ import { nextTick } from 'vue';
 import { useGameStore } from '../src/stores/gameStore';
 import { useCampaignStore } from '../src/stores/campaignStore';
 import { useInventoryStore } from '../src/stores/inventoryStore';
+import { SAVE_SCHEMA_VERSION } from '../src/data/saveFormat';
 import { localProfile } from '../src/services/localProfile';
 import { townStorage } from '../src/services/townStorage';
 import { createPuzzleKeeper, restorePuzzle } from '../src/services/puzzleKeeper';
@@ -41,11 +42,16 @@ function open() {
   view = new EventTarget();
   const game = useGameStore(),
     campaign = useCampaignStore();
-  townStorage.ensure(campaign.profile());
+  if (!campaign.readOnly) townStorage.ensure(campaign.profile());
   const tab = { game, campaign, playing: false };
-  tab.keeper = createPuzzleKeeper({ game, playing: () => tab.playing, page, view });
+  tab.keeper = createPuzzleKeeper({
+    game,
+    playing: () => tab.playing && !campaign.readOnly,
+    page,
+    view,
+  });
   tabs.push(tab);
-  restorePuzzle(game);
+  if (!campaign.readOnly) restorePuzzle(game);
   tab.playing = true;
   tab.keeper.sync();
   return tab;
@@ -680,4 +686,33 @@ it('never takes a board of another game version for its own after a reload', () 
   hide();
   discard(received);
   expect(open().game.sessionActive).toBe(true);
+});
+
+// An older client meets levels it does not know: see the schema 6 note in saveFormat.js.
+it('leaves the board and chests of a save from a newer game untouched', async () => {
+  const first = open();
+  startPuzzle(first);
+  const { aIndex, bIndex } = bestSwap(first.game);
+  await first.game.resolveSwap(aIndex, bIndex);
+  hide();
+  discard(first);
+  const key = townStorage.selectedKey();
+  const save = JSON.parse(localStorage.getItem(key));
+  save.schemaVersion = SAVE_SCHEMA_VERSION + 1;
+  save.pendingChests = [
+    { id: '9999-completion', source: 'completion', levelId: 9999, items: [{ kind: 'coins' }] },
+  ];
+  save._cloud.active.handoff.state.currentLevelId = 9999;
+  const raw = JSON.stringify(save);
+  for (const keep of [true, false]) {
+    save._cloud.active.handoff.kept = keep;
+    const stored = keep ? raw : JSON.stringify(save);
+    localStorage.setItem(key, stored);
+    const older = open();
+    expect(older.campaign.readOnly).toBe(true);
+    expect(older.campaign.save()).toBe(false);
+    older.game.cancelHint();
+    discard(older);
+    expect(localStorage.getItem(key)).toBe(stored);
+  }
 });

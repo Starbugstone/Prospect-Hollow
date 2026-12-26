@@ -16,7 +16,7 @@ import {
 import HonourToast from '../src/components/honours/HonourToast.vue';
 import { distinctionBadge } from '../src/data/playerDistinctions';
 import { setLocale } from '../src/i18n';
-import fr from '../src/i18n/fr.json';
+import { frenchText as fr } from '../scripts/eslint-french-text.js';
 
 // The SSR checks render fixed cards; every other test runs the real queue.
 const preview = vi.hoisted(() => ({ card: null }));

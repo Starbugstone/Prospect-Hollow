@@ -5,7 +5,7 @@ import VictoryModal from '../src/components/VictoryModal.vue';
 import { CHEST_LABELS } from '../src/data/campaign';
 import { CHEST_TEXTS } from '../src/data/chestTexts';
 import { setLocale } from '../src/i18n';
-import fr from '../src/i18n/fr.json';
+import { frenchText as fr } from '../scripts/eslint-french-text.js';
 import { clientComponent, findNode, mountComponent, nodeText } from './helpers/componentMount';
 
 const KINDS = Object.keys(CHEST_LABELS);

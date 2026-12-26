@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { TOWN_PRESENTATIONS } from '../src/data/townPresentations';
 import { LANDMARK_OPTIONS, PERSONAL_AREAS } from '../src/data/townLandmarks';
 import { CREST_EMBLEMS } from '../src/data/townCrests';
@@ -5,7 +6,9 @@ import { CITY_DESCRIPTIONS } from '../src/data/city';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { browserLocale, locale, setLocale, t, number } from '../src/i18n';
 import fr from '../src/i18n/fr.json';
+import town from '../src/i18n/town.fr.json';
 import problems from '../src/i18n/problems.fr.json';
+import { FRENCH_CATALOGS, frenchText } from '../scripts/eslint-french-text.js';
 import { generateLevelConfigs } from '../src/game/engine/LevelGenerator';
 import { LEVEL_NAMES } from '../src/data/levelNames';
 import { PROTOTYPE_BOARDS, prototypeName } from '../src/data/prototypeBoards';
@@ -132,14 +135,14 @@ describe('One browser language across the game and town', () => {
         ...building.stages,
         ...building.upgrades.flatMap((u) => [u.title, u.benefit, u.story, u.speaker]),
       );
-    expect(messages.filter((message) => !Object.hasOwn(fr, message))).toEqual([]);
+    expect(messages.filter((message) => !Object.hasOwn(frenchText, message))).toEqual([]);
   });
   it('preserves placeholders and safely falls back for proper names and unknown messages', () => {
     setLocale('fr');
     expect(t('Prospect Hollow')).toBe('Prospect Hollow');
     expect(t('constructor')).toBe('constructor');
     expect(t(123)).toBe(123);
-    for (const [english, french] of Object.entries(fr))
+    for (const [english, french] of Object.entries(frenchText))
       expect((french.match(/\{\w+\}/g) ?? []).sort()).toEqual(
         (english.match(/\{\w+\}/g) ?? []).sort(),
       );
@@ -202,19 +205,22 @@ async function withFailedText({ files, readFile }, check) {
 }
 const TEXTS = {
   'fr.json': ['My towns', fr],
+  'town.fr.json': ['Visit the sheriff', town],
   'problems.fr.json': ['Too many requests. Please wait and try again.', problems],
 };
 
-it.each([[['fr.json']], [['problems.fr.json']], [['fr.json', 'problems.fr.json']]])(
-  'downloads %s again when the connection returns',
-  (files) =>
-    withFailedText({ files }, async ({ i18n, online, fetched }) => {
-      for (const file of files) expect(i18n.t(TEXTS[file][0])).toBe(TEXTS[file][0]);
-      await online[0]();
-      for (const [message, text] of Object.values(TEXTS))
-        expect(i18n.t(message)).toBe(text[message]);
-      expect(fetched).toEqual(files);
-    }),
+it.each([
+  [['fr.json']],
+  [['town.fr.json']],
+  [['problems.fr.json']],
+  [['fr.json', 'problems.fr.json', 'town.fr.json']],
+])('downloads %s again when the connection returns', (files) =>
+  withFailedText({ files }, async ({ i18n, online, fetched }) => {
+    for (const file of files) expect(i18n.t(TEXTS[file][0])).toBe(TEXTS[file][0]);
+    await online[0]();
+    for (const [message, text] of Object.values(TEXTS)) expect(i18n.t(message)).toBe(text[message]);
+    expect(fetched).toEqual(files);
+  }),
 );
 
 it('waits for the main text too before it writes a screen that shows a failure', () =>
@@ -280,4 +286,36 @@ it('asks for a file that stays missing at most every 30 seconds', async () => {
     await i18n.problemFrench();
     expect(fetched).toHaveLength(4);
   });
+});
+
+it('keeps every French text in one catalog', () => {
+  const catalogs = FRENCH_CATALOGS.map((file) =>
+    Object.keys(JSON.parse(readFileSync(new URL(`../${file}`, import.meta.url), 'utf8'))),
+  );
+  expect(catalogs.flat()).toHaveLength(new Set(catalogs.flat()).size);
+});
+it('opens the town with its French text, and without it when the download stalls', async () => {
+  vi.useFakeTimers();
+  vi.resetModules();
+  vi.doMock('../src/components/town/TownView.vue', () => ({ default: 'town' }));
+  let arrive;
+  vi.doMock('../src/i18n/town.fr.json', () => new Promise((resolve) => (arrive = resolve)));
+  try {
+    const i18n = await import('../src/i18n');
+    i18n.setLocale('fr');
+    const { loadTown } = await import('../src/services/loadTown');
+    const opened = vi.fn();
+    loadTown().then(opened);
+    await vi.advanceTimersByTimeAsync(2900);
+    expect(opened).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(opened).toHaveBeenCalledWith(expect.objectContaining({ default: 'town' }));
+    arrive({ default: town });
+    await vi.waitFor(() => expect(i18n.t('Visit the sheriff')).toBe(town['Visit the sheriff']));
+  } finally {
+    vi.doUnmock('../src/components/town/TownView.vue');
+    vi.doUnmock('../src/i18n/town.fr.json');
+    vi.useRealTimers();
+    vi.resetModules();
+  }
 });

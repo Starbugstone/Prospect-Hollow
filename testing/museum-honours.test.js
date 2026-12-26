@@ -11,7 +11,7 @@ import { elementLevels, levelHonourElements } from '../src/data/honourLevels';
 import { getLevelStarTarget } from '../src/data/starRating';
 import { LEVEL_COUNT } from '../src/data/campaign';
 import { number, setLocale, t } from '../src/i18n';
-import fr from '../src/i18n/fr.json';
+import { frenchText as fr } from '../scripts/eslint-french-text.js';
 
 // The museum's Show filter, honour picker, element icons and honour tags (issue #60).
 // Rendered on the server; a test sets the component's own filter state where a player
@@ -238,7 +238,7 @@ describe('Museum deep links', () => {
     campaign.honours = earn(campaign.honours, lanterns);
     const html = await openFor('mine-lanterns');
     expect(html).toMatch(
-      /<option value="mine-lanterns" selected[^>]*>\s*Lamplighter · Diamond · earned/,
+      /<option value="mine-lanterns" selected[^>]*>\s*Lamplighter · Starlight · earned/,
     );
     expect(cards(html)).toBe(2);
   });

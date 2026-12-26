@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { inject, nextTick } from 'vue';
 import { createTown } from '../src/data/town';
 import { KEEP_PROGRESS, UNSAVED, UNSAVED_SESSION } from '../src/composables/usePageReload';
@@ -507,6 +507,73 @@ it.each([
   }
   expect(game).toMatchObject({ sessionActive: true, moves: 7, boardRules: puzzle.rules });
   expect(townStorage.handoff()).toBeNull();
+});
+
+it('gives up a town that a cloud refresh replaced with a newer version’s save', async () => {
+  const { SAVE_SCHEMA_VERSION } = await import('../src/data/saveFormat');
+  const { syncNow } = await import('../src/services/cloudProfile');
+  const newer = remote(2, 20);
+  cloudTown = { ...newer, profile: { ...newer.profile, schemaVersion: SAVE_SCHEMA_VERSION + 1 } };
+  await syncNow();
+  await settle();
+  expect(campaign.readOnly).toBe(true);
+  expect(campaign.town.coins).toBe(20);
+  await giveUp();
+  expect(shell.moved.value).toBe(true);
+});
+
+describe.each(['a newer version saved', 'that could not be read'])('a town %s', (cause) => {
+  let key, kept;
+  beforeEach(async () => {
+    const { SAVE_SCHEMA_VERSION } = await import('../src/data/saveFormat');
+    key = townStorage.selectedKey();
+    kept =
+      cause === 'that could not be read'
+        ? '{"schemaVersion":'
+        : JSON.stringify({
+            ...JSON.parse(localStorage.getItem(key)),
+            schemaVersion: SAVE_SCHEMA_VERSION + 1,
+          });
+    shell.ready.value = false;
+    localStorage.setItem(key, kept);
+    await shell.activate();
+    expect(campaign.readOnly).toBe(true);
+  });
+
+  it('is given up untouched while nothing was played here', async () => {
+    // Income that grew by itself is not something the player did here.
+    campaign.town.income.stored = 40;
+    await giveUp();
+    expect(shell.ready.value).toBe(false);
+    expect(shell.moved.value).toBe(true);
+    expect(localStorage.getItem(key)).toBe(kept);
+  });
+
+  it.each([
+    [
+      'an unfinished puzzle',
+      () => {
+        expect(game.startLevel(campaign.nextLevel)).not.toBe(false);
+        Object.assign(game, { moves: 7, animationInProgress: false });
+      },
+    ],
+    [
+      'a finished puzzle',
+      () => {
+        const id = campaign.nextLevel;
+        campaign.recordVictory({ id, score: 9, target: 1, combo: 1, jewels: 40 });
+        expect(campaign.records[id]).toBeTruthy();
+      },
+    ],
+  ])('stays here with %s, which only this window has', async (_, play) => {
+    game.bootstrap();
+    play();
+    const [moves, coins] = [game.moves, campaign.town.coins];
+    await expect(giveUp()).rejects.toThrow('progress that cannot be saved');
+    expect(shell).toMatchObject({ ready: { value: true }, handingOver: { value: false } });
+    expect([game.moves, campaign.town.coins]).toEqual([moves, coins]);
+    expect(localStorage.getItem(key)).toBe(kept);
+  });
 });
 
 it.each(['the player resumes it here', 'a second attempt hands it over'])(

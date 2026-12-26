@@ -39,7 +39,8 @@ it('generates settled chapter palettes with plenty of legal opening moves', () =
     }
     expect(moves).toBeGreaterThanOrEqual(level.id <= 12 ? 6 : 3);
   }
-});
+  // Every level of the campaign needs headroom on slower Docker workers.
+}, 30000);
 
 it('finds hints without random refills or board mutation and excludes frozen swaps', () => {
   const level = generateLevelConfigs()[0];

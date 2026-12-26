@@ -8,7 +8,7 @@ import ObstacleGuide from '../src/components/ObstacleGuide.vue';
 import { runChests } from '../src/data/campaign';
 import { latestUpdates } from '../src/data/updates';
 import { setLocale } from '../src/i18n';
-import fr from '../src/i18n/fr.json';
+import { frenchText as fr } from '../scripts/eslint-french-text.js';
 import { useGameStore } from '../src/stores/gameStore';
 
 // A finished run earns one chest, or two when it meets both the score and the time

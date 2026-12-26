@@ -13,6 +13,7 @@ import {
 } from '../src/data/honours';
 import { levelHonourElements } from '../src/data/honourLevels';
 import { BANDIT_EVENT } from '../src/data/town';
+import { SAVE_SCHEMA_VERSION } from '../src/data/saveFormat';
 import { POWERS } from '../src/data/campaign';
 import * as rewards from '../src/data/rewards';
 import { GEM_TYPES, createGem } from '../src/game/engine/GemFactory';
@@ -483,7 +484,7 @@ describe('Evaluation at save', () => {
     expect(campaign.honours.earned['fusion-bronze'].at).toBeGreaterThan(0);
     expect(stored().earned['fusion-bronze']).toBeTruthy();
 
-    const profile = { ...freshProfile(), schemaVersion: 6 };
+    const profile = { ...freshProfile(), schemaVersion: SAVE_SCHEMA_VERSION + 1 };
     profile.records[1] = { score: 1, stars: 3 };
     profile.honours = { ...createHonours(), backfilled: 1 };
     const readOnly = open(profile);

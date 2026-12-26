@@ -16,7 +16,7 @@ import { MOON_LOTS } from '../src/data/moonSettlement';
 import { PERSONAL_AREAS, areasForSettlement } from '../src/data/townLandmarks';
 import { vipVisitBuildings } from '../src/data/vipVisits';
 import { eventSettlement, placeSettlement } from '../src/game/town/TownEventSettlement';
-import fr from '../src/i18n/fr.json';
+import { frenchText as fr } from '../scripts/eslint-french-text.js';
 
 // The settlement registry (src/data/settlements.js) is the one definition of the valley
 // and New Hollow. These pin the shipped facts it replaced, so moving them changed nothing.

@@ -6,7 +6,7 @@
 </template>
 <script setup>
 import HonourMetalIcon from './HonourMetalIcon.vue';
-// The difficulty label repeats the rank's metal shape: round, hexagon, rosette, octagon.
+// The difficulty label repeats the rank's metal shape: round, hexagon, rosette, octagon, star.
 defineProps({ metal: { type: String, default: 'bronze' }, text: { type: String, default: '' } });
 </script>
 <style>
@@ -34,5 +34,8 @@ defineProps({ metal: { type: String, default: 'bronze' }, text: { type: String, 
 }
 .honour-kicker-diamond {
   color: #2f6577;
+}
+.honour-kicker-starlight {
+  color: #5a4391;
 }
 </style>

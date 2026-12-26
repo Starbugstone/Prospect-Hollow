@@ -489,6 +489,24 @@ export function createIntegrityFixtures() {
         expectSuccess(campaign.claimChest(chest.id, 'coins'), 'level 606 coin chest');
       },
     );
+    // Chapters 102–115: the player who had finished 606 levels goes on, and the last chest.
+    fixture(
+      'first victory on level 607 after a finished 606-level campaign',
+      (profile) => finished(profile, 606),
+      (campaign) => {
+        if (campaign.nextLevel !== 607) throw new Error('Level 607 was not offered.');
+        const [chest] = victory(campaign, { chooseRewards: true }, levelConfig(607));
+        expectSuccess(campaign.claimChest(chest.id, 'coins'), 'level 607 coin chest');
+      },
+    );
+    fixture(
+      'coin chest on level 690, the last of chapter 115',
+      (profile) => finished(profile, 689),
+      (campaign) => {
+        const [chest] = victory(campaign, { chooseRewards: true }, levelConfig(690));
+        expectSuccess(campaign.claimChest(chest.id, 'coins'), 'level 690 coin chest');
+      },
+    );
     fixture(
       'VIP purchase at chapter 101',
       (profile) => {

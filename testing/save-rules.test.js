@@ -123,12 +123,12 @@ describe('known level target history', () => {
   });
 
   it.each(['save-rules', 'save-rule-history'])(
-    'retains the first shipped replay boundary in %s',
+    'retains every shipped replay boundary in %s',
     (file) => {
       const committed = JSON.parse(
         readFileSync(new URL(`../backend/content/${file}.json`, import.meta.url), 'utf8'),
       );
-      expect(committed.campaignEnds).toContain(606);
+      expect(committed.campaignEnds).toEqual(expect.arrayContaining([606, 690]));
     },
   );
 

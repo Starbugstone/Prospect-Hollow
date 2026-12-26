@@ -1,4 +1,5 @@
-import { BOARD_BONUSES, isAdjacent } from '../engine/TileRules';
+import { BOARD_BONUSES, canSwapCells, canTrade, isAdjacent } from '../engine/TileRules';
+import { isOpenBridge } from '../engine/Starbridges';
 import { isPlayableCell } from '../engine/BoardTopology';
 export class BoardInput {
   constructor({ scene, boardContainer, gameStore }) {
@@ -133,7 +134,10 @@ export class BoardInput {
       this.clearHighlights();
       return;
     }
-    if (this.selectedCell !== null && isAdjacent(this.selectedCell, index, this.layout.boardCols)) {
+    if (
+      this.selectedCell !== null &&
+      canTrade(this.gameStore.tiles, this.selectedCell, index, this.layout.boardCols)
+    ) {
       this.lastTap = null;
       const first = this.selectedCell;
       this.selectedCell = null;
@@ -202,8 +206,13 @@ export class BoardInput {
     const index = Math.floor(y / cellSize) * boardCols + Math.floor(x / cellSize);
     return isPlayableCell(this.gameStore.tiles?.[index]) ? index : null;
   }
+  // Choosing a gem on an open starbridge also marks the ring it can cross to, as long as it
+  // can cross now: two pearls facing each other cannot.
   highlightCell(index) {
-    this.gameStore.renderer?.animator?.highlightCell(index);
+    const { board, tiles, boardCols, boardRows } = this.gameStore;
+    const far = isOpenBridge(tiles?.[index]) ? tiles[index].bridgeTo : null;
+    const crosses = far !== null && canSwapCells(board, tiles, index, far, boardCols, boardRows);
+    this.gameStore.renderer?.animator?.highlightCell(index, ...(crosses ? [far] : []));
   }
   clearHighlights() {
     this.gameStore.renderer?.animator?.clearCellHighlights();

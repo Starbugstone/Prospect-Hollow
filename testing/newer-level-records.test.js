@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { LEVEL_COUNT } from '../src/data/campaign';
 import { LEVELS_PER_CHAPTER } from '../src/data/chapters';
+import { SAVE_SCHEMA_VERSION } from '../src/data/saveFormat';
 import { useGameStore } from '../src/stores/gameStore';
 import { useCampaignStore, freshProfile } from '../src/stores/campaignStore';
 import { localProfile } from '../src/services/localProfile';
@@ -185,7 +186,7 @@ it('saves a town without newer levels exactly as before', () => {
   const saved = campaign.profile();
   // Text the release before newer levels wrote. The emptied parts grow with every release.
   expect(JSON.stringify({ ...saved, integrity: 0, powers: 0, town: 0, honours: 0 })).toBe(
-    '{"schemaVersion":5,"integrity":0,' +
+    `{"schemaVersion":${SAVE_SCHEMA_VERSION},"integrity":0,` +
       '"records":{"1":{"score":700,"stars":3,"bestTimeMs":9000},"2":{"score":400,"stars":1}},' +
       '"continuousRecords":{"1":{"coins":20,"score":10,"moonstoneGems":1},"3":{"coins":5,"score":6}},' +
       '"powers":0,"builderHammers":0,"chestsWithoutBuilderHammer":0,"pendingChests":[],' +

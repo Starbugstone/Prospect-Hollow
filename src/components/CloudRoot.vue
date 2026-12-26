@@ -424,7 +424,7 @@ function activate({ takeOver = false } = {}) {
           return;
         }
         release();
-        campaign.reloadLocal();
+        openTown();
         if (!campaign.readOnly) {
           townStorage.ensure(campaign.profile());
           puzzleWaiting = !restorePuzzle(game, { inGame: isPlayRoute() });
@@ -455,6 +455,21 @@ function activate({ takeOver = false } = {}) {
       }
     });
   return activation;
+}
+// What a player earns, spends or builds; income that grows by itself is not theirs to lose yet.
+const playedHere = () => {
+  const { records, powers, builderHammers, pendingChests, settledRun, town } = campaign.profile();
+  const { coins, moonstones, completedRuns, buildings, buildingEras, landmarks } = town;
+  return JSON.stringify([
+    [records, powers, builderHammers, pendingChests, settledRun],
+    [coins, moonstones, completedRuns, buildings, buildingEras, landmarks, town.era],
+  ]);
+};
+// How a read-only town looked when it was opened, or when a newer cloud copy replaced it here.
+let openedWith = '';
+function openTown() {
+  campaign.reloadLocal();
+  openedWith = campaign.readOnly ? playedHere() : '';
 }
 async function prepareHandoff(key, checkDeadline) {
   const check = () => {
@@ -491,13 +506,22 @@ async function prepareHandoff(key, checkDeadline) {
     }
     await townCoordinator.drain(key);
     check();
-    game.syncContinuous();
-    campaign.accrueSaloonIncome();
-    const puzzle = game.captureHandoff();
-    if (!campaign.save())
-      throw new Error('Your progress could not be saved. Keep playing in the original window.');
-    // One still waiting is stored already, with the rules it was made by.
-    if (!puzzleWaiting) townStorage.handoff(puzzle);
+    // A read-only town is given up untouched, so the window that can save it gets it. Anything
+    // played here lives in this window only: then the player closes it when they are done.
+    if (campaign.readOnly) {
+      if (game.sessionActive || playedHere() !== openedWith)
+        throw new Error(
+          'The other window has progress that cannot be saved. Finish there and close it, then try again.',
+        );
+    } else {
+      game.syncContinuous();
+      campaign.accrueSaloonIncome();
+      const puzzle = game.captureHandoff();
+      if (!campaign.save())
+        throw new Error('Your progress could not be saved. Keep playing in the original window.');
+      // One still waiting is stored already, with the rules it was made by.
+      if (!puzzleWaiting) townStorage.handoff(puzzle);
+    }
     const resumeWrites = localProfile.suspendWrites();
     try {
       ready.value = false;
@@ -522,7 +546,7 @@ function reload() {
   const release = localProfile.suspendWrites();
   try {
     game.exitLevel();
-    campaign.reloadLocal();
+    openTown();
     viewVersion.value++;
   } finally {
     // Vue unmounts the old view and mounts the replacement on its next flush.

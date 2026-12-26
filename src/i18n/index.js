@@ -54,9 +54,17 @@ export const loadProblemFrench = frenchText({
   file: new URL('./problems.fr.json', import.meta.url),
   arrived: addFrench,
 });
+// What only the settlements say. The town waits for it when it opens (services/loadTown.js).
+export const loadTownFrench = frenchText({
+  chunk: () => import('./town.fr.json'),
+  file: new URL('./town.fr.json', import.meta.url),
+  arrived: addFrench,
+});
 /** Loads the failure messages for a French player, and any other text still missing. */
 export function problemFrench(now = false) {
-  return locale.value === 'fr' ? Promise.all([loadFrench(now), loadProblemFrench(now)]) : null;
+  return locale.value === 'fr'
+    ? Promise.all([loadFrench(now), loadProblemFrench(now), loadTownFrench(now)])
+    : null;
 }
 /** Waits for them, but a stalled download never holds back the screen that shows one. */
 export const problemFrenchSoon = (limit = 1000) =>

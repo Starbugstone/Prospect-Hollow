@@ -74,4 +74,64 @@ deployments leave the installed `control/` files in place.
 
 Use the shared controller's `disable`, `status`, `retry` and `rollback RELEASE_ID` commands with the **production** config path. While another command holds the deployment lock, each of them exits nonzero and changes nothing, so run it again once that command has finished; only the cron `poll` exits 0 when it skips. Rollback disables polling for that target. Its releases, locks, state and logs are independent of preprod. Database migrations are not reversed by code rollback; because they are [additive](hosting.md), the earlier release passes its health check on the migrated database. Rolling back also keeps the earlier release's reads correct: data it does not know never enters a table it reads. Release 1.3.0 keeps the wandering pair's finds in `hidden_finds` (migration 26) because release 1.2 reads every `helmet_finds` row as a space-helmet find. Rolled back to 1.2, the game sees only astronaut finds; wanderer finds wait in their own table and count again after the upgrade. `backend/tests/visitors.php` checks that `helmet_finds` holds no other kind. Maintain independent database backups.
 
+### Rolling back past a new save format
+
+`SAVE_SCHEMA_VERSION` (`src/data/saveFormat.js`) rises whenever a release adds levels, eras or
+other content that an older build would misread. The new build writes that format with the **first
+save of any town**, not only once a player reaches the new content: a town at level 12 is
+written in format 6 as soon as the 690-level build stores anything.
+
+Rolling the code back therefore does **not** give those players their saving back:
+
+- The older build opens such a town read-only and says that the save needs a newer version. The
+  **stored** save keeps every byte, on the device and in the account. An unfinished puzzle is
+  kept beside the save on its own device only; it is never uploaded.
+  Nothing is stored or uploaded from that window, so whatever is played in it is gone when it
+  closes: tell players to look around but not to play on until the repair is out.
+- A newer build that is still open keeps saving on its device, but the older server refuses its
+  uploads with `save_format_unsupported`. An older format sent over a town that is already newer
+  in the account is refused separately with `save_rules_unsupported`, except for the restore of a
+  save the server itself knows.
+- It affects everyone who opened the newer build, on every device that has synced since.
+- Never edit the format number of saves, in browsers or in the database, to unlock them. The
+  older build would then drop records and boards it does not know.
+
+**Repair forward.** Keep the newer format in the build that replaces a bad release:
+
+1. Revert or fix the faulty change on top of the released commit, leaving `SAVE_SCHEMA_VERSION`,
+   the level and era data and the exported save rules as they are. Release that build.
+2. If the fault is in the new content itself, keep its levels and switch off the part that
+   fails. Records that point at it stay valid.
+3. Use `rollback RELEASE_ID` past a format change only to stop active damage, for as long as the
+   forward build takes.
+
+Once the repair is live, a device saves again as soon as it loads that build, with two cases that
+still need the player:
+
+- A window of the old build that is still open may hold the town. Up to format 5 it does not give a
+  read-only town back through **Play here instead**, so it has to be closed.
+- An upload the rolled-back server refused is not sent again by itself; it waits for **Retry cloud
+  saving**. When the account copy did not change meanwhile, the retry sends everything played on
+  the device.
+
+When another device saved to the account first, no retry is needed: the newer account copy settles
+the refused upload when it loads. This device's version is then kept as a backup that the player
+can open under **Compare saves**. Earned honours are combined; everything else comes from the copy
+that loads, or from the backup if the player picks it.
+
+A release that raises the format also needs the previous one to be ready for it: the build players
+have now must already keep the level records it does not know. **#122 has to be live in production
+on its own before any build with level 607 or later goes there.** Before such a release, run
+`testing/browser/mixed-builds.cjs` with a build of the live commit and one of the release. It
+replays the upgrade, a stale tab, a second device with progress it could not upload, the rollback
+with an unfinished puzzle and the repair, for signed-out and signed-in towns:
+
+```bash
+docker run --rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp \
+  -e PH_OLD_DIST=/old -e PH_NEW_DIST=/new \
+  -v /path/to/live/dist:/old:ro -v "$PWD/dist":/new:ro -v "$PWD":/app -w /app \
+  mcr.microsoft.com/playwright:v1.55.0-noble sh -c \
+  'npm i --no-save --silent --prefix /tmp/pw playwright@1.55.0 && PLAYWRIGHT_MODULE=/tmp/pw/node_modules/playwright node testing/browser/mixed-builds.cjs'
+```
+
 CI runs the existing controller/readiness tests, both target installers and `tests/o2switch/branch-routing-test.php`. The routing test checks both directions with identical SHAs, rejects unrelated branches and invalid CI, and verifies successful activation stays inside the selected target's releases. Installer tests cover isolated paths/checkouts, disabled initial polling, secret/configuration preservation and rejection before any control replacement when an installer is pointed at the other target.

@@ -23,7 +23,7 @@ import {
 import { villageHonours } from '../src/services/publicVillage';
 import { cardHonours } from '../src/services/townDirectory';
 import { setLocale } from '../src/i18n';
-import fr from '../src/i18n/fr.json';
+import { frenchText as fr } from '../scripts/eslint-french-text.js';
 import { useCampaignStore } from '../src/stores/campaignStore';
 import { usePlayerDistinctions } from '../src/composables/usePlayerDistinctions';
 import HonourBadge from '../src/components/honours/HonourBadge.vue';

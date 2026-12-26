@@ -1,12 +1,19 @@
 import { traceCopies, crystalHits } from './CrystalMechanics.js';
 import { MatchEngine } from './MatchEngine.js';
 import { BonusActivator } from './BonusActivator.js';
-import { BOARD_BONUSES, canSwapGem, neighborsOf } from './TileRules.js';
+import { BOARD_BONUSES, canSwapCells, canSwapGem, neighborsOf } from './TileRules.js';
 import { detectBonusFromMatches } from './MatchPatterns.js';
 import { signalTargets } from './ChapterMechanics.js';
 import { isPlayableCell, isRoutedBoard } from './BoardTopology.js';
-import { cargoPath, flipGain, isGravitySwitch, usesGravityFrames } from './GravityFrames.js';
+import {
+  cargoPath,
+  cargoReachesExit,
+  flipGain,
+  isGravitySwitch,
+  usesGravityFrames,
+} from './GravityFrames.js';
 import { lensLog } from './LensBeams.js';
+import { bridged, chargedBridges, isBridgeTrade, isOpenBridge } from './Starbridges.js';
 const bonusActivator = new BonusActivator();
 
 const SPECIAL = new Set(BOARD_BONUSES);
@@ -38,6 +45,16 @@ export class HintEngine {
             : [],
         )
       : [];
+    // A closed bridge is worth charging, most of all while cargo waits on its far side.
+    const closed = tiles.some((tile) => tile?.bridgeCharge > 0);
+    const chargeValue =
+      closed &&
+      board.some(
+        (gem, index) =>
+          gem?.type === 'relic' && !cargoReachesExit(board, tiles, index, cols, rows, gem),
+      )
+        ? 420
+        : 160;
     // A bonus that reaches a gravity switch is worth what the flip frees or strands.
     const switches = tiles.some(isGravitySwitch);
     const flipValue = switches ? flipGain(board, tiles, cols, rows) * 700 : 0;
@@ -128,7 +145,16 @@ export class HintEngine {
             ),
       ).length;
       const flips = switches && usesBonus && hitsSwitch ? flipValue : 0;
+      const charges = closed
+        ? chargedBridges(tiles, [
+            ...indices,
+            ...ordinaryMatches.flatMap((match) =>
+              match.indices.flatMap((index) => neighborsOf(index, cols, rows)),
+            ),
+          ]).size
+        : 0;
       return (
+        charges * chargeValue +
         crystalValue +
         copies.length * 380 +
         flips +
@@ -159,8 +185,32 @@ export class HintEngine {
           : 0)
       );
     };
+    // Cargo resting on an open ring, with its way out on the other side, crosses at once.
+    if (!first)
+      for (let a = 0; a < board.length; a++) {
+        const b = tiles[a]?.bridgeTo;
+        if (
+          board[a]?.type === 'relic' &&
+          isOpenBridge(tiles[a]) &&
+          cargoPath(board, tiles, a, cols, rows).length === 1 &&
+          !cargoReachesExit(board, tiles, a, cols, rows) &&
+          canSwapCells(board, tiles, a, b, cols, rows)
+        )
+          return {
+            swap: { aIndex: a, bIndex: b },
+            indices: [a, b],
+            usesBonus: false,
+            createsBonus: false,
+            totalCleared: 0,
+            heuristicScore: Infinity,
+          };
+      }
     for (let a = 0; a < board.length; a++) {
-      for (const b of [a % cols < cols - 1 ? a + 1 : -1, a + cols]) {
+      for (const b of [
+        a % cols < cols - 1 ? a + 1 : -1,
+        a + cols,
+        isOpenBridge(tiles[a]) && tiles[a].bridgeTo > a ? tiles[a].bridgeTo : -1,
+      ]) {
         if (
           b < 0 ||
           b >= board.length ||
@@ -173,11 +223,13 @@ export class HintEngine {
         const evaluation = usesBonus
           ? null
           : this.matchEngine.evaluateSwap(board, cols, rows, a, b, tiles);
-        if (!usesBonus && !evaluation.matches.length) continue;
+        if (!usesBonus && (!evaluation.matches.length || isBridgeTrade(evaluation))) continue;
         let createsBonus = !!evaluation?.bonuses.length;
         let ordinaryMatches = evaluation?.matches ?? [];
         let indices = [...new Set(evaluation?.matches.flatMap((match) => match.indices) ?? [a, b])];
-        const usesFusion = SPECIAL.has(board[a].type) && SPECIAL.has(board[b].type);
+        // Two bonuses traded across a bridge fire where they land; only touching ones fuse.
+        const usesFusion =
+          SPECIAL.has(board[a].type) && SPECIAL.has(board[b].type) && !bridged(tiles, a, b);
         const lenses = usesBonus && !usesFusion ? lensLog() : null;
         if (usesFusion) {
           indices = bonusActivator.previewSwap(board, cols, rows, { aIndex: a, bIndex: b }, tiles);

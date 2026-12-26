@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { latestUpdates } from '../src/data/updates';
-import fr from '../src/i18n/fr.json';
+import { frenchText as fr } from '../scripts/eslint-french-text.js';
 
 // The 2D valley map is retired, so no update note may promise anything on it.
 it('advertises nothing on the retired 2D valley map', () => {
