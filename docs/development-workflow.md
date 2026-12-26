@@ -70,7 +70,9 @@ CI does.
 the failure, run that whole test file with `-e TEST_SEED=<seed>` added to `docker run`.
 
 For level, star-target, scoring or bonus changes, run `npm run test:levels` as
-required there; ordinary `npm test` and CI skip these slow simulations. The
+required there; ordinary `npm test` and CI skip these slow simulations. A hint, engine or scoring
+change that alters play also fails `testing/level-play.test.js`; renew its record with
+`npm run record:level-play`, which runs those simulations first. The
 [campaign simulator](../testing/helpers/campaignSimulation.js) already seeds its
 random source. Retain seeds and report completion, reshuffles, scoring and
 diagnostic-budget failures. A headless agent helps calibrate difficulty but does

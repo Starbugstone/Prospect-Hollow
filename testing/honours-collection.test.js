@@ -60,6 +60,9 @@ const card = (html, id) =>
   html.match(new RegExp(`<article[^>]*data-honour="${id}"[\\s\\S]*?</article>`))?.[0];
 const ids = (html) => [...html.matchAll(/data-honour="([\w-]+)"/g)].map((match) => match[1]);
 const firstLevel = (element) => elementLevels(element).levels[0];
+// How many of a family's ranks are earned. Families gain ranks as the game grows.
+const rankCount = (familyId, earned, of = 'of', catalog = HONOURS) =>
+  `${earned} ${of} ${catalog.familyById[familyId].ranks.length}`;
 // Earned entries as the store saves them: unseen and unannounced unless stated.
 function earn(honours, list, { at = OCT_2, ...flags } = {}) {
   const next = normalizeHonours(honours);
@@ -155,7 +158,7 @@ describe('The honours collection', () => {
     const score = card(html, 'score');
     expect(score).toContain('honour-card-silver');
     expect(score).not.toContain('honour-badge-locked');
-    expect(score).toContain('Silver · 2 of 3');
+    expect(score).toContain(`Silver · ${rankCount('score', 2)}`);
     // Every rank on the track, named by metal and filled once earned.
     expect(score.match(/<li class="honour-track-\w+[^"]*"/g)).toEqual([
       '<li class="honour-track-bronze is-earned"',
@@ -190,7 +193,9 @@ describe('The honours collection', () => {
     // Screen readers hear each rank's state, not just a filled shape.
     expect(card(html, 'score')).toContain('Silver</span><span class="town-sr-only"> · Earned');
     expect(card(html, 'score')).toMatch(/Gold<\/span><span class="town-sr-only"> · Not yet earned/);
-    expect(card(html, 'score')).toMatch(/Score Ace<span class="town-sr-only"> · Silver · 2 of 3/);
+    expect(card(html, 'score')).toContain(
+      `Score Ace<span class="town-sr-only"> · Silver · ${rankCount('score', 2)}`,
+    );
   });
 
   it('keeps unearned honours locked but readable, with requirement and progress', async () => {
@@ -203,7 +208,7 @@ describe('The honours collection', () => {
     const sapphire = card(html, 'gem-sapphire');
     expect(sapphire).toContain('is-locked');
     expect(sapphire).toContain('honour-badge-locked');
-    expect(sapphire).toContain('No rank yet · 0 of 5');
+    expect(sapphire).toContain(`No rank yet · ${rankCount('gem-sapphire', 0)}`);
     expect(sapphire).toContain('330 / 500 sapphires collected');
     expect(sapphire).toMatch(/Sapphire Laureate<span class="town-sr-only"> · Not yet earned/);
   });
@@ -211,7 +216,7 @@ describe('The honours collection', () => {
   it('shows the town tab: eras, single-rank supplies and building links', async () => {
     const html = await collection(townState(), { tab: 'town' });
     const ages = card(html, 'ages');
-    expect(ages).toContain('Silver · 2 of 4');
+    expect(ages).toContain(`Silver · ${rankCount('ages', 2)}`);
     expect(ages).toContain('On the Air');
     expect(ages).toContain('Now in Connected City · next milestone: complete Riverlight Age');
     const quartermaster = card(html, 'quartermaster');
@@ -247,7 +252,7 @@ describe('The honours collection', () => {
     const html = await collection(state, { tab: 'mine' });
     const lanterns = elementLevels('lanterns');
     const lamplighter = card(html, 'mine-lanterns');
-    expect(lamplighter).toContain('Bronze · 1 of 5');
+    expect(lamplighter).toContain(`Bronze · ${rankCount('mine-lanterns', 1)}`);
     expect(lamplighter).toContain('42 / 50 lanterns lit');
     expect(lamplighter).toContain(
       `${lanterns.levels.length} levels · chapters ${lanterns.chapters[0]}–${lanterns.chapters[1]}`,
@@ -309,7 +314,7 @@ describe('The honours collection', () => {
       showNew: true,
     });
     const view = card(html, 'stars');
-    expect(view).toContain('Gold · 3 of 4');
+    expect(view).toContain(`Gold · ${rankCount('stars', 3, 'of', catalog)}`);
     expect(view).toContain('honour-card-gold');
     expect(view).toContain('<li class="honour-track-diamond"');
     expect(view).toContain('>Diamond</span>');
@@ -325,10 +330,10 @@ describe('The honours collection', () => {
       'stars',
     );
     expect(earned).toContain('honour-card-diamond');
-    expect(earned).toContain('Diamond · 4 of 4');
+    expect(earned).toContain(`Diamond · ${rankCount('stars', 4, 'of', catalog)}`);
     expect(earned).not.toContain('New rank');
     expect(rankTrack(catalog.familyById.stars.ranks, (rank) => rank.metal === 'bronze').text).toBe(
-      'Bronze · 1 of 4',
+      `Bronze · ${rankCount('stars', 1, 'of', catalog)}`,
     );
   });
 
@@ -376,12 +381,14 @@ describe('The honours collection', () => {
     const html = await collection(townState());
     expect(card(html, 'mine-lanterns')).toContain('Voir ces niveaux');
     expect(card(html, 'score')).toContain('Voir les niveaux de score');
-    expect(html).toContain('Argent · 2 sur 3');
+    expect(html).toContain(`Argent · ${rankCount('score', 2, 'sur')}`);
     expect(html).toContain(fr['Friends']);
     expect(card(html, 'score')).toContain(
       'Rang suivant · Or · Légende du score — Trois fois l’objectif des étoiles',
     );
-    expect(card(html, 'gem-sapphire')).toContain('Aucun rang · 0 sur 5');
+    expect(card(html, 'gem-sapphire')).toContain(
+      `Aucun rang · ${rankCount('gem-sapphire', 0, 'sur')}`,
+    );
     const town = await collection(townState(), { tab: 'town' });
     expect(card(town, 'ages')).toContain(
       'Ère actuelle : Ville connectée · prochaine étape : terminer « L’ère des lumières douces »',
@@ -458,7 +465,7 @@ describe('The honour detail', () => {
     expect(gold).toContain('Not yet earned');
     expect(gold).not.toContain('progressbar');
     expect(diamond).toContain('Light 275 lanterns in normal or continuous play.');
-    expect(html).toContain('Bronze · 1 of 5');
+    expect(html).toContain(`Bronze · ${rankCount('mine-lanterns', 1)}`);
     expect(html).toContain('Where to make progress');
     // Continuous visits credit consumed pieces too, as the ranks above say.
     expect(html).toContain('Completed puzzles, replays and continuous play all count.');
@@ -512,9 +519,9 @@ describe('The honour detail', () => {
   });
 
   it.each([
-    ['en', 'Gold · 2 of 3'],
-    ['fr', 'Or · 2 sur 3'],
-  ])('counts the ranks earned, never a skipped one, in %s', async (locale, text) => {
+    ['en', 'Gold', 'of'],
+    ['fr', 'Or', 'sur'],
+  ])('counts the ranks earned, never a skipped one, in %s', async (locale, gold, of) => {
     setLocale(locale);
     campaign.honours = earn(campaign.honours, ['fusion-gold']);
     campaign.honours.showcase = ['fusion'];
@@ -525,8 +532,8 @@ describe('The honour detail', () => {
       await render(HonourShowcaseSlots, { ids: showcase, earned }),
       await render(HonourGallery, { honours: { earned, showcase, received: {} } }),
     ]) {
-      expect(html).toContain(text);
-      expect(html).not.toMatch(/3 (of|sur) 3/);
+      expect(html).toContain(`${gold} · ${rankCount('fusion', 2, of)}`);
+      expect(html).not.toContain(rankCount('fusion', 3, of));
     }
   });
 
@@ -607,7 +614,7 @@ describe('The honour detail', () => {
   it('keeps a locked honour off the showcase', async () => {
     const html = await detail('gem-sapphire');
     expect(html).toContain('honour-badge-locked');
-    expect(html).toContain('No rank yet · 0 of 5');
+    expect(html).toContain(`No rank yet · ${rankCount('gem-sapphire', 0)}`);
     expect(html).toMatch(/<button[^>]*disabled[^>]*>\s*Add to showcase/);
     expect(html).toContain('Earn this honour to show it to visitors.');
   });
@@ -691,7 +698,7 @@ describe('The showcase', () => {
     const upgraded = earn(honours, ['score-gold']);
     const html = await render(HonourShowcaseSlots, { ids: ['score'], earned: upgraded.earned });
     expect(html).toContain('Score Legend');
-    expect(html).toContain('Gold · 3 of 3');
+    expect(html).toContain(`Gold · ${rankCount('score', 3)}`);
     expect(html).toContain('3×');
     const compact = await render(HonourShowcaseSlots, {
       ids: ['score'],
@@ -792,7 +799,7 @@ describe('Visiting a town’s honours', () => {
     expect(html).not.toContain('town-kicker');
     expect(html).toContain('Score Ace');
     expect(html).not.toContain('Score Hunter');
-    expect(html).toContain('Silver · 2 of 3');
+    expect(html).toContain(`Silver · ${rankCount('score', 2)}`);
     expect(html).toContain('honour-kicker-silver');
     expect(html).toContain('61,400 on level 88 (target 30,600)');
     expect(html).toContain('Earned before this honour was added');

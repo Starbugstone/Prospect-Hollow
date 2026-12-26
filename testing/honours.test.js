@@ -48,7 +48,7 @@ import {
   validShowcase,
 } from '../src/data/honours';
 import { elementLevels, levelHonourElements } from '../src/data/honourLevels';
-import { chapterLevelIds } from '../src/data/chapters';
+import { LEVELS_PER_CHAPTER, chapterLevelIds } from '../src/data/chapters';
 import honourLevels from '../src/data/honourLevels.json';
 import { PERSONAL_AREAS } from '../src/data/townLandmarks';
 import { COMMISSIONS } from '../src/data/commissions';
@@ -215,7 +215,11 @@ describe('The honours registry', () => {
     );
     expect(honourLevels).toEqual(live);
     expect(levelHonourElements(247)).toEqual({ lanterns: 2 });
-    expect(elementLevels('lanterns')).toMatchObject({ pieces: 247, chapters: [42, 115] });
+    const lanterns = Object.entries(live).filter(([, { lanterns }]) => lanterns);
+    const levels = lanterns.map(([id]) => Number(id));
+    const pieces = lanterns.reduce((sum, [, { lanterns }]) => sum + lanterns, 0);
+    const chapters = [levels[0], levels.at(-1)].map((id) => Math.ceil(id / LEVELS_PER_CHAPTER));
+    expect(elementLevels('lanterns')).toEqual({ levels, pieces, chapters });
   });
 
   it('sets mine silver within one campaign and the top rank near one and a half campaigns', () => {

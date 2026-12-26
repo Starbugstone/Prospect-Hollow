@@ -351,14 +351,13 @@ Screenshots (a seeded mid-campaign town in the dev build, 2026-10-05):
 - Every rank must match `testing/fixtures/shipped-honour-ranks.json`.
 - The game and the server must read the same value for every rank.
   `testing/honour-measure-parity.test.js` writes the game's readings of a few saved states to
-  `backend/tests/fixtures/honour-measures.json` (refresh with `--update`) and
+  `backend/tests/fixtures/honour-measures.json` (refresh with `npm run export:all`) and
   `backend/tests/honours.php` compares its own; a new measure kind needs a state there.
 
 To add a rank: append it to its family with the next metal, set `since` to a raised
 `HONOURS_VERSION` (existing saves then catch up once and show it as a new rank), add it to the
 shipped-ranks record, calibrate it with the simulator and record the evidence here. Then
-regenerate `node scripts/export-honour-levels.mjs` (after level changes), `npm run
-export:save-rules` and `node scripts/export-public-content.mjs`, all in Docker. Never edit,
+run `npm run export:all` in Docker, which renews every generated catalog and fixture. Never edit,
 remove or reorder a shipped rank; changing one needs a raised requirement version and the
 user's approval, and earned honours keep the version they were earned under.
 
@@ -448,7 +447,7 @@ remembered per account on the device (`prospect-distinctions-announced-v1`,
 
 Add an entry to `PLAYER_DISTINCTIONS` in `src/data/playerDistinctions.js` (ID `player-…`, kind,
 name, description, art and palette, with French text), record it in
-`testing/fixtures/shipped-player-distinctions.json`, then run `node scripts/export-public-content.mjs`
+`testing/fixtures/shipped-player-distinctions.json`, then run `npm run export:all`
 so the server knows it. Grant an event with the admin command. A shipped ID is never reused,
 renamed or removed. A new time unit is a server `STEPS` entry plus its labels and accepted unit
 in the game (`TENURE_UNITS`, `TENURE_TEXT`).

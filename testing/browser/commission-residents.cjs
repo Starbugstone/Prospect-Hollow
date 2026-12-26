@@ -9,7 +9,7 @@ const path = require('node:path');
 const {
   chromium,
   SOFTWARE_WEBGL,
-  fixturePage,
+  moonScenePage,
   openFixture,
   pageErrors,
   testOrigin,
@@ -214,21 +214,15 @@ async function runValley(browser, site, position, choice, kind, lead) {
   await page.close();
 }
 
-const moonFixture = fixturePage({
-  style: 'body{margin:0;background:#10162b}canvas{display:block;width:100vw;height:100vh}',
-  body: '<canvas></canvas>',
-  script: `
-import {MoonScene} from '/src/game/town/moon/MoonScene.js';
-import {MOON_LOTS} from '/src/data/moonSettlement.js';
+const moonFixture = moonScenePage(
+  'hollow-rising',
+  `
 import {AREA_BY_ID,siteYaw} from '/src/data/townLandmarks.js';
 window.siteYaw=siteYaw;
 window.areas=['earthlight-conservatory','schoolyard-court','crew-yard'].map((id)=>AREA_BY_ID[id]);
 window.area=areas[0];
-window.town={era:'hollow-rising',buildingEras:{},buildingEraLevels:{},personalisation:{areas:{},areaLevels:{},construction:{}},buildings:{airport:3,spaceElevator:3,...Object.fromEntries(Object.keys(MOON_LOTS).map((id)=>[id,3]))},projects:{},coins:0};
-window.moon=new MoonScene(document.querySelector('canvas'));
-moon.update(town); moon.renderer.setAnimationLoop(null);moon.render();window.ready=true;
 `,
-});
+);
 async function runMoon(browser) {
   const page = await browser.newPage({ viewport: VIEWPORT });
   const errors = pageErrors(page);

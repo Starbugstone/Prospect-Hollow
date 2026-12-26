@@ -111,6 +111,27 @@ const moonPage = (script) =>
     script,
   });
 
+// The Moon's 3D scene alone, in a town of `era` with every Moon lot built. The town comes from
+// the game's own createTown(), so it has the fields that later eras read: a town written out
+// here misses them and the page throws. `script` runs before the scene is drawn once; the page
+// then has `town`, `moon` and `ready`.
+const moonScenePage = (era, script = '') =>
+  fixturePage({
+    style: 'body{margin:0;background:#10162b}canvas{display:block;width:100vw;height:100vh}',
+    body: '<canvas></canvas>',
+    script: `
+import {MoonScene} from '/src/game/town/moon/MoonScene.js';
+import {MOON_LOTS} from '/src/data/moonSettlement.js';
+import {createTown} from '/src/data/town.js';
+window.town=createTown();
+town.era=${JSON.stringify(era)};
+for(const id of ['airport','spaceElevator',...Object.keys(MOON_LOTS)])town.buildings[id]=3;
+${script}
+window.moon=new MoonScene(document.querySelector('canvas'));
+moon.update(town);moon.renderer.setAnimationLoop(null);moon.render();window.ready=true;
+`,
+  });
+
 // Serves `html` at `/<name>` on the server under test and opens it.
 async function openFixture(page, name, html) {
   await page.route(`**/${name}`, (route) =>
@@ -147,6 +168,7 @@ module.exports = {
   preparePage,
   fixturePage,
   moonPage,
+  moonScenePage,
   openFixture,
   openNextStep,
   closeTownPanel,
