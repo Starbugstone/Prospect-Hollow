@@ -262,7 +262,8 @@ export function createSyncService({
     if (committed && replaced && gameplayChanged) applied(id, acceptedProfile);
     else if (committed && replaced) integrityApplied(id, acceptedProfile?.integrity);
   }
-  async function conflict(id, owner, cloud, pending = null) {
+  // `late()`: the town has to open now (rescueWins), so the next sync goes on from here.
+  async function conflict(id, owner, cloud, pending = null, late = () => false) {
     if (cloud.townId !== id) throw new Error(WRONG_TOWN);
     let replaced = false,
       recovery,
@@ -273,7 +274,8 @@ export function createSyncService({
     // A clean save reaches here from a restore or a correction that could not load yet.
     if (current(owner) && before && eligible(id, owner) && canApply(id)) {
       if (before.meta.dirty) {
-        wins = await keepWins(id, owner, cloud, before.profile);
+        wins = await keepWins(id, owner, cloud, before.profile, late);
+        if (!wins.settled && late()) return;
         cloud = wins.cloud;
         recovery = await preserve(before, 'desync', { winsSettled: wins.settled });
       } else recovery = await preserve(before, 'replacement');
@@ -318,7 +320,7 @@ export function createSyncService({
             : cloud.correction
               ? 'correction'
               : recovery.reason === 'desync' || r.meta.desyncNotice === true,
-          winsKept: !!wins?.kept,
+          winsKept: !!wins?.kept && !r.meta.winsMissed,
         };
         replaced = true;
         acceptedProfile = r.profile;
@@ -366,7 +368,7 @@ export function createSyncService({
     });
     return saved ? durable : null;
   }
-  async function upload(id, owner, pending, resolve = false) {
+  async function upload(id, owner, pending, resolve = false, late = () => false) {
     if (!pending) return;
     try {
       let body = pending.body;
@@ -395,7 +397,8 @@ export function createSyncService({
       await accept(id, owner, result, pending.sequence, false, pending, body.profile?.integrity);
     } catch (error) {
       if (error.status === 409 && error.data?.cloud) {
-        await conflict(id, owner, error.data.cloud, pending);
+        if (late()) return;
+        await conflict(id, owner, error.data.cloud, pending, late);
         if (pending.recoveryOverride)
           throw new Error(
             'The cloud save changed again. Review it before confirming another overwrite.',
@@ -450,20 +453,20 @@ export function createSyncService({
       return null;
     }
   }
-  async function replaceBlocked(id, owner) {
+  async function replaceBlocked(id, owner, late) {
     const remote = await readCloud(id, owner);
     const local = await entry(id, owner);
     if (!remote || !current(owner) || !local || !eligible(id, owner) || !uploadBlocked(local.meta))
       return;
     if (remote.townId !== id) throw new Error(WRONG_TOWN);
-    if (remote.revision > local.meta.baseRevision) await conflict(id, owner, remote);
+    if (remote.revision > local.meta.baseRevision) await conflict(id, owner, remote, null, late);
   }
-  async function syncTown(id, owner, pull) {
+  async function syncTown(id, owner, pull, late = () => false) {
     let local = await entry(id, owner);
     if (!local || local.meta.missing || !current(owner) || !eligible(id, owner)) return;
     // A rejected upload waits, but a newer cloud save (support's reset, another device)
     // still replaces the progress the server would not take.
-    if (uploadBlocked(local.meta)) return pull && replaceBlocked(id, owner);
+    if (uploadBlocked(local.meta)) return pull && replaceBlocked(id, owner, late);
     // New progress gets its own review; only an unchanged explicit retry reuses the
     // rejected snapshot. The blocked check above still prevents automatic retry loops.
     if (local.meta.pending?.rejected && local.meta.pending.sequence !== local.meta.sequence) {
@@ -477,7 +480,7 @@ export function createSyncService({
       if (!local || !current(owner) || !eligible(id, owner)) return;
     }
     if (local.meta.pending)
-      return upload(id, owner, local.meta.pending, local.meta.pending.resolve);
+      return upload(id, owner, local.meta.pending, local.meta.pending.resolve, late);
     if (local.meta.conflict && !canApply(id)) {
       // Nothing may replace this progress yet, but the game must know what waits (cloudRead).
       if (pull) await readCloud(id, owner);
@@ -487,10 +490,10 @@ export function createSyncService({
     const remote = await readCloud(id, owner);
     if (!remote || !current(owner)) return;
     local = await entry(id, owner);
-    if (!local || !eligible(id, owner)) return;
+    if (!local || !eligible(id, owner) || late()) return;
     // A separate worker may have staged a durable retry while the GET waited.
     if (local.meta.pending)
-      return upload(id, owner, local.meta.pending, local.meta.pending.resolve);
+      return upload(id, owner, local.meta.pending, local.meta.pending.resolve, late);
     if (remote.townId !== id) throw new Error(WRONG_TOWN);
     if (remote.revision < Math.max(local.meta.baseRevision, local.meta.conflict?.revision ?? 0))
       throw new Error('The cloud reply is older than this device. Your local save has been kept.');
@@ -505,7 +508,7 @@ export function createSyncService({
         r.meta.publicId = remote.publicId;
       });
     if (local.meta.conflict || remote.revision !== local.meta.baseRevision) {
-      if (local.meta.dirty || local.meta.conflict) await conflict(id, owner, remote);
+      if (local.meta.dirty || local.meta.conflict) await conflict(id, owner, remote, null, late);
       else await accept(id, owner, remote, local.meta.sequence, true);
     } else if (local.meta.dirty) {
       const pending = {
@@ -518,7 +521,8 @@ export function createSyncService({
           uploadId: crypto.randomUUID(),
         },
       };
-      await upload(id, owner, await stage(id, owner, pending), pending.resolve);
+      const staged = await stage(id, owner, pending);
+      if (!late()) await upload(id, owner, staged, pending.resolve, late);
     }
   }
   return {
@@ -554,11 +558,11 @@ export function createSyncService({
         // Its own changes go first: often only the honours kept from the replaced copy.
         if (local && busy(local)) {
           if (late()) return;
-          await syncTown(id, owner, true);
+          await syncTown(id, owner, true, late);
           local = await waiting();
         }
         if (!local || busy(local) || !current(owner)) return;
-        const { recovery, baseRevision, sequence } = local.meta;
+        const { recovery, baseRevision, sequence, winsKept } = local.meta;
         const copies = (await recoveries.list(owner, id))
           .filter((copy) => copy.reason === 'desync' && !copy.winsSettled)
           .reverse();
@@ -566,6 +570,8 @@ export function createSyncService({
           left = copies.length,
           added = false,
           missed = false;
+        // Said again below, of all of them.
+        if (left) await storage.mutate(id, owner, (r) => void (r.meta.winsKept = false));
         for (const { id: copyId } of copies.slice(0, RESCUED_COPIES)) {
           if (late()) break;
           const copy = await recoveries.get(copyId, owner, id);
@@ -575,7 +581,11 @@ export function createSyncService({
           cloud = wins.cloud;
           added ||= wins.added;
           if (!wins.settled) continue;
-          missed ||= wins.missed;
+          if (wins.missed && !missed) {
+            missed = true;
+            // Nobody asks for this copy again, also when the rest has to wait.
+            await storage.mutate(id, owner, (r) => void (r.meta.winsMissed = true));
+          }
           await recoveries.put({ ...copy, winsSettled: true });
           left--;
         }
@@ -585,13 +595,12 @@ export function createSyncService({
           // Something changed here meanwhile: the next sync joins that with the cloud save.
           if (r.meta.baseRevision < cloud.revision) return false;
           // The next opening goes on with the copies that are left, and announces them all.
-          missed ||= !!r.meta.winsMissed;
-          if (left) r.meta.winsMissed = missed;
-          else {
-            r.meta.winsChecked = recovery.id;
-            delete r.meta.winsMissed;
-          }
-          if (added) Object.assign(r.meta, { desyncNotice: true, winsKept: !left && !missed });
+          const complete = !left && !r.meta.winsMissed;
+          if (added) r.meta.desyncNotice = true;
+          r.meta.winsKept = complete && (added || !!winsKept);
+          if (left) return;
+          r.meta.winsChecked = recovery.id;
+          delete r.meta.winsMissed;
         });
       });
     },

@@ -1084,6 +1084,62 @@ describe('copies whose wins never reached the cloud', () => {
     expect(request).not.toHaveBeenCalled();
   });
 
+  it('leave the town’s own changes to the next sync when the time runs out before them', async () => {
+    const id = storage.active().meta.id;
+    const sent = () => request.mock.calls.filter(([, body]) => body).map(([path]) => path);
+    const wins = request.getMockImplementation();
+    let late = false;
+    // The cloud is read in time, but the answer comes too late to send anything.
+    for (const another of [false, true]) {
+      win(609 + Number(another));
+      if (another) remote = { ...remote, revision: remote.revision + 1 };
+      late = false;
+      request.mockClear();
+      request.mockImplementation(async (path, body, method) => {
+        late = true;
+        return wins(path, body, method);
+      });
+      await service.rescueWins(id, () => late);
+      expect(sent()).toEqual([]);
+      expect(storage.active().meta.dirty).toBe(true);
+    }
+    request.mockImplementation(wins);
+    await service.sync();
+    expect(wonLevels(storage.active().profile)).toEqual(['607', '609', '610']);
+    await rescue();
+    expect(wonLevels(storage.active().profile)).toEqual(['607', '608', '609', '610']);
+  });
+
+  it('are not announced as kept after an earlier one was missed and the connection broke', async () => {
+    another(1);
+    const add = cloud.add;
+    let asked = 0;
+    cloud.add = (body) => {
+      if (++asked === 1) return { ...copy(remote), wins: ['unknown'] };
+      if (asked === 2) throw new TypeError('Failed to fetch');
+      return add(body);
+    };
+    await expect(rescue()).rejects.toThrow('Failed to fetch');
+    expect(settledCopies()).toBe(1);
+    await rescue();
+    expect(settledCopies()).toBe(2);
+    expect(wonLevels(storage.active().profile)).toEqual(['607', '609']);
+    expect(storage.active().meta).toMatchObject({ desyncNotice: true, winsKept: false });
+  });
+
+  it('are not announced as kept when only the newest one was', async () => {
+    remote = { ...remote, revision: remote.revision + 1 };
+    win(609);
+    const add = cloud.add;
+    cloud.add = (body) =>
+      body.integrity.actions.some(({ data }) => data.levelId === 608)
+        ? { ...copy(remote), wins: ['unknown'] }
+        : add(body);
+    await rescue();
+    expect(wonLevels(storage.active().profile)).toEqual(['607', '609']);
+    expect(storage.active().meta).toMatchObject({ desyncNotice: true, winsKept: false });
+  });
+
   it('are not announced any more once another save replaces the town they joined', async () => {
     await rescue();
     expect(storage.active().meta.winsKept).toBe(true);
