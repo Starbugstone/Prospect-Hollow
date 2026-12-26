@@ -1,4 +1,10 @@
-import { BufferGeometry, CylinderGeometry, Float32BufferAttribute, RingGeometry } from 'three';
+import {
+  BufferGeometry,
+  CylinderGeometry,
+  Float32BufferAttribute,
+  MeshBasicMaterial,
+  RingGeometry,
+} from 'three';
 import { MOON_PALETTE as p } from '../../../data/futureArchitecture';
 import { heritageUpgrade } from '../../../data/heritageUpgrades';
 import { MOON_PAD_TOP, MOON_PARCEL_SIDES } from '../../../data/moonSettlement';
@@ -243,4 +249,24 @@ export function willowkinTree(d, g, x, y, z, scale = 1) {
       futureShape(d, 'leafy'),
     );
   d.ball(g, x + 0.15 * scale, y + 1.55 * scale, z + 0.4 * scale, 0.08 * scale, p.flower, 'rock');
+}
+/**
+ * Marks `node` as moving: it stays out of the settlement's merged mesh, and the Moon scene
+ * calls `motion(time)` each frame (time 0 is its pose at rest, used with reduced motion).
+ */
+export function moves(node, motion) {
+  node.userData.animated = true;
+  node.userData.moonMotion = motion;
+  motion(0);
+  return node;
+}
+/** A window with the lamp on behind it: unlit, so it glows on a wall the sun never reaches. */
+export function litWindow(d, g, w, h, x, y, z) {
+  const key = 'moon-lit-window';
+  if (!d.materials.has(key)) d.materials.set(key, new MeshBasicMaterial({ color: '#ffd98a' }));
+  const pane = d.box(g, w, h, 0.05, x, y, z, p.light);
+  pane.material = d.materials.get(key);
+  pane.castShadow = false;
+  pane.name = 'Lit window';
+  return pane;
 }

@@ -20,6 +20,8 @@ import {
 import { moonFinish } from './moonFinishes';
 import { RISING_FORMS } from './moonRising';
 import { SIGNAL_FORMS } from './moonSignal';
+import { PASSAGE_FORMS } from './moonPassage';
+import { SPRING_FORMS } from './moonSpring';
 
 // New Hollow on the Moon. Every building is drawn from the shared lunar kit (moonKit.js).
 export { moonParcelPad, moonRover };
@@ -284,8 +286,14 @@ const FIRST_FORMS = {
 };
 
 // Every Moon building kind's form: the first lots, the outer ring (moonRising.js), then the
-// Far Rim (moonSignal.js).
-const FORMS = { ...FIRST_FORMS, ...RISING_FORMS, ...SIGNAL_FORMS };
+// Far Rim (moonSignal.js), Departure Sound (moonPassage.js) and Glasswater Vale (moonSpring.js).
+const FORMS = {
+  ...FIRST_FORMS,
+  ...RISING_FORMS,
+  ...SIGNAL_FORMS,
+  ...PASSAGE_FORMS,
+  ...SPRING_FORMS,
+};
 export const MOON_FORMS = Object.freeze(Object.keys(FORMS));
 
 /**

@@ -309,6 +309,10 @@ export const NON_MILESTONE_ERAS = Object.freeze([
   'hollow-rising',
   // The Far Rim has its own family, Far Rim Listener.
   'quiet-signal',
+  // Departure Sound and Glasswater Vale have their own families: Passage Builder and Keeper
+  // of Spring.
+  'starward-passage',
+  'returning-spring',
 ]);
 // Fixed membership is part of a shipped measure. Future content extends the
 // collection through another rank/family, never by silently changing these lists.

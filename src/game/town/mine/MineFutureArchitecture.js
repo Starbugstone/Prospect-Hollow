@@ -1,8 +1,11 @@
 import {
   EARTHLIGHT_BLUE,
   FUTURE_PALETTES,
+  PASSAGE_COPPER,
   SIGNAL_LIGHT,
   SIGNAL_NAVY,
+  SPRING_AMBER,
+  SPRING_SILVER,
 } from '../../../data/futureArchitecture';
 import { futureShape } from '../buildings/futureShapes';
 
@@ -99,5 +102,42 @@ export const FUTURE_MINE_CROWNS = {
       [0.78, 3.48, 0.077],
     ])
       d.ball(entry, x, y, 0.27, [size * 0.6, size, size * 0.5], SIGNAL_LIGHT, 'rock');
+  },
+  // The Starward Passage: a compass on a night-blue disc, its needle leaning to the Moon.
+  'compass-arch'(d, entry) {
+    const p = FUTURE_PALETTES.twin;
+    const gable = d.mesh(entry, futureShape(d, 'gable'), [3.4, 0.7, 1.15], [0, 2.78, 0.12], p.roof);
+    gable.name = 'Mine compass gable';
+    d.box(entry, 0.08, 0.5, 0.08, 0, 3.0, 0.2, p.deep);
+    for (const [radius, z, color] of [
+      [0.64, 0.2, PASSAGE_COPPER],
+      [0.52, 0.23, SIGNAL_NAVY],
+    ])
+      d.mesh(
+        entry,
+        futureShape(d, 'octagon'),
+        [radius, 0.05, radius],
+        [0, 3.85, z],
+        color,
+      ).rotation.x = Math.PI / 2;
+    for (const turn of [0, Math.PI / 2])
+      d.box(entry, 0.06, 0.8, 0.03, 0, 3.85, 0.27, p.light).rotation.z = turn;
+    const needle = d.ball(entry, 0, 3.85, 0.31, [0.09, 0.44, 0.04], p.shell, 'rock');
+    needle.rotation.z = -0.6;
+    needle.name = 'Mine compass needle';
+  },
+  // The Returning Spring: two silver boughs rise from the gable and hold up a seed.
+  'leaf-arch'(d, entry) {
+    const p = FUTURE_PALETTES.twin;
+    const gable = d.mesh(entry, futureShape(d, 'gable'), [3.4, 0.7, 1.15], [0, 2.78, 0.12], p.roof);
+    gable.name = 'Mine garden gable';
+    for (const side of [-1, 1]) {
+      d.rod(entry, [side * 0.75, 2.95, 0.2], [side * 0.62, 3.6, 0.2], 0.05, SPRING_SILVER);
+      d.rod(entry, [side * 0.62, 3.6, 0.2], [side * 0.16, 3.98, 0.2], 0.045, SPRING_SILVER);
+      const leaf = d.ball(entry, side * 0.86, 3.78, 0.22, [0.14, 0.32, 0.06], p.green, 'rock');
+      leaf.rotation.z = -side * 0.6;
+      leaf.name = 'Mine leaf';
+    }
+    d.ball(entry, 0, 4.12, 0.2, [0.17, 0.24, 0.17], SPRING_AMBER, 'rock').name = 'Mine seed lamp';
   },
 };

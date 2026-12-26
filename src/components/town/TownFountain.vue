@@ -163,6 +163,72 @@
         />
       </template>
     </template>
+    <template v-else-if="design === 'compass-orrery'">
+      <ellipse cy="-20" rx="41" ry="15" :fill="future.twin.shell" />
+      <ellipse cy="-24" rx="37" ry="12" :fill="water" :stroke="copper" stroke-width="3" />
+      <ellipse cy="-25" rx="28" ry="9" :fill="signalNavy" />
+      <path d="M-26-25 0-28 26-25 0-22ZM0-33 4-25 0-17-4-25Z" :fill="future.twin.light" />
+      <path d="M0-26v-24" :stroke="future.twin.deep" stroke-width="3.5" />
+      <ellipse cy="-66" rx="19" ry="8" fill="none" :stroke="copper" stroke-width="3" />
+      <ellipse
+        cy="-66"
+        rx="17"
+        ry="7"
+        fill="none"
+        :stroke="copper"
+        stroke-width="3"
+        transform="rotate(52 0 -66)"
+      />
+      <circle cy="-66" r="7" :fill="future.twin.shell" stroke="#c9c4b6" />
+      <circle cy="-89" r="3" :fill="future.twin.light" />
+      <path d="M-20-28q-9-12-12-1M20-28q9-12 12-1" v-bind="jet" />
+      <template v-if="grand">
+        <path d="M12-62q8 5 14-2l-3 7h-8Z" :fill="copper" />
+        <path d="M18-62v-12l7 9Z" :fill="future.twin.light" />
+        <template v-for="x in [-36, 36]" :key="x">
+          <path :d="`M${x}-22v-16`" :stroke="future.twin.deep" stroke-width="2" />
+          <circle :cx="x" cy="-40" r="3.5" :fill="future.twin.light" />
+        </template>
+      </template>
+    </template>
+    <template v-else-if="design === 'branching-spring'">
+      <ellipse cy="-20" rx="41" ry="15" :fill="future.twin.shell" />
+      <ellipse cy="-24" rx="36" ry="11" :fill="water" :stroke="silver" stroke-width="3" />
+      <ellipse cy="-26" rx="12" ry="4.5" :fill="future.twin.green" />
+      <path
+        d="M0-26v-38M0-46-20-68M0-46 20-68M0-52-10-76M0-52 10-76"
+        fill="none"
+        :stroke="silver"
+        stroke-width="4"
+        stroke-linecap="round"
+      />
+      <path d="M-21-68q-12 8-10 43M21-68q12 8 10 43M-10-76q-9 14-8 48M10-76q9 14 8 48" v-bind="jet" />
+      <ellipse
+        v-for="[x, y] in [
+          [-21, -70],
+          [21, -70],
+          [-10, -78],
+          [10, -78],
+        ]"
+        :key="x"
+        :cx="x"
+        :cy="y"
+        rx="6"
+        ry="3.5"
+        :fill="future.twin.green"
+      />
+      <ellipse cy="-68" rx="4.5" ry="6.5" :fill="amber" />
+      <template v-if="grand">
+        <path d="M0-74v-14" :stroke="silver" stroke-width="2.5" />
+        <circle cy="-92" r="7" :fill="future.twin.green" />
+        <circle cx="-6" cy="-87" r="5" :fill="future.twin.green" />
+        <circle cx="6" cy="-87" r="5" :fill="future.twin.green" />
+        <template v-for="x in [-35, 35]" :key="x">
+          <path :d="`M${x}-22v-12`" :stroke="silver" stroke-width="2" />
+          <circle :cx="x" cy="-37" r="5" :fill="future.twin.green" />
+        </template>
+      </template>
+    </template>
     <template v-else-if="design === 'victorian-iron'">
       <polygon :points="ring(38, 16, -24, 8)" fill="#8f8c82" />
       <polygon :points="ring(38, 16, -32, 8)" fill="#c4c0b3" />
@@ -432,8 +498,11 @@ import { cozyAppearance } from '../../data/cozyArchitecture';
 import {
   EARTHLIGHT_BLUE as earthlight,
   FUTURE_PALETTES as future,
+  PASSAGE_COPPER as copper,
   SIGNAL_LIGHT as signalLight,
   SIGNAL_NAVY as signalNavy,
+  SPRING_AMBER as amber,
+  SPRING_SILVER as silver,
 } from '../../data/futureArchitecture';
 
 // Flat counterparts of TownFountains.js for the SVG fallback, drawn around the

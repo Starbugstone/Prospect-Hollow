@@ -6,8 +6,11 @@ import { COZY_PALETTES } from '../../data/cozyArchitecture';
 import {
   EARTHLIGHT_BLUE,
   FUTURE_PALETTES,
+  PASSAGE_COPPER,
   SIGNAL_LIGHT,
   SIGNAL_NAVY,
+  SPRING_AMBER,
+  SPRING_SILVER,
 } from '../../data/futureArchitecture';
 import { futureShape } from './buildings/futureShapes';
 
@@ -679,6 +682,95 @@ function stillPool(d, g, grand) {
     d.ball(g, x, 0.47, z, [size, 0.006, size], SIGNAL_LIGHT);
 }
 
+// The Starward Passage: a brass star compass under a copper armillary. The finished square
+// sends a little ship round it and lights the harbour lamps.
+function compassOrrery(d, g, grand) {
+  const p = FUTURE_PALETTES.twin;
+  curb(d, g, 12, 0.98, 0.3, 0.22, 0.14, p.shell);
+  d.mesh(g, 'cylinder', [1.02, 0.05, 1.02], [0, 0.42, 0], PASSAGE_COPPER);
+  pool(d, g, 0.9, 0.44);
+  d.mesh(g, 'cylinder', [0.7, 0.05, 0.7], [0, 0.46, 0], SIGNAL_NAVY).name = 'Compass card';
+  // The rose: four long points and four short ones.
+  for (let n = 0; n < 8; n++) {
+    const a = (n / 8) * TAU,
+      reach = n % 2 ? 0.4 : 0.64;
+    const point = d.box(
+      g,
+      n % 2 ? 0.05 : 0.08,
+      0.02,
+      reach,
+      (Math.sin(a) * reach) / 2,
+      0.5,
+      (Math.cos(a) * reach) / 2,
+      n % 2 ? p.shell : p.light,
+    );
+    point.rotation.y = a;
+  }
+  d.rod(g, [0, 0.48, 0], [0, 1.05, 0], 0.045, p.deep);
+  for (const [n, turn] of [0.35, -0.5].entries()) {
+    const size = 0.46 - n * 0.06;
+    const ring = d.mesh(g, futureShape(d, 'hoop'), [size, size, 0.3], [0, 1.46, 0], PASSAGE_COPPER);
+    ring.rotation.set(Math.PI / 2 + turn, 0.2, 0);
+    ring.name = 'Compass armillary';
+  }
+  d.ball(g, 0, 1.46, 0, 0.17, p.shell);
+  d.ball(g, 0, 2, 0, 0.06, p.light, 'rock');
+  radialArcs(d, g, grand ? 8 : 4, [0.18, 0.95], [0.8, 0.45], 0.1, Math.PI / 8);
+  if (!grand) return;
+  const ship = d.group(g, 0.44, 1.52, 0.32);
+  ship.name = 'Compass ship';
+  ship.rotation.y = -0.95;
+  d.ball(ship, 0, 0, 0, [0.07, 0.06, 0.2], PASSAGE_COPPER);
+  d.mesh(ship, futureShape(d, 'pennant'), [0.2, 0.24, 1], [0, 0.04, -0.05], p.light).rotation.y =
+    Math.PI / 2;
+  for (let n = 0; n < 4; n++) {
+    const a = (n / 4) * TAU + TAU / 8;
+    d.rod(
+      g,
+      [Math.sin(a) * 0.98, 0.42, Math.cos(a) * 0.98],
+      [Math.sin(a) * 0.98, 0.78, Math.cos(a) * 0.98],
+      0.025,
+      p.deep,
+    );
+    d.ball(g, Math.sin(a) * 0.98, 0.83, Math.cos(a) * 0.98, 0.06, p.light, 'rock');
+  }
+}
+
+// The Returning Spring: water climbs a silver tree and falls from its branches. The finished
+// square plants saplings on the rim and a seedling of the First Grove at the top.
+function branchingSpring(d, g, grand) {
+  const p = FUTURE_PALETTES.twin;
+  curb(d, g, 12, 0.98, 0.3, 0.22, 0.14, p.shell);
+  d.mesh(g, 'cylinder', [1.02, 0.05, 1.02], [0, 0.42, 0], SPRING_SILVER);
+  pool(d, g, 0.9, 0.44);
+  d.mesh(g, 'cylinder', [0.3, 0.2, 0.3], [0, 0.5, 0], p.green).name = 'Spring moss';
+  d.rod(g, [0, 0.5, 0], [0, 1.4, 0], 0.075, SPRING_SILVER).name = 'Silver trunk';
+  for (let n = 0; n < 5; n++) {
+    const a = (n / 5) * TAU + 0.2,
+      tip = [Math.sin(a) * 0.5, 1.55 + (n % 2) * 0.16, Math.cos(a) * 0.5];
+    d.rod(g, [0, 1.05 + (n % 2) * 0.12, 0], tip, 0.035, SPRING_SILVER);
+    d.ball(g, tip[0], tip[1] + 0.05, tip[2], [0.13, 0.07, 0.13], p.green, 'rock').name =
+      'Spring leaf';
+    arc(d, g, tip, [Math.sin(a) * 0.78, 0.45, Math.cos(a) * 0.78], 0.1, 0.022);
+  }
+  d.ball(g, 0, 1.52, 0, [0.12, 0.16, 0.12], SPRING_AMBER, 'rock');
+  if (!grand) return;
+  d.rod(g, [0, 1.6, 0], [0.04, 2, 0.05], 0.025, SPRING_SILVER);
+  for (const [x, y, z, size] of [
+    [0.05, 2.08, 0.06, 0.17],
+    [-0.1, 1.98, 0, 0.12],
+    [0.16, 1.96, 0, 0.12],
+  ])
+    d.ball(g, x, y, z, [size, size * 0.7, size], p.green, futureShape(d, 'leafy'));
+  for (let n = 0; n < 4; n++) {
+    const a = (n / 4) * TAU + TAU / 8,
+      x = Math.sin(a) * 0.94,
+      z = Math.cos(a) * 0.94;
+    d.rod(g, [x, 0.42, z], [x, 0.7, z], 0.02, SPRING_SILVER);
+    d.ball(g, x, 0.76, z, [0.11, 0.12, 0.11], p.green, futureShape(d, 'leafy'));
+  }
+}
+
 /** One renderer for each id in FOUNTAIN_DESIGNS (src/data/fountains.js). */
 export const FOUNTAINS = Object.freeze({
   'frontier-spring': frontierSpring,
@@ -698,6 +790,8 @@ export const FOUNTAINS = Object.freeze({
   'twin-globes': twinGlobes,
   'ring-roads': ringRoads,
   'still-pool': stillPool,
+  'compass-orrery': compassOrrery,
+  'branching-spring': branchingSpring,
 });
 /** Build the central fountain for a square completed in `era`; stage 3 adds its tier. */
 export function addTownFountain(d, parent, stage, era = 'frontier') {
