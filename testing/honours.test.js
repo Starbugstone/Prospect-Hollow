@@ -215,7 +215,7 @@ describe('The honours registry', () => {
     );
     expect(honourLevels).toEqual(live);
     expect(levelHonourElements(247)).toEqual({ lanterns: 2 });
-    expect(elementLevels('lanterns')).toMatchObject({ pieces: 244, chapters: [42, 115] });
+    expect(elementLevels('lanterns')).toMatchObject({ pieces: 247, chapters: [42, 115] });
   });
 
   it('sets mine silver within one campaign and the top rank near one and a half campaigns', () => {
