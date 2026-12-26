@@ -407,6 +407,8 @@ describe('a newer cloud save that cannot load yet', () => {
     await settled();
     answer = async () => ({ ok: true });
     await deleteAccountTown(deleted, deleted.name);
+    status = 404;
+    answer = async () => ({ error: 'Gone' });
     townStorage.select(deleted.townId, 'account-a');
     await shell.activate();
     await settled();
