@@ -319,7 +319,7 @@ async function rehearse(browser, { level, account }) {
     });
   await staysReadOnly(stale, key, `${name}, rolled back`);
   assert.deepEqual(progress(await stored(stale, key)), progress(last));
-// Closing the page stores the board once more, so only its clock may have moved.
+  // Closing the page stores the board once more, so only its clock may have moved.
   assert.deepEqual(
     puzzle(await stored(stale, key)).state,
     puzzle(last).state,
