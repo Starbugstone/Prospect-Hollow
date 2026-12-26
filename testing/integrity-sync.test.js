@@ -1080,34 +1080,94 @@ describe('copies whose wins never reached the cloud', () => {
     const { profile } = storage.active();
     storage.save({ ...profile, seenTips: ['mine'] });
     request.mockClear();
-    await service.rescueWins(id, () => true);
+    await expect(service.rescueWins(id, () => true)).rejects.toMatchObject({
+      name: 'TimeoutError',
+    });
     expect(request).not.toHaveBeenCalled();
   });
 
-  it('leave the town’s own changes to the next sync when the time runs out before them', async () => {
-    const id = storage.active().meta.id;
-    const sent = () => request.mock.calls.filter(([, body]) => body).map(([path]) => path);
+  // The cloud also takes ordinary uploads that start from its latest save.
+  const takeUploads = () => {
     const wins = request.getMockImplementation();
+    request.mockImplementation(async (path, body, method) => {
+      if (!body?.profile) return wins(path, body, method);
+      if (body.baseRevision !== remote.revision)
+        throw Object.assign(new Error('changed'), { status: 409, data: { cloud: copy(remote) } });
+      return copy((remote = accepted(body)));
+    });
+  };
+  const TOO_LATE = { name: 'TimeoutError' };
+  // Everything sent, with the time running out while `at` happens.
+  const rescueLate = async (at) => {
     let late = false;
-    // The cloud is read in time, but the answer comes too late to send anything.
-    for (const another of [false, true]) {
-      win(609 + Number(another));
-      if (another) remote = { ...remote, revision: remote.revision + 1 };
-      late = false;
+    at(() => (late = true));
+    request.mockClear();
+    await expect(service.rescueWins(storage.active().meta.id, () => late)).rejects.toMatchObject(
+      TOO_LATE,
+    );
+    return request.mock.calls.map(([path, body]) => (body ? path : 'read'));
+  };
+  const afterwards = async () => {
+    await service.sync();
+    expect(storage.active().meta).toMatchObject({ pending: null, conflict: null });
+    await rescue();
+    expect(wonLevels(storage.active().profile)).toEqual(['607', '608', '609']);
+  };
+
+  it.each([false, true])(
+    'leave the town’s own changes to the next sync when the cloud answers late (other device: %s)',
+    async (other) => {
+      takeUploads();
+      const wins = request.getMockImplementation();
+      win(609);
+      if (other) remote = { ...remote, revision: remote.revision + 1 };
+      const id = storage.active().meta.id;
+      let late = false;
       request.mockClear();
       request.mockImplementation(async (path, body, method) => {
         late = true;
         return wins(path, body, method);
       });
-      await service.rescueWins(id, () => late);
-      expect(sent()).toEqual([]);
+      await service
+        .rescueWins(id, () => late)
+        .catch((error) => {
+          expect(error).toMatchObject(TOO_LATE);
+        });
+      expect(request.mock.calls.filter(([, body]) => body)).toEqual([]);
       expect(storage.active().meta.dirty).toBe(true);
-    }
-    request.mockImplementation(wins);
-    await service.sync();
-    expect(wonLevels(storage.active().profile)).toEqual(['607', '609', '610']);
-    await rescue();
-    expect(wonLevels(storage.active().profile)).toEqual(['607', '608', '609', '610']);
+      expect(wonLevels(storage.active().profile)).toContain('609');
+      request.mockImplementation(wins);
+      await afterwards();
+    },
+  );
+
+  it('send nothing when the time runs out while this device is read', async () => {
+    takeUploads();
+    win(609);
+    const get = uploads.get.bind(uploads);
+    const slowSnapshot = (expire) => {
+      uploads.get = (key) => {
+        expire();
+        return get(key);
+      };
+    };
+    // A fresh upload, then the same one left waiting.
+    expect(await rescueLate(slowSnapshot)).toEqual(['read']);
+    expect(storage.active().meta.pending).toBeTruthy();
+    expect(await rescueLate(slowSnapshot)).toEqual([]);
+    uploads.get = get;
+    // An upload the server refused: only a newer cloud save would be read.
+    const { pending } = storage.active().meta;
+    const { id, sequence } = storage.active().meta;
+    storage.mutate(id, owner.id, (r) => {
+      r.meta.uploadError = { message: 'No', status: 422, sequence };
+    });
+    expect(await rescueLate((expire) => expire())).toEqual([]);
+    storage.mutate(id, owner.id, (r) => {
+      r.meta.uploadError = null;
+    });
+    expect(storage.active().meta.pending).toEqual(pending);
+    await afterwards();
   });
 
   it('are not announced as kept after an earlier one was missed and the connection broke', async () => {
@@ -1138,6 +1198,61 @@ describe('copies whose wins never reached the cloud', () => {
     await rescue();
     expect(wonLevels(storage.active().profile)).toEqual(['607', '609']);
     expect(storage.active().meta).toMatchObject({ desyncNotice: true, winsKept: false });
+  });
+
+  it.each(['unknown', 'refused', 422, 'unsigned'].flatMap((x) => [[x], [x, 'lost']]))(
+    'are not announced as kept when only the older one was (the newest: %s, connection: %s)',
+    async (answer, connection) => {
+      const unsigned = answer === 'unsigned';
+      remote = { ...remote, revision: remote.revision + 1 };
+      win(609);
+      if (unsigned)
+        storage.mutate(storage.active().meta.id, owner.id, (r) => {
+          delete r.profile.integrity.checkpoint;
+        });
+      const add = cloud.add;
+      cloud.add = (body) => {
+        if (!body.integrity.actions.some(({ data }) => data.levelId === 609)) return add(body);
+        if (answer === 422) throw Object.assign(new Error('refused'), { status: 422 });
+        return { ...copy(remote), wins: [answer] };
+      };
+      // It breaks before the older one is asked for, which then waits for the next opening.
+      const askedFirst = unsigned ? 0 : 1;
+      cloud.before = () => {
+        if (!connection || cloud.asked.length !== askedFirst + 1) return;
+        throw new TypeError('Failed to fetch');
+      };
+      if (connection) await expect(rescue()).rejects.toThrow('Failed to fetch');
+      await rescue();
+      expect(storage.active().meta.desyncNotice).toBe(true);
+      expect(wonLevels(storage.active().profile)).toEqual(['607', '608']);
+      expect(settledCopies()).toBe(2);
+      expect(storage.active().meta.winsKept).toBe(false);
+      // The next save replaced by another device speaks for itself again.
+      remote = { ...remote, revision: remote.revision + 1 };
+      storage.mutate(storage.active().meta.id, owner.id, (r) => {
+        r.profile.integrity.checkpoint = 'signed';
+      });
+      win(610);
+      await service.sync();
+      expect(wonLevels(storage.active().profile)).toContain('610');
+      expect(storage.active().meta.winsKept).toBe(true);
+    },
+  );
+
+  it('are not announced any more once an earlier backup is imported', async () => {
+    const backup = copy(storage.active().profile);
+    await rescue();
+    expect(storage.active().meta).toMatchObject({ desyncNotice: true, winsKept: true });
+    storage.import(backup, { id: remote.townId });
+    takeUploads();
+    await service.sync();
+    expect(wonLevels(storage.active().profile)).toEqual(['607']);
+    expect(storage.active().meta).toMatchObject({
+      dirty: false,
+      desyncNotice: false,
+      winsKept: false,
+    });
   });
 
   it('are not announced any more once another save replaces the town they joined', async () => {

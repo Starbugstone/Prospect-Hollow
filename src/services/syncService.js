@@ -68,6 +68,7 @@ function serialize(storage, key, operation) {
     .catch(() => {});
   return task;
 }
+export const tooLate = () => new DOMException('Too late', 'TimeoutError');
 // Gameplay remains local; the server checks resource receipts with each snapshot.
 export function createSyncService({
   storage,
@@ -83,6 +84,14 @@ export function createSyncService({
 }) {
   let running;
   const current = (owner) => account()?.id === owner;
+  // Before a town opens (rescueWins) nothing is sent once `late()`: that ends like a lost
+  // connection, and the next sync goes on from there.
+  const ask = (late, ...call) => {
+    if (!late) return request(...call);
+    if (late()) return Promise.reject(tooLate());
+    const [path, body, method] = call;
+    return request(path, body, method, false, null, late);
+  };
   // A failed browser backup pauses uploads for this sequence and is reported to the player.
   const backupFailed = async (townId, owner, error) => {
     if (current(owner))
@@ -122,17 +131,19 @@ export function createSyncService({
   // The wins of a replaced copy join the cloud save. The server adds each at most once, however
   // often it is asked. `settled`: it answered for all of them, so nobody has to ask again;
   // `missed`: some stay in the copy only.
-  async function keepWins(id, owner, cloud, profile, late = () => false) {
+  async function keepWins(id, owner, cloud, profile, late) {
     const none = { cloud, settled: true, kept: false, added: false, missed: false };
     const journal = profile?.integrity;
-    if (!journal?.checkpoint || !journal.actions?.some(({ kind }) => kind === 'victory'))
-      return none;
+    if (journal && !journal.actions?.some(({ kind }) => kind === 'victory')) return none;
+    // The server only counts a win it can check, and this copy has no signed start.
+    if (!journal?.checkpoint) return { ...none, missed: true };
     const { integrity } = prepareIntegritySnapshot(profile);
-    for (let attempt = 0; attempt < WIN_ATTEMPTS && current(owner) && !late(); attempt++) {
+    for (let attempt = 0; attempt < WIN_ATTEMPTS && current(owner) && !late?.(); attempt++) {
       // Support chose the save to go on with.
       if (cloud.adminReset) return { ...none, cloud, missed: true };
       try {
-        const { wins, ...result } = await request(
+        const { wins, ...result } = await ask(
+          late,
           `towns/${id}/wins`,
           { baseRevision: cloud.revision, integrity },
           'PUT',
@@ -147,6 +158,7 @@ export function createSyncService({
           added: wins.some((answer) => answer !== 'counted' && WINS_KEPT.includes(answer)),
         };
       } catch (error) {
+        if (late?.()) break;
         // Without an answer the copy stays in play and the next sync asks again.
         if (!error.status || error.status === 401) throw error;
         // This copy will never be taken; the server may still take the others.
@@ -262,8 +274,7 @@ export function createSyncService({
     if (committed && replaced && gameplayChanged) applied(id, acceptedProfile);
     else if (committed && replaced) integrityApplied(id, acceptedProfile?.integrity);
   }
-  // `late()`: the town has to open now (rescueWins), so the next sync goes on from here.
-  async function conflict(id, owner, cloud, pending = null, late = () => false) {
+  async function conflict(id, owner, cloud, pending = null, late = undefined) {
     if (cloud.townId !== id) throw new Error(WRONG_TOWN);
     let replaced = false,
       recovery,
@@ -275,7 +286,7 @@ export function createSyncService({
     if (current(owner) && before && eligible(id, owner) && canApply(id)) {
       if (before.meta.dirty) {
         wins = await keepWins(id, owner, cloud, before.profile, late);
-        if (!wins.settled && late()) return;
+        if (!wins.settled && late?.()) return;
         cloud = wins.cloud;
         recovery = await preserve(before, 'desync', { winsSettled: wins.settled });
       } else recovery = await preserve(before, 'replacement');
@@ -303,6 +314,7 @@ export function createSyncService({
           return;
         // A clean copy joins the preserved saves without hiding progress still to compare.
         if (r.meta.dirty || !r.meta.recovery) r.meta.recovery = recovery;
+        if (wins?.settled && wins.missed) r.meta.winsMissed = true;
         // The server copy wins, but the town never loses an earned honour.
         const previousProfile = r.profile;
         r.profile = keepHonours(cloud.profile, r.profile);
@@ -368,7 +380,7 @@ export function createSyncService({
     });
     return saved ? durable : null;
   }
-  async function upload(id, owner, pending, resolve = false, late = () => false) {
+  async function upload(id, owner, pending, resolve = false, late = undefined) {
     if (!pending) return;
     try {
       let body = pending.body;
@@ -393,11 +405,10 @@ export function createSyncService({
         }
         body = { ...body, profile: snapshot.profile };
       }
-      const result = await request(`towns/${id}${resolve ? '/resolve' : ''}`, body, 'PUT');
+      const result = await ask(late, `towns/${id}${resolve ? '/resolve' : ''}`, body, 'PUT');
       await accept(id, owner, result, pending.sequence, false, pending, body.profile?.integrity);
     } catch (error) {
       if (error.status === 409 && error.data?.cloud) {
-        if (late()) return;
         await conflict(id, owner, error.data.cloud, pending, late);
         if (pending.recoveryOverride)
           throw new Error(
@@ -439,9 +450,9 @@ export function createSyncService({
     }
   }
   // The cloud copy, or null once the server no longer has the town.
-  async function readCloud(id, owner) {
+  async function readCloud(id, owner, late) {
     try {
-      const cloud = await request(`towns/${id}`);
+      const cloud = await ask(late, `towns/${id}`);
       return cloud;
     } catch (error) {
       if (error.status !== 404) throw error;
@@ -454,14 +465,14 @@ export function createSyncService({
     }
   }
   async function replaceBlocked(id, owner, late) {
-    const remote = await readCloud(id, owner);
+    const remote = await readCloud(id, owner, late);
     const local = await entry(id, owner);
     if (!remote || !current(owner) || !local || !eligible(id, owner) || !uploadBlocked(local.meta))
       return;
     if (remote.townId !== id) throw new Error(WRONG_TOWN);
     if (remote.revision > local.meta.baseRevision) await conflict(id, owner, remote, null, late);
   }
-  async function syncTown(id, owner, pull, late = () => false) {
+  async function syncTown(id, owner, pull, late) {
     let local = await entry(id, owner);
     if (!local || local.meta.missing || !current(owner) || !eligible(id, owner)) return;
     // A rejected upload waits, but a newer cloud save (support's reset, another device)
@@ -483,14 +494,14 @@ export function createSyncService({
       return upload(id, owner, local.meta.pending, local.meta.pending.resolve, late);
     if (local.meta.conflict && !canApply(id)) {
       // Nothing may replace this progress yet, but the game must know what waits (cloudRead).
-      if (pull) await readCloud(id, owner);
+      if (pull) await readCloud(id, owner, late);
       return;
     }
     if (!local.meta.conflict && !pull && !local.meta.dirty) return;
-    const remote = await readCloud(id, owner);
+    const remote = await readCloud(id, owner, late);
     if (!remote || !current(owner)) return;
     local = await entry(id, owner);
-    if (!local || !eligible(id, owner) || late()) return;
+    if (!local || !eligible(id, owner)) return;
     // A separate worker may have staged a durable retry while the GET waited.
     if (local.meta.pending)
       return upload(id, owner, local.meta.pending, local.meta.pending.resolve, late);
@@ -521,8 +532,7 @@ export function createSyncService({
           uploadId: crypto.randomUUID(),
         },
       };
-      const staged = await stage(id, owner, pending);
-      if (!late()) await upload(id, owner, staged, pending.resolve, late);
+      await upload(id, owner, await stage(id, owner, pending), pending.resolve, late);
     }
   }
   return {
@@ -557,7 +567,6 @@ export function createSyncService({
         let local = await waiting();
         // Its own changes go first: often only the honours kept from the replaced copy.
         if (local && busy(local)) {
-          if (late()) return;
           await syncTown(id, owner, true, late);
           local = await waiting();
         }

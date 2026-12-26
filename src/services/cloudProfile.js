@@ -3,7 +3,7 @@ import { reactive, watch } from 'vue';
 import { Capacitor } from '@capacitor/core';
 import { expiredGeneration, townStorage, townKey } from './townStorage';
 import { townCoordinator } from './townCoordinator';
-import { createSyncService, legacyRecovery, uploadBlocked } from './syncService';
+import { createSyncService, legacyRecovery, tooLate, uploadBlocked } from './syncService';
 import { recoveryStore } from './recoveryStore';
 import { prepareIntegritySnapshot } from './saveIntegrity';
 import { backgroundJson } from './backgroundJson';
@@ -53,12 +53,14 @@ function resetSession() {
 // that account's. The request is refused here when the stored account says so, and by the
 // server, which reads the account's name in the header, when this tab cannot know yet. The
 // app has a session of its own, so it sends no header.
+// `late()`: nobody waits for this answer any more, so it is not sent.
 export async function request(
   path,
   body,
   method = body === undefined ? 'GET' : 'POST',
   authentication = false,
   account = null,
+  late = null,
 ) {
   if (cloud.sessionExpired && !authentication)
     throw new Error('Sign in again to resume cloud saving. Your town stays playable offline.');
@@ -113,6 +115,7 @@ export async function request(
   // Network delivery/decoding also stays off the rendering thread for big saves.
   // Session and town identity checks remain on the owning tab.
   problemFrench();
+  if (late?.()) throw tooLate();
   const response = await backgroundJson
     .run('fetchText', { url, options }, () => fetchCloudReply({ url, options }))
     .catch((cause) => {

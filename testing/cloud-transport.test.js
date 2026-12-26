@@ -102,6 +102,21 @@ it('keeps device progress and ends account transport when a session expires', as
   await expect(request('account')).rejects.toThrow('Sign in');
   expect(fetch).toHaveBeenCalledTimes(1);
 });
+it('sends nothing once nobody waits for the answer', async () => {
+  townStorage.account({ id: 'account-a' });
+  configureSync({});
+  const { backgroundJson } = await import('../src/services/backgroundJson');
+  let late = false;
+  // The time runs out while a big save is written out.
+  vi.spyOn(backgroundJson, 'stringify').mockImplementation(async (value) => {
+    late = true;
+    return JSON.stringify(value);
+  });
+  await expect(
+    request('towns/test/wins', {}, 'PUT', false, null, () => late),
+  ).rejects.toMatchObject({ name: 'TimeoutError' });
+  expect(fetch).not.toHaveBeenCalled();
+});
 it('rejects an old session response after account switching', async () => {
   townStorage.account({ id: 'account-a' });
   configureSync({});

@@ -136,5 +136,14 @@
   "This town has no wandering pair yet.": "Cette ville n’a pas encore de duo vagabond.",
   "Find the wandering pair in your own town from your game.": "Trouvez le duo vagabond de votre propre ville depuis votre partie.",
   "You found an astronaut recently. Come back later.": "Vous avez trouvé un astronaute récemment. Revenez plus tard.",
-  "A visitor found this town's astronaut recently. Come back later.": "Un visiteur a trouvé l’astronaute de cette ville récemment. Revenez plus tard."
+  "A visitor found this town's astronaut recently. Come back later.": "Un visiteur a trouvé l’astronaute de cette ville récemment. Revenez plus tard.",
+  "Enter a public display name.": "Saisissez un nom public.",
+  "Use a public name with 3–24 letters, numbers, spaces, apostrophes or hyphens.": "Utilisez un nom public de 3 à 24 lettres, chiffres, espaces, apostrophes ou tirets.",
+  "Choose one of your towns.": "Choisissez l’une de vos villes.",
+  "You can keep up to 50 favourite towns. Remove one first.": "Vous pouvez garder jusqu’à 50 villes favorites. Retirez-en une d’abord.",
+  "Your own towns cannot be favourites.": "Vos propres villes ne peuvent pas être des favoris.",
+  "Search with 2–24 characters.": "Cherchez avec 2 à 24 caractères.",
+  "Choose one of your towns to receive the reward.": "Choisissez l’une de vos villes pour recevoir la récompense.",
+  "This town changed. Review it again before deleting.": "Cette ville a changé. Vérifiez-la de nouveau avant de la supprimer.",
+  "Type the town name to confirm deletion.": "Saisissez le nom de la ville pour confirmer la suppression."
 }
