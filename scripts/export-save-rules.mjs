@@ -44,7 +44,7 @@ const expectedHistory = `${JSON.stringify(history, null, 2)}\n`;
 if (process.argv.includes('--check')) {
   if (actual !== expected || readExisting(historyTarget) !== expectedHistory) {
     throw new Error(
-      'Save rules or their known threshold history are stale. Run npm run export:save-rules in the required Node 24 Docker container.',
+      'Save rules or their known threshold history are stale. Run npm run export:all in the required Node 24 Docker container.',
     );
   }
   console.log(

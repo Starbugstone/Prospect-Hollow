@@ -32,7 +32,7 @@ const expected = await format(JSON.stringify(fixtures), {
 if (process.argv.includes('--check')) {
   if (readFileSync(target, 'utf8') !== expected)
     throw new Error(
-      'Frontend/backend integrity fixtures are stale. Regenerate them in Node 24 Docker.',
+      'Frontend/backend integrity fixtures are stale. Run npm run export:all in the required Node 24 Docker container.',
     );
   console.log(`Integrity fixtures match ${fixtures.fixtures.length} frontend flows.`);
 } else {

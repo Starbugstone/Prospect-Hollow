@@ -8,8 +8,8 @@ const HELPERS = ['support.php'];
 
 // The commands of a workflow or an npm script as lists of words, without comments and
 // leading variables. A name inside a comment or another word is not a run, and neither is a
-// command before `||`: its failure is swallowed. Known limits: a step with `if: false`, a
-// reduced shard matrix and an `export:*` script without its `check:*` are not noticed.
+// command before `||`: its failure is swallowed. Known limits: a step with `if: false` and a
+// reduced shard matrix are not noticed.
 const commandsOf = (text) =>
   text
     .split('\n')
@@ -41,6 +41,28 @@ const checksNotVerified = (scripts) => {
   const run = scriptsRun(VERIFY, scripts);
   return Object.keys(scripts).filter((name) => name.startsWith('check:') && !run.has(name));
 };
+// One command renews every generated catalog, so none is forgotten after a content change.
+const EXPORT = 'npm run export:all';
+const exportsLeftOut = (scripts) => {
+  const run = scriptsRun(EXPORT, scripts);
+  return Object.keys(scripts).filter((name) => name.startsWith('export:') && !run.has(name));
+};
+// Each has a `check:*` script of the same name. A file a test writes is checked by that test.
+const exportsNotChecked = (scripts) =>
+  Object.keys(scripts).filter(
+    (name) =>
+      name.startsWith('export:') &&
+      name !== 'export:all' &&
+      !/^vitest run testing\/[\w-]+\.test\.js --update$/.test(scripts[name]) &&
+      !Object.hasOwn(scripts, name.replace('export:', 'check:')),
+  );
+// A generator that can check its own output has a `check:*` script that does.
+const generatorsNotChecked = (generators, scripts) => {
+  const checks = Object.entries(scripts)
+    .filter(([name]) => name.startsWith('check:'))
+    .map(([, command]) => command);
+  return generators.filter((path) => !checks.includes(`node ${path} --check`));
+};
 // CI may run verify itself, or its parts in separate jobs. A script with a command of its own
 // is a step, also when it runs other scripts too.
 const verifiedNotInCi = (workflow, scripts) => {
@@ -71,6 +93,18 @@ describe('Every check runs where it can stop a mistake', () => {
     const missing = verifiedNotInCi(workflow, scripts);
     expect(missing, `add to ${WORKFLOW}: ${missing.join(', ')}`).toEqual([]);
   });
+  it('renews every generated catalog with one command, and checks each one', () => {
+    const left = exportsLeftOut(scripts);
+    expect(left, `add to the export:all script: ${left.join(', ')}`).toEqual([]);
+    const unchecked = exportsNotChecked(scripts);
+    expect(unchecked, `add a check:* script for: ${unchecked.join(', ')}`).toEqual([]);
+    const generators = readdirSync('scripts')
+      .map((file) => `scripts/${file}`)
+      .filter((path) => path.endsWith('.mjs') && read(path).includes("includes('--check')"));
+    expect(generators.length).toBeGreaterThan(4);
+    const idle = generatorsNotChecked(generators, scripts);
+    expect(idle, `add a check:* script for: ${idle.join(', ')}`).toEqual([]);
+  });
   it('counts only a suite that really runs', () => {
     const suite = 'backend/tests/deadlocks.php';
     const notRun = (text) => suitesNotRun(text, [suite]).length === 1;
@@ -83,6 +117,21 @@ describe('Every check runs where it can stop a mistake', () => {
     expect(notRun(`          php -l ${suite}`)).toBe(true);
     expect(notRun(`          bash -n ${suite}`)).toBe(true);
     expect(notRun(`          php ${suite} || true`)).toBe(true);
+  });
+  it('notices a generated catalog left out of the one command, or never checked', () => {
+    const own = {
+      'export:all': 'npm run export:save-rules && npm run export:measures',
+      'export:save-rules': 'node scripts/rules.mjs',
+      'check:save-rules': 'node scripts/rules.mjs --check',
+      'export:measures': 'vitest run testing/measures.test.js --update',
+    };
+    expect(exportsLeftOut(own)).toEqual([]);
+    expect(exportsNotChecked(own)).toEqual([]);
+    expect(generatorsNotChecked(['scripts/rules.mjs'], own)).toEqual([]);
+    const more = { ...own, 'export:levels': 'node scripts/levels.mjs' };
+    expect(exportsLeftOut(more)).toEqual(['export:levels']);
+    expect(exportsNotChecked(more)).toEqual(['export:levels']);
+    expect(generatorsNotChecked(['scripts/levels.mjs'], more)).toEqual(['scripts/levels.mjs']);
   });
   it('counts only an npm script that really runs, also through another script', () => {
     const own = {
