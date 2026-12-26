@@ -148,7 +148,8 @@ starts no puzzle on a town it knows to be newer. If the reload brings the same b
 rollback), the town stays open to look at. Before a puzzle the tab asks the cloud for a newer save,
 for at most three seconds; offline or on a slow connection the puzzle starts anyway. A win made
 before the tab knew of the newer town cannot join that town in 1.3.1. It becomes a backup on that
-device, and the newer town loads only once that backup is stored.
+device, and the newer town loads only once that backup is stored. 1.4.0 then adds the backup's wins
+to the town ([Wins of a replaced save](browser-saving.md#wins-of-a-replaced-save)).
 
 **So 1.3.1 has to be live before a release that raises the format** (1.4.0 raises it from 5 to 7).
 Only a tab opened or reloaded since then runs it; give players a few days between both releases.

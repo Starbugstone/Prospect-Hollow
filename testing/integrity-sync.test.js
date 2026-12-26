@@ -1,6 +1,6 @@
 import { normalizeTown } from '../src/game/town/TownRules';
 import { createTown } from '../src/data/town';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SAVE_KEY, createTownStorage, progressKey } from '../src/services/townStorage';
 import { checksCloudOnReturn, createSyncService } from '../src/services/syncService';
 import { createHonours } from '../src/data/honours';
@@ -84,6 +84,11 @@ beforeEach(() => {
     account: () => owner,
     recoveries: {
       put: async (value) => preserved.set(value.id, copy(value)),
+      get: async (id) => copy(preserved.get(id)),
+      list: async () =>
+        [...preserved.values()]
+          .sort((a, b) => b.createdAt - a.createdAt)
+          .map(({ profile, ...descriptor }) => descriptor),
       putUpload: async (value) => uploads.set(value.id, copy(value)),
       getUpload: async (id) => copy(uploads.get(id)),
       removeUpload: async (id) => uploads.delete(id),
@@ -789,5 +794,180 @@ it('chooses one complete v1 batch migration across two devices instead of adding
     moonstones: 5,
     moonstonesEarned: 12,
     moonstoneProduction: { progress: 1, stored: 0 },
+  });
+});
+
+// Two devices win on the same save. A cloud that adds each win once, as SaveIntegrity.php does.
+function winningCloud({ adminReset = false } = {}) {
+  const local = storage.active();
+  const profile = copy(local.profile);
+  profile.integrity.checkpoint = 'signed';
+  storage.mutate(local.meta.id, owner.id, (r) => {
+    r.profile.integrity = copy(profile.integrity);
+  });
+  remote = {
+    ...remote,
+    revision: 2,
+    ...(adminReset ? { adminReset } : {}),
+    profile: { ...profile, records: { 607: { score: 10, stars: 1 } } },
+  };
+  const counted = new Set();
+  const cloud = {
+    asked: [],
+    before: null,
+    after: null,
+    add({ baseRevision, integrity }) {
+      if (baseRevision !== remote.revision)
+        throw Object.assign(new Error('changed'), { status: 409, data: { cloud: copy(remote) } });
+      const records = { ...remote.profile.records };
+      const wins = integrity.actions
+        .filter(({ kind }) => kind === 'victory')
+        .map(({ id, data }) => {
+          if (counted.has(id)) return 'counted';
+          counted.add(id);
+          const answer = records[data.levelId] ? 'best' : 'added';
+          records[data.levelId] ??= { score: data.score, stars: 1 };
+          return answer;
+        });
+      if (wins.some((answer) => answer !== 'counted'))
+        remote = {
+          ...remote,
+          revision: remote.revision + 1,
+          profile: { ...remote.profile, records },
+        };
+      return { ...copy(remote), wins };
+    },
+  };
+  request.mockImplementation(async (path, body, method) => {
+    if (!path.endsWith('/wins')) return copy(remote);
+    expect(method).toBe('PUT');
+    cloud.asked.push(copy(body));
+    await cloud.before?.();
+    const reply = cloud.add(body);
+    await cloud.after?.();
+    return reply;
+  });
+  return cloud;
+}
+function win(levelId) {
+  const next = storage.active().profile;
+  next.records = { ...next.records, [levelId]: { score: 20, stars: 2 } };
+  next.integrity = appendIntegrityAction(next.integrity, 'victory', { levelId, score: 20 });
+  storage.save(next);
+}
+const wonLevels = (profile) => Object.keys(profile.records);
+const recoveriesOf = () => [...preserved.values()];
+
+it('adds what was won here to the cloud save before that one replaces it', async () => {
+  const cloud = winningCloud();
+  win(607);
+  win(608);
+  await service.sync();
+  const { profile, meta } = storage.active();
+  expect(wonLevels(profile)).toEqual(['607', '608']);
+  expect(meta).toMatchObject({ baseRevision: 3, dirty: false, conflict: null });
+  expect(meta).toMatchObject({ desyncNotice: true, winsKept: true });
+  // The whole copy stays as a backup, and nobody has to ask for its wins again.
+  expect(recoveriesOf()).toMatchObject([{ reason: 'desync', winsSettled: true }]);
+  expect(recoveriesOf()[0].profile.records[608].score).toBe(20);
+  expect(cloud.asked).toHaveLength(1);
+});
+
+it('keeps the copy in play while the answer about its wins is missing', async () => {
+  const cloud = winningCloud();
+  win(608);
+  cloud.after = () => {
+    cloud.after = null;
+    throw new TypeError('Failed to fetch');
+  };
+  await expect(service.sync()).rejects.toThrow('Failed to fetch');
+  expect(wonLevels(storage.active().profile)).toEqual(['608']);
+  expect(storage.active().meta.dirty).toBe(true);
+  expect(preserved.size).toBe(0);
+  // The server had added it already.
+  await service.sync();
+  expect(wonLevels(storage.active().profile)).toEqual(['607', '608']);
+  expect(storage.active().meta).toMatchObject({ baseRevision: 3, winsKept: true });
+});
+
+it('adds the wins to the newest save when the cloud changes once more meanwhile', async () => {
+  const cloud = winningCloud();
+  win(608);
+  cloud.before = () => {
+    cloud.before = null;
+    remote = { ...remote, revision: 3, profile: { ...remote.profile, seenTips: ['mine'] } };
+  };
+  await service.sync();
+  expect(cloud.asked.map((body) => body.baseRevision)).toEqual([2, 3]);
+  expect(storage.active().meta).toMatchObject({ baseRevision: 4, winsKept: true });
+  expect(storage.active().profile.seenTips).toEqual(['mine']);
+  expect(wonLevels(storage.active().profile)).toEqual(['607', '608']);
+});
+
+it('does not promise wins the server could not match, and leaves support’s save alone', async () => {
+  winningCloud();
+  win(608);
+  request.mockImplementation(async (path) =>
+    path.endsWith('/wins') ? { ...copy(remote), wins: ['unknown'] } : copy(remote),
+  );
+  await service.sync();
+  expect(storage.active().meta).toMatchObject({ desyncNotice: true, winsKept: false });
+  expect(recoveriesOf()).toHaveLength(1);
+
+  const cloud = winningCloud({ adminReset: true });
+  remote.revision = 3;
+  win(609);
+  await service.sync();
+  expect(cloud.asked).toEqual([]);
+  expect(storage.active().meta.desyncNotice).toBe('support');
+});
+
+describe('copies whose wins never reached the cloud', () => {
+  let cloud;
+  const rescue = () => service.rescueWins(storage.active().meta.id);
+  beforeEach(async () => {
+    cloud = winningCloud();
+    win(608);
+    // As in 1.3.x, or while the server fails: the cloud save loads without the win.
+    cloud.before = () => {
+      throw Object.assign(new Error('failed'), { status: 500 });
+    };
+    await service.sync();
+    expect(wonLevels(storage.active().profile)).toEqual(['607']);
+    expect(recoveriesOf()).toMatchObject([{ winsSettled: false }]);
+    delete recoveriesOf()[0].winsSettled;
+    cloud.before = null;
+    cloud.asked.length = 0;
+  });
+
+  it('join the town before it opens, once', async () => {
+    await rescue();
+    const { profile, meta } = storage.active();
+    expect(wonLevels(profile)).toEqual(['607', '608']);
+    expect(meta).toMatchObject({ baseRevision: 3, dirty: false });
+    expect(meta).toMatchObject({ desyncNotice: true, winsKept: true });
+    expect(recoveriesOf()).toMatchObject([{ winsSettled: true }]);
+    await rescue();
+    expect(cloud.asked).toHaveLength(1);
+  });
+
+  it('are asked for again after a lost answer, and only announce what is new', async () => {
+    cloud.after = () => {
+      cloud.after = null;
+      throw new TypeError('Failed to fetch');
+    };
+    await expect(rescue()).rejects.toThrow('Failed to fetch');
+    expect(recoveriesOf()[0].winsSettled).toBeUndefined();
+    await rescue();
+    expect(wonLevels(storage.active().profile)).toEqual(['607', '608']);
+    expect(storage.active().meta.baseRevision).toBe(3);
+    expect(recoveriesOf()).toMatchObject([{ winsSettled: true }]);
+  });
+
+  it('wait while the town has progress of its own', async () => {
+    win(609);
+    await rescue();
+    expect(cloud.asked).toEqual([]);
+    expect(wonLevels(storage.active().profile)).toEqual(['607', '609']);
   });
 });

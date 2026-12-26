@@ -134,8 +134,8 @@ const defaults = () => ({
   readOnly: false,
   // The town was saved by a newer version: nothing played here could be stored.
   needsUpdate: false,
-  // The same for the cloud copy, while something keeps it from loading here. The sync sets it,
-  // outside any action, so localIntegrity.js leaves it open.
+  // The same for the cloud copy, while something keeps it from loading here. CloudRoot sets
+  // it, outside any action, so localIntegrity.js leaves it open.
   newerInCloud: false,
   // Session only, never saved: acknowledgements that could not be stored (presentedTown).
   heldAcknowledgements: [],
@@ -250,7 +250,6 @@ const load = (loaded = localProfile.load(), persistRecovered = true, opening = [
     state.saveWarning = loaded.warning ?? '';
     state.readOnly = !!loaded.readOnly;
     state.needsUpdate = !!loaded.newer;
-    state.newerInCloud = false;
     state.loadedTown = townIdentity();
     state.town = normalizeTown(saved?.town);
     state.vipReceipts = normalizeVipReceipts(saved?.vipReceipts);

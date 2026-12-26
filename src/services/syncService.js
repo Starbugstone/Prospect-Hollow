@@ -36,6 +36,11 @@ export const legacyRecovery = (recovery, owner, townId) => ({
   townId,
   createdAt: recovery.updatedAt ?? 0,
 });
+// What the server answers for a win the cloud save now holds: added to it, completed on both
+// devices (it pays once), or counted before.
+const WINS_KEPT = ['added', 'best', 'counted'];
+const WIN_ATTEMPTS = 3;
+const RESCUED_COPIES = 5;
 // Server-owned town details that every accepted reply refreshes.
 const cloudMeta = (result) => ({
   baseRevision: result.revision,
@@ -72,7 +77,7 @@ export function createSyncService({
   canApply = () => true,
   applied = () => {},
   integrityApplied = () => {},
-  // Every cloud copy the server sends, also one that can only load later.
+  // Every cloud copy the server sends, also one that can only load later; null once it has none.
   cloudRead = () => {},
   eligible = () => true,
   targets = (owner) => storage.records(owner),
@@ -93,7 +98,7 @@ export function createSyncService({
   };
   const entry = async (id, owner) =>
     storage.get ? storage.get(id, owner) : storage.records(owner).find((r) => r.meta.id === id);
-  async function preserve(record, reason) {
+  async function preserve(record, reason, details = {}) {
     const owner = record.meta.owner,
       townId = record.meta.id;
     // Upgrade the old inline backup before anything can replace its pointer.
@@ -102,6 +107,7 @@ export function createSyncService({
     if (!current(owner)) throw new Error('The account changed while preserving this save.');
     const saved = {
       ...recoveryCopy(record, reason),
+      ...details,
       owner,
       townId,
       createdAt: Math.max(Date.now(), (record.meta.recovery?.createdAt ?? 0) + 1),
@@ -114,6 +120,40 @@ export function createSyncService({
     }
     const { profile, ...descriptor } = saved;
     return descriptor;
+  }
+  // The wins of a replaced copy join the cloud save. The server adds each at most once, however
+  // often it is asked. `settled`: it answered for all of them, so nobody has to ask again.
+  async function keepWins(id, owner, cloud, profile) {
+    const none = { cloud, settled: true, kept: false, added: false };
+    const journal = profile?.integrity;
+    if (!journal?.checkpoint || !journal.actions?.some(({ kind }) => kind === 'victory'))
+      return none;
+    const { integrity } = prepareIntegritySnapshot(profile);
+    for (let attempt = 0; attempt < WIN_ATTEMPTS && current(owner); attempt++) {
+      // Support chose the save to go on with.
+      if (cloud.adminReset) return { ...none, cloud };
+      try {
+        const { wins, ...result } = await request(
+          `towns/${id}/wins`,
+          { baseRevision: cloud.revision, integrity },
+          'PUT',
+        );
+        if (result.townId !== id || !Array.isArray(wins)) break;
+        return {
+          cloud: { ...result, correction: cloud.correction ?? result.correction },
+          settled: true,
+          kept: wins.every((answer) => WINS_KEPT.includes(answer)),
+          added: wins.some((answer) => answer !== 'counted' && WINS_KEPT.includes(answer)),
+        };
+      } catch (error) {
+        // Without an answer the copy stays in play and the next sync asks again.
+        if (!error.status || error.status === 401) throw error;
+        if (error.status !== 409 || !error.data?.cloud) break;
+        cloud = error.data.cloud;
+        cloudRead(id, owner, cloud.profile);
+      }
+    }
+    return { cloud, settled: false, kept: false, added: false };
   }
   // A local save is replaced only while the game holds nothing newer, and only with its
   // stored backup unless it is a clean copy of the cloud. The game can start or end a puzzle
@@ -225,9 +265,15 @@ export function createSyncService({
       acceptedProfile;
     const before = await entry(id, owner);
     let gameplayChanged = false;
+    let wins = null;
     // A clean save reaches here from a restore or a correction that could not load yet.
-    if (current(owner) && before && eligible(id, owner) && canApply(id))
-      recovery = await preserve(before, before.meta.dirty ? 'desync' : 'replacement');
+    if (current(owner) && before && eligible(id, owner) && canApply(id)) {
+      if (before.meta.dirty) {
+        wins = await keepWins(id, owner, cloud, before.profile);
+        cloud = wins.cloud;
+        recovery = await preserve(before, 'desync', { winsSettled: wins.settled });
+      } else recovery = await preserve(before, 'replacement');
+    }
     let committed = false;
     if (current(owner)) {
       const commit = (r) => {
@@ -268,6 +314,7 @@ export function createSyncService({
             : cloud.correction
               ? 'correction'
               : recovery.reason === 'desync' || r.meta.desyncNotice === true,
+          winsKept: wins ? wins.kept : !!r.meta.winsKept,
         };
         replaced = true;
         acceptedProfile = r.profile;
@@ -344,7 +391,7 @@ export function createSyncService({
       await accept(id, owner, result, pending.sequence, false, pending, body.profile?.integrity);
     } catch (error) {
       if (error.status === 409 && error.data?.cloud) {
-        if (current(owner)) cloudRead(error.data.cloud.townId, error.data.cloud.profile);
+        if (current(owner)) cloudRead(error.data.cloud.townId, owner, error.data.cloud.profile);
         await conflict(id, owner, error.data.cloud, pending);
         if (pending.recoveryOverride)
           throw new Error(
@@ -352,12 +399,13 @@ export function createSyncService({
             { cause: error },
           );
         if (pending.replace) throw new Error(NOT_RESTORED, { cause: error });
-      } else if (error.status === 404 && current(owner))
+      } else if (error.status === 404 && current(owner)) {
+        cloudRead(id, owner, null);
         await storage.mutate(id, owner, (r) => {
           if (r.meta.pending?.body.uploadId !== pending.body.uploadId) return false;
           r.meta.missing = true;
         });
-      else {
+      } else {
         if ([413, 422].includes(error.status) && current(owner))
           await storage.mutate(id, owner, (r) => {
             if (r.meta.pending?.body.uploadId !== pending.body.uploadId) return false;
@@ -389,10 +437,11 @@ export function createSyncService({
   async function readCloud(id, owner) {
     try {
       const cloud = await request(`towns/${id}`);
-      if (current(owner)) cloudRead(cloud.townId, cloud.profile);
+      if (current(owner)) cloudRead(cloud.townId, owner, cloud.profile);
       return cloud;
     } catch (error) {
       if (error.status !== 404) throw error;
+      if (current(owner)) cloudRead(id, owner, null);
       if (current(owner))
         await storage.mutate(id, owner, (r) => {
           r.meta.missing = true;
@@ -482,6 +531,41 @@ export function createSyncService({
         running = null;
       });
       return running;
+    },
+    // Copies replaced before their wins could join the cloud save, by 1.3.x or while the server
+    // could not take them. Only for a town without other progress, before it is played.
+    rescueWins(id) {
+      const owner = account()?.id;
+      return run(id, owner, async () => {
+        const local = await entry(id, owner);
+        const { recovery, winsChecked } = local?.meta ?? {};
+        if (!recovery || recovery.id === winsChecked) return;
+        const { dirty, pending, conflict, missing, handoff, sequence } = local.meta;
+        if (dirty || pending || conflict || missing || handoff || !canApply(id)) return;
+        const copies = (await recoveries.list(owner, id))
+          .filter((copy) => copy.reason === 'desync' && !copy.winsSettled)
+          .slice(0, RESCUED_COPIES)
+          .reverse();
+        let cloud = { revision: local.meta.baseRevision },
+          added = false,
+          settled = true;
+        for (const { id: copyId } of copies) {
+          const copy = await recoveries.get(copyId, owner, id);
+          if (!copy || !current(owner)) continue;
+          const wins = await keepWins(id, owner, cloud, copy.profile);
+          cloud = wins.cloud;
+          added ||= wins.added;
+          settled &&= wins.settled;
+          if (wins.settled) await recoveries.put({ ...copy, winsSettled: true });
+        }
+        if (!current(owner)) return;
+        if (cloud.revision > local.meta.baseRevision)
+          await accept(id, owner, cloud, sequence, true);
+        await storage.mutate(id, owner, (r) => {
+          if (settled) r.meta.winsChecked = recovery.id;
+          if (added) Object.assign(r.meta, { desyncNotice: true, winsKept: true });
+        });
+      });
     },
     reviewRecovery(id, recoveryId) {
       const owner = account()?.id;

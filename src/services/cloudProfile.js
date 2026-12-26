@@ -312,6 +312,24 @@ export async function syncNow({ pull = true, retryRejected = false } = {}) {
     cloud.storageVersion++;
   }
 }
+// The wins in this town's older preserved copies join it before it opens (syncService), for at
+// most `limit` milliseconds. Without them the town opens as it is, and the next opening tries again.
+export async function rescueWins(limit) {
+  const meta = townStorage.activeMeta();
+  if (!service || !cloud.account || cloud.sessionExpired || meta?.owner !== cloud.account.id)
+    return;
+  if (!meta.recovery || meta.recovery.id === meta.winsChecked) return;
+  let timer;
+  const rescue = async () => {
+    if (!cloud.csrf) await refreshAccount();
+    await service.rescueWins(meta.id);
+  };
+  await Promise.race([
+    rescue().catch(() => {}),
+    new Promise((resolve) => (timer = setTimeout(resolve, limit))),
+  ]);
+  clearTimeout(timer);
+}
 // Resolves after a whole sync that began after this call, or after `limit` milliseconds. A sync
 // already running may have read the cloud too early, and another one may win the turn.
 export async function freshSync(limit) {

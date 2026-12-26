@@ -38,13 +38,22 @@ Autosave, manual synchronization, explicit conflict resolution, history restorat
 
 Account/session generations invalidate late responses, including another tab signing into the same account again. Signed-out tabs stop background synchronization. Server revision checks remain the final guard between devices. If the local base revision still matches the server, newer local progress uploads automatically. An unchanged device downloads a newer server revision. Device timestamps never choose the winner.
 
-When both copies changed, the latest server revision is the default. The client atomically preserves its complete local village as a recovery copy before loading the server version. An on-screen notice explains the replacement and offers a review of the preserved local save; the account panel also retains access after dismissal. Money, buildings and bonuses are replaced together, never merged. A remote snapshot is not applied during an active mine: synchronization for that town waits, local play continues, and the final local village state is preserved when the player returns. The client fetches the latest server revision again at that point.
+When both copies changed, the latest server revision is the default. The client atomically preserves its complete local village as a recovery copy before loading the server version. An on-screen notice explains the replacement and offers a review of the preserved local save; the account panel also retains access after dismissal. Money, buildings and bonuses are replaced together, never merged; only the puzzles won on this device are added to the server version ([below](#wins-of-a-replaced-save)). A remote snapshot is not applied during an active mine: synchronization for that town waits, local play continues, and the final local village state is preserved when the player returns. The client fetches the latest server revision again at that point.
 
 Replacing the server with a preserved local save requires a fresh review and an explicit confirmation. The durable upload contains the exact preserved profile, its upload ID and the reviewed server revision. New local changes invalidate the review; a server revision conflict loads the newer server copy and requires a new confirmation rather than retrying against an unseen revision. A lost response retries the already-confirmed upload unchanged. The previous server copy remains in the five-revision history, and the replaced device version remains downloadable. If persisting the recovery record fails, the original local save remains intact and no renderer reload occurs. Offline progress never requires a server play lease or permission to continue.
 
 Automatic synchronization handles the active town only. Dirty saves are debounced by two seconds, with a ten-second maximum wait during continuous play. Failed attempts back off from five seconds to five minutes with jitter. Visibility and connectivity events do not bypass a pending backoff. Clean saves and timestamp-only income checkpoints do not generate periodic cloud requests. Startup, explicit synchronization and returning to a clean town check for remote changes; return checks are limited to once per minute.
 
 Dirty towns in closed tabs remain durable locally; their next owner resumes synchronization when they are opened. There is no background service worker uploading closed towns. The account screen shows cloud timestamps separately from each town's current local save status.
+
+## Wins of a replaced save
+
+Two devices can both win puzzles on the same save. The first upload stays; before the second device loads it, it sends its own journal to `PUT /towns/{townId}/wins`, and the server adds the wins to the cloud save ([Save integrity](save-integrity.md#wins-of-a-replaced-copy)). The device then loads that save. The replaced village is preserved as before, whatever the answer.
+
+- No answer (a lost connection, an expired session): the copy stays in play and the next synchronization asks again. A win the server already added is recognized and not paid again.
+- An error, or another save arriving three times in a row: the cloud save loads, and the wins stay in the preserved copy.
+- Such copies, and those that 1.3.x made, are asked for once more when the town is next opened with nothing left to upload. The town opens after at most four seconds.
+- The notice says that the wins were added only when every one of them is in the cloud save.
 
 ## Regression coverage
 
@@ -53,6 +62,8 @@ Dirty towns in closed tabs remain durable locally; their next owner resumes sync
 - `testing/puzzle-keeper.test.js`: an unfinished puzzle after a reload, a discarded page or a page hidden mid-move, a reload during the intro, a second discard, removal once play continues or pays, stale copies, changed levels, full storage, input before the board is drawn and boards without a legal move.
 - `testing/game-handoff.test.js`: exact puzzle continuation beyond 100 moves and the speed target, stable snapshots, run identity, continuous credits and duplicate-reward prevention.
 - `testing/cloud-profile.test.js`: shared upload serialization, lost acknowledgments, newer gameplay, conflicts, mine protection and history restoration retries.
+- `testing/integrity-sync.test.js`: the wins of a replaced save, lost answers, repeated conflicts and older preserved copies.
+- `backend/tests/carried-wins.php`: the same on the server, with two devices winning at once, retries, restores and other accounts' towns.
 - `testing/cloud-transport.test.js`: signed-out isolation, session invalidation and mismatched response UUIDs.
 - `testing/sync-scheduler.test.js`: idle request bounds, continuous-play debounce and retry backoff.
 - `backend/tests/saves.php`: every private route rejects another account and anonymous requests without modifying the owner's town.

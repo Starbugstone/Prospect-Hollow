@@ -2939,6 +2939,168 @@ foreach ($fixtures->fixtures as $fixture) {
             ': an older checkpoint without matching history cannot vouch for landmarks',
     );
 }
+// Wins of a replaced copy join the cloud save, each at most once (carryWins). The API and both
+// databases are covered in carried-wins.php; these are the edges of what a save remembers.
+$winScope = 'carried-wins-town';
+/** The journal of a device that won these levels, one after another, since `$base`. */
+$winsOn = function (object $base, array $levels, int $firstId = 5000) use ($rules, $now): object {
+    $journal = integrityData($base)['integrity'];
+    $sequence = $journal['baseSequence'];
+    $journal['actions'] = [];
+    foreach ($levels as $index => $level) {
+        $targets = $rules['levels'][$level];
+        $run = ['runId' => $index + 1, 'levelId' => $level, 'at' => $now];
+        $journal['actions'][] = [
+            'sequence' => ++$sequence,
+            'id' => integrityUuid($firstId + $sequence),
+            'kind' => 'run-start',
+            'data' => $run + ['mode' => 'normal'],
+        ];
+        $journal['actions'][] = [
+            'sequence' => ++$sequence,
+            'id' => integrityUuid($firstId + $sequence),
+            'kind' => 'victory',
+            'data' => $run + [
+                'moonstoneVersion' => 2,
+                'production' => 2,
+                'score' => $targets['chestTarget'] - 1,
+                'target' => $targets['chestTarget'],
+                'starTarget' => $targets['starScoreTarget'],
+                'combo' => 1,
+                'elapsedMs' => $targets['speedTargetMs'] + 60000,
+                'speedTargetMs' => $targets['speedTargetMs'],
+                'jewels' => 30,
+                'bonusGems' => 0,
+                'comboCounts' => (object) [],
+                'multiMatchCounts' => (object) [],
+                'chooseRewards' => true,
+                'chests' => [['source' => 'completion', 'rewardId' => 'clear-row']],
+                'economyVersion' => 3,
+                'shopStock' => [],
+                'shopVisit' => 0,
+            ],
+        ];
+    }
+    return integrityObject($journal);
+};
+$winBase = $validator->accept(integrityProfile($rules, $now), null, $now, false, [], $winScope);
+$carried = $validator->carryWins($winBase, $winsOn($winBase, range(1, 70)), $now + 1000, $winScope);
+assertIntegrity(
+    $carried['wins'] === array_fill(0, 70, 'added') &&
+        count((array) $carried['profile']->records) === 70,
+    'a long offline stretch joins the cloud save in full',
+);
+$remembered = integrityData($carried['profile'])['integrity']['context']['wins'];
+assertIntegrity(count($remembered['ids']) === 64, 'the save remembers a bounded number of wins');
+$again = $validator->carryWins(
+    $carried['profile'],
+    $winsOn($winBase, range(1, 70)),
+    $now + 2000,
+    $winScope,
+);
+assertIntegrity(
+    $again['profile'] === null &&
+        array_slice($again['wins'], 0, 6) === array_fill(0, 6, 'unknown') &&
+        array_slice($again['wins'], 6) === array_fill(0, 64, 'counted'),
+    'a win the save no longer remembers is never added a second time',
+);
+// The level that both devices completed first keeps the best of both and pays once.
+$third = $validator->carryWins(
+    $carried['profile'],
+    $winsOn($winBase, [1], 7000),
+    $now + 2000,
+    $winScope,
+);
+assertIntegrity(
+    $third['wins'] === ['unknown'] && $third['profile'] === null,
+    'another device behind the remembered wins keeps them in its copy',
+);
+$one = $validator->carryWins($winBase, $winsOn($winBase, [1]), $now + 1000, $winScope)['profile'];
+$both = $validator->carryWins($one, $winsOn($winBase, [1, 2], 7000), $now + 2000, $winScope);
+assertIntegrity(
+    $both['wins'] === ['best', 'added'] &&
+        $both['profile']->town->completedRuns === 2 &&
+        $both['profile']->town->coins > $one->town->coins,
+    'the same level pays once and the next one is added',
+);
+// With the museum a repeated level is a replay, which always paid.
+$museumTown = integrityData($winBase);
+$museumTown['records'] = (object) [1 => ['score' => 10, 'stars' => 1]];
+$museumTown['town']['buildings']['museum'] = 1;
+$museumTown['town']['buildingEras']['museum'] = 'frontier';
+$museumTown['integrity'] = integrityData(integrityProfile($rules, $now))['integrity'];
+$museumTown = $validator->accept(integrityObject($museumTown), null, $now, false, [], $winScope);
+$replayed = $validator->carryWins($museumTown, $winsOn($museumTown, [1]), $now + 1000, $winScope);
+assertIntegrity($replayed['wins'] === ['added'], 'a museum replay joins as a replay');
+// A server from before this list wrote in between: what it counted cannot be told apart.
+$relisted = function (object $save, ?array $wins): object {
+    $data = integrityData($save);
+    [$body] = explode('.', $data['integrity']['checkpoint']);
+    $payload = json_decode(gzuncompress(base64_decode(strtr($body, '-_', '+/'))), true);
+    unset($payload['context']['wins'], $data['integrity']['context']['wins']);
+    if ($wins) {
+        $payload['context']['wins'] = $data['integrity']['context']['wins'] = $wins;
+    }
+    $body = rtrim(
+        strtr(base64_encode(gzcompress(json_encode($payload, JSON_THROW_ON_ERROR), 6)), '+/', '-_'),
+        '=',
+    );
+    $data['integrity']['checkpoint'] =
+        $body .
+        '.' .
+        hash_hmac('sha256', 'prospect-hollow:save-checkpoint:v1:' . $body, $_ENV['APP_SECRET']);
+    return integrityObject($data);
+};
+$fixture = $fixtures->fixtures[0];
+$start = $validator->accept($fixture->before, null, $now, false, [], $winScope);
+$upload = integrityData($fixture->after);
+$upload['integrity']['checkpoint'] = $start->integrity->checkpoint;
+$upload = $validator->accept(integrityObject($upload), $start, $now, false, [], $winScope);
+assertIntegrity(
+    integrityData($upload)['integrity']['context']['wins']['ids'] === [
+        [2, $fixture->after->integrity->actions[1]->id],
+    ],
+    'an uploaded win is remembered',
+);
+assertIntegrity(
+    $validator->carryWins(
+        $relisted($upload, null),
+        $winsOn($start, [1], 7000),
+        $now + 2000,
+        $winScope,
+    )['wins'] === ['unknown'],
+    'a win an older server may have counted is not added',
+);
+// This server added twenty wins, then an older one wrote (a rollback) and kept the stale list.
+$twenty = $winsOn($winBase, range(1, 20));
+$added = $validator->carryWins($winBase, $twenty, $now + 1000, $winScope)['profile'];
+$stale = ['to' => -1] + integrityData($added)['integrity']['context']['wins'];
+assertIntegrity(
+    $validator->carryWins($relisted($added, $stale), $twenty, $now + 2000, $winScope)['wins'] ===
+        array_fill(0, 20, 'unknown'),
+    'a rollback in between never makes a win pay twice',
+);
+$old = $relisted($winBase, null);
+assertIntegrity(
+    $validator->carryWins($old, $winsOn($old, [1]), $now + 2000, $winScope)['wins'] === ['added'],
+    'a save from before the list still takes the wins made since',
+);
+// Support edited the town: its decision stands against copies from before.
+$edited = integrityData($one);
+$edited['town']['coins'] = 5;
+$edited = $validator->acceptOverride(integrityObject($edited), $one, $now + 3000, $winScope);
+assertIntegrity(
+    $validator->carryWins($edited, $winsOn($winBase, [2], 7000), $now + 4000, $winScope)[
+        'wins'
+    ] === ['unknown'],
+    'an old copy does not change what support decided',
+);
+assertIntegrity(
+    $validator->carryWins($edited, $winsOn($edited, [2], 7000), $now + 4000, $winScope)[
+        'wins'
+    ] === ['added'],
+    'wins made after the support edit join it',
+);
 if ($origin === null) {
     unset($_ENV['APP_ORIGIN']);
 } else {

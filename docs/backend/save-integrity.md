@@ -240,6 +240,33 @@ snapshot retain the existing 1 MiB bound. Successful synchronization prunes the
 acknowledged journal. These are storage and request safeguards, not puzzle or
 action allowances; a failed upload preserves the local game.
 
+## Wins of a replaced copy
+
+`PUT /towns/{townId}/wins` takes the journal of a device whose save lost against a newer
+cloud save, with that save's revision. Under the town's row lock each win is replayed as a
+new run on the cloud save, with the rules and town levels of that save, so its coins, record,
+chests and counters are the ones the server computes. Purchases, collections and buildings of
+the journal stay out: they spent what the cloud save may no longer hold. The new save is an
+ordinary revision, and the replaced one stays in the history.
+
+The signed context remembers the wins a save counted (`wins`: the newest 64 by sequence and
+action ID, plus the sequence up to which older ones are no longer listed). The reply says what
+became of each win:
+
+| Answer    | Meaning                                                                                     |
+| --------- | ------------------------------------------------------------------------------------------- |
+| `added`   | Paid now                                                                                    |
+| `best`    | Both devices completed the level for the first time: it paid once and keeps the best result |
+| `counted` | Already in the cloud save, for example after a lost reply                                   |
+| `unknown` | It may have been counted, or was played before a restore or support edit: nothing changes   |
+| `refused` | The rules do not allow it on this save, such as a level that is still locked                |
+
+`unknown` and `refused` wins stay in the device's preserved copy. Two cases always end there:
+wins from before a town's first save by 1.4.0 whose sequence another save has already passed,
+and wins a save by an older server came after, as after a rollback. Paying twice is never
+possible. [The model](../models/carried-wins/README.md) checks these transitions; run it when
+they change.
+
 ## Town Honours
 
 `profile.honours` ([Town Honours](../honours.md)) is the owner's presentation and

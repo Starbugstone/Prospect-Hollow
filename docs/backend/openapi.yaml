@@ -573,6 +573,114 @@
                 },
             },
         },
+      '/towns/{townId}/wins':
+        {
+          'put':
+            {
+              'summary': 'Add the wins of a replaced device copy to the current save, each at most once; repeating it changes nothing',
+              'responses':
+                {
+                  '200':
+                    {
+                      'description': 'Success',
+                      'content':
+                        {
+                          'application/json':
+                            {
+                              'schema':
+                                {
+                                  'allOf':
+                                    [
+                                      { '$ref': '#/components/schemas/Town' },
+                                      {
+                                        'type': 'object',
+                                        'required': ['wins'],
+                                        'properties':
+                                          {
+                                            'wins':
+                                              {
+                                                'type': 'array',
+                                                'description': "One answer per win, in the journal's order.",
+                                                'items':
+                                                  {
+                                                    'type': 'string',
+                                                    'enum':
+                                                      [
+                                                        'added',
+                                                        'best',
+                                                        'counted',
+                                                        'unknown',
+                                                        'refused',
+                                                      ],
+                                                  },
+                                              },
+                                          },
+                                      },
+                                    ],
+                                },
+                            },
+                        },
+                    },
+                  '401': { 'description': 'Sign in again' },
+                  '403': { 'description': 'Origin or CSRF rejected' },
+                  '422': { 'description': 'Invalid request' },
+                  '429': { 'description': 'Rate limited' },
+                  '409':
+                    {
+                      'description': 'Revision conflict, duplicate name/ID, or three slots full. Save conflicts include the owned cloud copy.',
+                      'content':
+                        {
+                          'application/json':
+                            { 'schema': { '$ref': '#/components/schemas/Error' } },
+                        },
+                    },
+                  '413':
+                    {
+                      'description': 'Body exceeds 8 MiB plus 64 KiB, uploaded profile exceeds 8 MiB, or non-journal/stored snapshot exceeds 1 MiB',
+                    },
+                },
+              'parameters':
+                [
+                  {
+                    'name': 'townId',
+                    'in': 'path',
+                    'required': true,
+                    'schema': { 'type': 'string', 'format': 'uuid' },
+                  },
+                  {
+                    'name': 'X-CSRF-Token',
+                    'in': 'header',
+                    'required': true,
+                    'schema': { 'type': 'string' },
+                  },
+                ],
+              'requestBody':
+                {
+                  'required': true,
+                  'content':
+                    {
+                      'application/json':
+                        {
+                          'schema':
+                            {
+                              'type': 'object',
+                              'additionalProperties': false,
+                              'required': ['baseRevision', 'integrity'],
+                              'properties':
+                                {
+                                  'baseRevision': { 'type': 'integer' },
+                                  'integrity':
+                                    {
+                                      'type': 'object',
+                                      'description': "The replaced copy's journal, with its signed checkpoint.",
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        },
       '/towns/{townId}/guest':
         {
           'delete':

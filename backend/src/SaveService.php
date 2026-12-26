@@ -14,6 +14,8 @@ final class SaveService
     public const MAX_UPLOAD_BYTES = 8388608;
     /** Upload ID prefix of a revision an admin saved from a sync comparison. */
     public const ADMIN_RESET = 'admin-reset-';
+    /** Upload ID prefix of a revision that only added another device's wins. */
+    private const CARRIED_WINS = 'carried-wins-';
     public function __construct(
         private Database $database,
         private Auth $auth,
@@ -483,11 +485,7 @@ final class SaveService
                     ),
                 );
             }
-            self::archive($db, $row);
-            $changes = [
-                'profile' => $json,
-                'revision' => (int) $row['revision'] + 1,
-                'saved_at' => intdiv($now, 1000),
+            $row = $this->advance($db, $row, $json, $now, [
                 'upload_id' => $body['uploadId'],
                 'upload_hash' => $hash,
                 // The owner's game adopts a correction that changed its values; a lost
@@ -495,16 +493,84 @@ final class SaveService
                 'sync_correction' => $integrity->changed()
                     ? json_encode(['findings' => $findings], JSON_THROW_ON_ERROR)
                     : null,
-            ];
-            if ($row['listed']) {
-                $changes['appearance'] = $this->public->projection(
-                    json_decode($json),
-                    $row['name'],
-                    $row['public_id'],
+            ]);
+            return $this->ownerView($db, $row, $a['id']);
+        });
+    }
+    /** Stores the next revision of a town and archives the one it replaces; returns the new row. */
+    private function advance(
+        Connection $db,
+        array $row,
+        string $json,
+        int $now,
+        array $changes,
+    ): array {
+        self::archive($db, $row);
+        $changes += [
+            'profile' => $json,
+            'revision' => (int) $row['revision'] + 1,
+            'saved_at' => intdiv($now, 1000),
+        ];
+        if ($row['listed']) {
+            $changes['appearance'] = $this->public->projection(
+                json_decode($json),
+                $row['name'],
+                $row['public_id'],
+            );
+        }
+        $db->update('towns', $changes, ['id' => $row['id'], 'player_id' => $row['player_id']]);
+        return array_merge($row, $changes);
+    }
+    /**
+     * Another save reached the cloud first, so the caller's device will load that one. Its own
+     * wins since their common save join the cloud save here (SaveIntegrity::carryWins); the
+     * reply is the town to load, with what became of each win. Asking again changes nothing.
+     */
+    public function carryWins(Request $r, string $id, array $body): array
+    {
+        self::uuid($id);
+        self::keys($body, ['baseRevision', 'integrity']);
+        if (
+            !is_int($body['baseRevision'] ?? null) ||
+            !(($body['integrity'] ?? null) instanceof \stdClass)
+        ) {
+            throw new ApiError(422, 'Invalid save structure.');
+        }
+        return $this->transaction($r, true, function ($db, $a) use ($id, $body) {
+            $row = $this->owned($db, $a['id'], $id);
+            if ((int) $row['revision'] !== $body['baseRevision']) {
+                throw new ApiError(
+                    409,
+                    'This town changed on another device. Choose which save to keep.',
+                    ['code' => 'save_conflict', 'cloud' => $this->view($row)],
                 );
             }
-            $db->update('towns', $changes, ['id' => $id, 'player_id' => $a['id']]);
-            return $this->ownerView($db, array_merge($row, $changes), $a['id']);
+            $now = (int) floor(microtime(true) * 1000);
+            $previous = json_decode($row['profile'], false, 64, JSON_THROW_ON_ERROR);
+            $integrity = new SaveIntegrity();
+            $carried = $integrity->carryWins(
+                $previous,
+                $body['integrity'],
+                $now,
+                $id,
+                (int) $row['saved_at'] * 1000,
+            );
+            if ($carried['profile']) {
+                $json = json_encode(
+                    Honours::load(fn() => $integrity)->keep(
+                        $carried['profile'],
+                        $previous,
+                        Honours::social($db, 'id', $id),
+                    ),
+                    JSON_THROW_ON_ERROR,
+                );
+                $row = $this->advance($db, $row, $json, $now, [
+                    'upload_id' => self::CARRIED_WINS . bin2hex(random_bytes(16)),
+                    'upload_hash' => hash('sha256', $json),
+                    'sync_correction' => null,
+                ]);
+            }
+            return $this->ownerView($db, $row, $a['id']) + ['wins' => $carried['wins']];
         });
     }
     // The owner's game saved this guest as a VIP, so delete it. Only that exact visit is
