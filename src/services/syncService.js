@@ -2,6 +2,7 @@ import { recoveryStore } from './recoveryStore';
 import { acknowledgeIntegrity, prepareIntegritySnapshot } from './saveIntegrity';
 import { jsonCopy } from './jsonCopy';
 import { keepHonours } from '../data/honours';
+import { SAVE_SCHEMA_VERSION } from '../data/saveFormat';
 import { progressKey } from './townStorage';
 const applicationKey = (profile) => progressKey(profile, { includeIncomeCheckpoint: true });
 const queues = new WeakMap();
@@ -570,13 +571,17 @@ export function createSyncService({
           const local = await entry(id, owner);
           const { recovery, winsChecked, missing, handoff } = local?.meta ?? {};
           const rescue = recovery && recovery.id !== winsChecked && !missing && !handoff;
-          return rescue && canApply(id) ? local : null;
+          // A town of a newer version waits for that version: nothing can be stored for it here.
+          const newer = local?.profile.schemaVersion > SAVE_SCHEMA_VERSION;
+          return rescue && !newer && canApply(id) ? local : null;
         };
         const busy = ({ meta }) => meta.dirty || meta.pending || meta.conflict;
         let local = await waiting();
         // Its own changes go first: often only the honours kept from the replaced copy. Once more
-        // when another device saved meanwhile, as those honours then join that save too.
-        for (let turn = 0; turn < 2 && local && busy(local); turn++) {
+        // when that loaded what another device saved meanwhile: they then join that save too.
+        for (let turn = 0, base; turn < 2 && local && busy(local); turn++) {
+          if (local.meta.baseRevision === base) break;
+          base = local.meta.baseRevision;
           await syncTown(id, owner, true, late);
           local = await waiting();
         }
