@@ -5,7 +5,16 @@ import {
   SPRING_SILVER as SILVER,
 } from '../../../data/futureArchitecture';
 import { futureShape } from '../buildings/futureShapes';
-import { DECK, bench, crystal, hoop, lampRing, octagon, peak, rod } from './MoonHollowbornLandmarks';
+import {
+  DECK,
+  bench,
+  crystal,
+  hoop,
+  lampRing,
+  octagon,
+  peak,
+  rod,
+} from './MoonHollowbornLandmarks';
 
 // The moonstone sites of the last two Moon eras. Mariners' Reach, at the harbour's far edge,
 // remembers how people steer: an arch on the meridian, sails that have finished their work, a
@@ -488,15 +497,8 @@ function rainArch(d, g, tier, move) {
         [3.9, -0.6],
         [2.6, -2.8],
       ])
-        d.ball(
-          g,
-          side * x,
-          DECK + 0.26,
-          z,
-          [0.5, 0.32, 0.5],
-          LEAF,
-          futureShape(d, 'leafy'),
-        ).name = 'Rain garden';
+        d.ball(g, side * x, DECK + 0.26, z, [0.5, 0.32, 0.5], LEAF, futureShape(d, 'leafy')).name =
+          'Rain garden';
       crystal(d, g, side * 1.4, DECK + 3.75, -1.9, 0.18, 0.3, AMBER);
     }
   }

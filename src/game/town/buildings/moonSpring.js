@@ -25,7 +25,11 @@ const TAU = Math.PI * 2;
 
 /** A silver branch: a stem that forks once and ends in small lights or drops. */
 function branch(d, g, [x, y, z], turn, height, reach, tip = p.light) {
-  const bend = [x + Math.sin(turn) * reach * 0.3, y + height * 0.62, z + Math.cos(turn) * reach * 0.3];
+  const bend = [
+    x + Math.sin(turn) * reach * 0.3,
+    y + height * 0.62,
+    z + Math.cos(turn) * reach * 0.3,
+  ];
   d.rod(g, [x, y, z], bend, 0.06, SILVER).name = 'Silver branch';
   for (const fork of [-0.55, 0.5]) {
     const end = [
@@ -55,8 +59,13 @@ function bed(d, g, x, z, w, dep, rows = 3) {
 function valeHouse(d, g, x, z, r, h) {
   d.mesh(g, 'cylinder', [r, h, r], [x, GROUND + h / 2, z], p.shell);
   d.mesh(g, 'cylinder', [r + 0.05, 0.08, r + 0.05], [x, GROUND + 0.22, z], SILVER);
-  d.mesh(g, futureShape(d, 'dome'), [r + 0.28, r * 0.72, r + 0.28], [x, GROUND + h, z], AMBER).name =
-    'Amber roof';
+  d.mesh(
+    g,
+    futureShape(d, 'dome'),
+    [r + 0.28, r * 0.72, r + 0.28],
+    [x, GROUND + h, z],
+    AMBER,
+  ).name = 'Amber roof';
   d.ball(g, x, GROUND + h + r * 0.74, z, 0.1, p.light, 'rock');
   for (const side of [-1, 1]) {
     const pane = litWindow(d, g, 0.32, 0.4, x + side * r * 0.62, GROUND + h * 0.62, z + r * 0.8);
@@ -81,10 +90,14 @@ function firefly(d, g, x, y, z, phase) {
     );
   });
 }
+export const FIRST_TREE = 'First tree';
 /** The tree from the drifting nursery: a silver-barked trunk under broad layered crowns. */
-function groveTree(d, g, x, z, scale) {
-  const foot = GROUND + 0.3;
-  d.rod(g, [x, foot, z], [x, foot + 2.3 * scale, z], 0.17 * scale, SILVER).name = 'First tree';
+function groveTree(d, parent, x, z, scale) {
+  // Its own group, standing at the foot of the trunk, so the tree can be seen to grow.
+  const foot = GROUND + 0.3,
+    g = d.group(parent, x, foot, z);
+  g.name = FIRST_TREE;
+  d.rod(g, [0, 0, 0], [0, 2.3 * scale, 0], 0.17 * scale, SILVER).name = 'First tree trunk';
   for (const [n, [turn, reach, y, size]] of [
     [0.3, 0.95, 1.7, 0.85],
     [2.4, 1.05, 1.95, 0.9],
@@ -92,8 +105,8 @@ function groveTree(d, g, x, z, scale) {
     [1.4, 0.45, 2.55, 0.95],
     [3.6, 0.4, 2.8, 0.8],
   ].entries()) {
-    const at = [x + Math.sin(turn) * reach * scale, foot + y * scale, z + Math.cos(turn) * reach * scale];
-    d.rod(g, [x, foot + (y - 0.7) * scale, z], at, 0.07 * scale, SILVER);
+    const at = [Math.sin(turn) * reach * scale, y * scale, Math.cos(turn) * reach * scale];
+    d.rod(g, [0, (y - 0.7) * scale, 0], at, 0.07 * scale, SILVER);
     d.ball(
       g,
       at[0],
@@ -116,54 +129,72 @@ function groveTree(d, g, x, z, scale) {
   }
 }
 
+/** Where the nursery's ring rests on the dock's stilts, in the dock's own frame. */
+export const NURSERY_BERTH = Object.freeze({ y: GROUND + 1.25, z: -1.6 });
+const NURSERY_REACH = 2.45;
+/** The middle of each of the nursery's six rooms, about the ring's centre. */
+export const nurseryRooms = () =>
+  Array.from({ length: 6 }, (_, n) => {
+    const a = (n * TAU) / 6 + TAU / 12;
+    return [Math.sin(a) * NURSERY_REACH, Math.cos(a) * NURSERY_REACH];
+  });
+/**
+ * The drifting nursery The Wayfarer brings home: a silver ring of glass rooms, dark until
+ * they are `open`. Its origin is the ring's centre, so the homecoming can fly it in
+ * (MoonMilestones.js).
+ */
+export function driftingNursery(d, parent, open = false) {
+  const nursery = d.group(parent);
+  nursery.name = 'Drifting nursery';
+  const hoop = d.mesh(
+    nursery,
+    futureShape(d, 'hoop'),
+    [NURSERY_REACH, NURSERY_REACH, 1.1],
+    [0, 0, 0],
+    SILVER,
+  );
+  hoop.rotation.x = Math.PI / 2;
+  hoop.name = 'Drifting nursery ring';
+  for (const [x, z] of nurseryRooms()) {
+    d.mesh(nursery, 'cylinder', [0.72, 0.24, 0.72], [x, -0.05, z], p.deep);
+    const room = d.mesh(
+      nursery,
+      futureShape(d, 'dome'),
+      [0.7, 0.72, 0.7],
+      [x, 0.07, z],
+      open ? p.glass : p.deep,
+    );
+    room.name = 'Nursery room';
+    if (!open) continue;
+    // Opened: the frost is gone and something small grows in each room.
+    habitatGlass(d, room);
+    d.ball(nursery, x, 0.25, z, [0.36, 0.26, 0.36], p.green, futureShape(d, 'leafy'));
+  }
+  return nursery;
+}
+
 export const SPRING_FORMS = {
   // The drifting nursery, brought down: a ring of glass rooms on silver stilts.
   receivingDock(d, g, level) {
-    const z = -1.6,
-      reach = 2.45;
+    const z = -1.6;
     module(d, g, 0, 1.75, 1.6, 1.4, 1.1);
     d.box(g, 1.7, 0.1, 1.5, 0, GROUND + 1.14, 1.75, AMBER);
-    const hoop = d.mesh(
-      g,
-      futureShape(d, 'hoop'),
-      [reach, reach, 1.1],
-      [0, GROUND + 1.25, z],
-      SILVER,
-    );
-    hoop.rotation.x = Math.PI / 2;
-    hoop.name = 'Drifting nursery ring';
-    for (let n = 0; n < 6; n++) {
-      const a = (n * TAU) / 6 + TAU / 12,
-        x = Math.sin(a) * reach,
-        rz = z + Math.cos(a) * reach;
-      d.rod(g, [x, GROUND, rz], [x, GROUND + 1.1, rz], 0.05, p.deep);
-      d.mesh(g, 'cylinder', [0.72, 0.24, 0.72], [x, GROUND + 1.2, rz], p.deep);
-      const room = d.mesh(
-        g,
-        futureShape(d, 'dome'),
-        [0.7, 0.72, 0.7],
-        [x, GROUND + 1.32, rz],
-        level >= 2 ? p.glass : p.deep,
-      );
-      room.name = 'Nursery room';
-      if (level >= 2) {
-        // Opened: the frost is gone and something small grows in each room.
-        habitatGlass(d, room);
-        d.ball(
-          g,
-          x,
-          GROUND + 1.5,
-          rz,
-          [0.36, 0.26, 0.36],
-          p.green,
-          futureShape(d, 'leafy'),
-        );
-      }
-    }
+    for (const [x, rz] of nurseryRooms())
+      d.rod(g, [x, GROUND, z + rz], [x, NURSERY_BERTH.y - 0.15, z + rz], 0.05, p.deep);
+    driftingNursery(d, g, level >= 2).position.set(0, NURSERY_BERTH.y, NURSERY_BERTH.z);
     if (level >= 2) {
       // A stair up to the last room, where the seed was found.
       for (let n = 0; n < 4; n++)
-        d.box(g, 0.8, 0.12, 0.34, -3.15 + n * 0.02, GROUND + 0.2 + n * 0.26, 1.9 - n * 0.36, p.timber);
+        d.box(
+          g,
+          0.8,
+          0.12,
+          0.34,
+          -3.15 + n * 0.02,
+          GROUND + 0.2 + n * 0.26,
+          1.9 - n * 0.36,
+          p.timber,
+        );
       lamp(d, g, 1.6, 2.9, GROUND);
     }
     if (level >= 3) {
@@ -186,8 +217,16 @@ export const SPRING_FORMS = {
     for (let n = 0; n < 3; n++) {
       const y = GROUND + 0.35 + n * 0.55,
         z = 0.6 - n * 1.35;
-      d.box(g, 6.4 - n * 0.8, 0.7 + n * 1.1, 1.3, 0, GROUND + (0.7 + n * 1.1) / 2, z, p.shell).name =
-        'Terrace';
+      d.box(
+        g,
+        6.4 - n * 0.8,
+        0.7 + n * 1.1,
+        1.3,
+        0,
+        GROUND + (0.7 + n * 1.1) / 2,
+        z,
+        p.shell,
+      ).name = 'Terrace';
       const top = GROUND + 0.7 + n * 1.1;
       d.box(g, 5.4 - n * 0.8, 0.06, 0.8, 0, top + 0.02, z, p.glass).name = 'Terrace water';
       for (const side of [-1, 1])
@@ -271,8 +310,13 @@ export const SPRING_FORMS = {
       table(2.7, 2.3, 2.9);
       // The bread oven, always warm.
       d.mesh(g, 'cylinder', [0.95, 0.6, 0.95], [3.1, GROUND + 0.3, -1.2], p.shell);
-      d.mesh(g, futureShape(d, 'dome'), [0.95, 0.85, 0.95], [3.1, GROUND + 0.6, -1.2], p.flower).name =
-        'Bread oven';
+      d.mesh(
+        g,
+        futureShape(d, 'dome'),
+        [0.95, 0.85, 0.95],
+        [3.1, GROUND + 0.6, -1.2],
+        p.flower,
+      ).name = 'Bread oven';
       litWindow(d, g, 0.4, 0.3, 3.1, GROUND + 0.78, -0.24);
       bed(d, g, -3.2, -0.9, 1.6, 0.9);
       bed(d, g, -3.2, -2.3, 1.6, 0.9);
@@ -521,7 +565,8 @@ export const SPRING_FORMS = {
       d.ball(g, x, GROUND + s * 0.5, z, [s, s * 0.7, s], p.green, futureShape(d, 'leafy'));
     // A gate at the front: two silver boughs that almost meet.
     for (const side of [-1, 1]) branch(d, g, [side * 1.25, GROUND, 3.6], side * -1.57, 2.1, 0.8);
-    for (let n = 0; n < 5; n++) firefly(d, g, -2.4 + n * 1.1, 1.1 + (n % 3) * 0.3, -1.4 + (n % 2) * 1.5, n * 1.7);
+    for (let n = 0; n < 5; n++)
+      firefly(d, g, -2.4 + n * 1.1, 1.1 + (n % 3) * 0.3, -1.4 + (n % 2) * 1.5, n * 1.7);
     if (level >= 2) {
       // A bridge over the water, and reeds.
       const bridge = d.group(g, -1.5, 0, -1.3);
@@ -540,14 +585,16 @@ export const SPRING_FORMS = {
       ])
         for (const dx of [0, 0.14])
           d.rod(g, [x + dx, GROUND, z], [x + dx * 2, GROUND + 0.9 + dx, z], 0.022, p.green);
-      for (let n = 0; n < 4; n++) firefly(d, g, -2.8 + n * 1.5, 1.5, 1 - (n % 2) * 3.4, 3 + n * 2.1);
+      for (let n = 0; n < 4; n++)
+        firefly(d, g, -2.8 + n * 1.5, 1.5, 1 - (n % 2) * 3.4, 3 + n * 2.1);
     }
     if (level >= 3) {
       willowkinTree(d, g, -3.2, GROUND, 2, 1);
       willowkinTree(d, g, 3.3, GROUND, 0.5, 1.15);
       willowkinTree(d, g, -0.9, GROUND, -4, 1);
       d.box(g, 1.4, 0.14, 0.36, 2.6, 0.42, -2.9, p.timber).name = 'Firefly bench';
-      for (let n = 0; n < 5; n++) firefly(d, g, 2.8 - n * 1.4, 2.1, -3 + (n % 3) * 1.8, 8 + n * 1.3);
+      for (let n = 0; n < 5; n++)
+        firefly(d, g, 2.8 - n * 1.4, 2.1, -3 + (n % 3) * 1.8, 8 + n * 1.3);
     }
   },
 };

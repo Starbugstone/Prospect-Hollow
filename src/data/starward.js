@@ -1,3 +1,5 @@
+import { MOON_LOTS, moonLotDistrict } from './moonSettlement';
+
 // The story after The Quiet Signal, read from what the town has built: nothing is saved for
 // it. The Starward Passage follows the stone's map with a ship, and The Returning Spring
 // grows what the ship brings home. Who planted the first seeds stays open.
@@ -6,6 +8,30 @@ const level = (town, id) => town?.buildings?.[id] ?? 0;
 export const wayfarerSailed = (town) => level(town, 'departureBerth') >= 3;
 /** Whether the First Grove is grown: a green point then joins the stone's star map. */
 export const springReturned = (town) => level(town, 'firstGrove') >= 3;
+
+/**
+ * Where The Wayfarer is: `cradle` until it sails, `away` as a light in orbit, `home` at its
+ * mooring over Glasswater Vale once it brings the nursery back, and `onward` again when the
+ * First Grove's seeds leave with it.
+ */
+export const wayfarerPlace = (town) => {
+  if (!wayfarerSailed(town)) return 'cradle';
+  if (springReturned(town)) return 'onward';
+  return level(town, 'receivingDock') >= 1 ? 'home' : 'away';
+};
+// How far each new district has come alive, 0 to 1. Building brings the first lights and
+// buds; the milestone itself (the ship's departure, the First Grove) brings all the rest.
+const FIRST_LIGHT = 0.4;
+const progress = (town, district) => {
+  const lots = Object.keys(MOON_LOTS).filter((id) => moonLotDistrict(id)?.id === district);
+  return lots.reduce((sum, id) => sum + level(town, id), 0) / (3 * lots.length);
+};
+export const districtLife = Object.freeze({
+  departureSound: (town) =>
+    wayfarerSailed(town) ? 1 : FIRST_LIGHT * progress(town, 'departureSound'),
+  glasswaterVale: (town) =>
+    springReturned(town) ? 1 : FIRST_LIGHT * progress(town, 'glasswaterVale'),
+});
 
 const WRITERS = Object.freeze({
   osier: 'Osier · keeper of the orchard vaults',

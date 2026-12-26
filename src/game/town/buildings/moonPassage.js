@@ -4,22 +4,13 @@ import {
   SIGNAL_NAVY as NIGHT,
 } from '../../../data/futureArchitecture';
 import { futureShape } from './futureShapes';
-import {
-  airlock,
-  dome,
-  lamp,
-  module,
-  moves,
-  litWindow,
-  vaultArch,
-} from './moonKit';
+import { airlock, dome, lamp, module, moves, litWindow, vaultArch } from './moonKit';
 import { GROUND, glassVault, orchardTree, planter } from './moonRising';
 
 // The Starward Passage: Departure Sound's buildings, gathered round the cradle where The
 // Wayfarer is built. Local +z is each lot's front and faces the cradle. They keep New
 // Hollow's lunar kit and add the harbour's own colours: copper ribs, night-blue roofs and
 // gold sailcloth. At most nine materials, hatch and public path (MOON_LOT_TABLE) clear.
-const TAU = Math.PI * 2;
 
 /** A star deck: timber boards, a rail and, once `scope` is set, a telescope on its stand. */
 function starDeck(d, g, x, y, z, w, dep, scope) {
@@ -223,8 +214,7 @@ export const PASSAGE_FORMS = {
     arc(2.6, 6, 2.6, 1.3);
     if (level >= 2) {
       arc(4.2, 9, 2.3, 1.7);
-      d.mesh(g, 'cylinder', [0.7, 1.5, 0.7], [2.9, GROUND + 0.75, 2.6], p.shell).name =
-        'Thaw tank';
+      d.mesh(g, 'cylinder', [0.7, 1.5, 0.7], [2.9, GROUND + 0.75, 2.6], p.shell).name = 'Thaw tank';
       d.mesh(g, 'cylinder', [0.74, 0.08, 0.74], [2.9, GROUND + 1.3, 2.6], COPPER);
       d.mesh(g, futureShape(d, 'dome'), [0.7, 0.3, 0.7], [2.9, GROUND + 1.5, 2.6], NIGHT);
       d.rod(g, [2.3, 0.45, 2.3], [0.9, 0.45, 1.6], 0.06, p.glass);
@@ -269,8 +259,13 @@ export const PASSAGE_FORMS = {
           p.green,
           futureShape(d, 'leafy'),
         );
-      d.mesh(g, futureShape(d, 'hoop'), [0.6, 0.6, 0.4], [x, GROUND + height, z], COPPER).rotation.x =
-        Math.PI / 2;
+      d.mesh(
+        g,
+        futureShape(d, 'hoop'),
+        [0.6, 0.6, 0.4],
+        [x, GROUND + height, z],
+        COPPER,
+      ).rotation.x = Math.PI / 2;
     };
     tower(-3.4, 1.1, 2.2);
     tower(3.4, 1.1, 1.7);
@@ -454,13 +449,8 @@ export const PASSAGE_FORMS = {
       }
       for (const side of [-1, 1]) {
         d.rod(g, [side * 4.7, GROUND, -2.8], [side * 4.7, 2.6, -2.8], 0.05, p.deep);
-        d.mesh(
-          g,
-          futureShape(d, 'pennant'),
-          [0.9, 0.5, 1],
-          [side * 4.7, 2.1, -2.8],
-          p.light,
-        ).name = 'Harbour pennant';
+        d.mesh(g, futureShape(d, 'pennant'), [0.9, 0.5, 1], [side * 4.7, 2.1, -2.8], p.light).name =
+          'Harbour pennant';
       }
     }
   },

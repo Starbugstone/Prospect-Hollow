@@ -789,6 +789,7 @@ import TownMoonstoneBalance from './TownMoonstoneBalance.vue';
 import { commissionFor, commissionLetters, commissionStatus } from '../../data/commissions';
 import { moonLetters } from '../../data/moonSettlement';
 import { signalLetters } from '../../data/quietSignal';
+import { starwardLetters } from '../../data/starward';
 import TownCommissionGoal from './TownCommissionGoal.vue';
 import TownNextStep from './TownNextStep.vue';
 import TownBuildRow from './TownBuildRow.vue';
@@ -1093,8 +1094,12 @@ const monumentSites = computed(() =>
     }),
 );
 // Each Moon building sends one letter home; the Story tab keeps them.
-// New Hollow's letters, then the Far Rim's story in the order it unfolds.
-const newHollowLetters = computed(() => [...moonLetters(town.value), ...signalLetters(town.value)]);
+// New Hollow's letters, then the Far Rim's, the harbour's and the Vale's story as it unfolds.
+const newHollowLetters = computed(() => [
+  ...moonLetters(town.value),
+  ...signalLetters(town.value),
+  ...starwardLetters(town.value),
+]);
 const valleyLetters = computed(() => commissionLetters(town.value, HOME_SETTLEMENT));
 // The Build tab names the locked site that opens soonest.
 const nextMonumentSite = computed(() => nextAreaToOpen(town.value));
@@ -1445,9 +1450,13 @@ const { playRaidCue } = useTownAudio(() => ({
       const work = monumentWork(town.value, area);
       return work && !work.ready;
     }),
-  // A monument's unveiling replaces the village music with its own fanfare.
+  // An unveiling and the Moon's milestones replace the village music with the fanfare.
   fanfare:
-    openingPresentation.value?.id === 'monument-unveiling' ? monumentShow.value?.serial : null,
+    openingPresentation.value?.id === 'monument-unveiling'
+      ? monumentShow.value?.serial
+      : openingPresentation.value?.fanfare
+        ? openingPresentation.value.id
+        : null,
   // Builds from the build list swap silently.
   buildCue: construction.value?.instant ? null : construction.value?.serial,
   stable: town.value.buildings.stable > 0 && !motorTraffic(town.value),

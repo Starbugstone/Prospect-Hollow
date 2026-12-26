@@ -95,8 +95,8 @@ export const MOON_DISTRICTS = Object.freeze({
       turn: Math.atan2(FAR_RIM_AXIS[0], FAR_RIM_AXIS[1]),
     }),
   }),
-  // `tint` is the ground's own colour there; what else a district draws is keyed by its id
-  // (MoonDistricts.js).
+  // `tint` is the ground's own colour there and `awake` the colours it takes as the district
+  // comes alive (districtLife); what else a district draws is keyed by its id (MoonFlora.js).
   departureSound: Object.freeze({
     id: 'departureSound',
     era: 'starward-passage',
@@ -104,7 +104,8 @@ export const MOON_DISTRICTS = Object.freeze({
     ring: 16,
     floor: 36,
     blend: 13,
-    tint: '#66708f',
+    tint: '#56608a',
+    awake: Object.freeze(['#2f3c78', '#46529a', '#2b5a80']),
     road: Object.freeze([Object.freeze([45, 0]), Object.freeze(sound(0, 16))]),
   }),
   glasswaterVale: Object.freeze({
@@ -114,7 +115,8 @@ export const MOON_DISTRICTS = Object.freeze({
     ring: 16,
     floor: 36,
     blend: 13,
-    tint: '#8fa283',
+    tint: '#a3b1b8',
+    awake: Object.freeze(['#4f9a6c', '#7cb871', '#38847c']),
     road: Object.freeze([Object.freeze([-31.8, -31.8]), Object.freeze(vale(0, 16))]),
   }),
 });
@@ -885,7 +887,8 @@ export const MOON_COMMISSION_DOOR = 3.1;
 /** The ring road a site's path joins: its district's, or the crater's outermost inside it. */
 export const moonSiteRing = ([x, z]) =>
   moonDistrictAt(x, z)?.ring ??
-  MOON_ROADS.rings.filter((ring) => ring < Math.hypot(x, z)).at(-1) ?? MOON_RING_ROAD;
+  MOON_ROADS.rings.filter((ring) => ring < Math.hypot(x, z)).at(-1) ??
+  MOON_RING_ROAD;
 // Monument sites with a public path, as `arrival` in the site's frame (local +z its front,
 // as on a lot), leading out to the ring road inside the site. A commission's path reaches
 // its door; another site standing off the roads adds one entry here.
@@ -1012,8 +1015,7 @@ const LETTERS = {
     'The nursery came down as softly as snow. We all took our shoes off to go in, and nobody could say why.',
   mistTerraces:
     'It rained this morning. On the Moon! The Willowkin stood out in it until they were called in twice.',
-  seedKitchen:
-    'The long table seats sixty. Last night there were eighty of us, so we sat closer.',
+  seedKitchen: 'The long table seats sixty. Last night there were eighty of us, so we sat closer.',
   gardenHomes:
     'We have an amber roof, a front step and a bed of peas. The peas are doing better than we are at getting up.',
   seedArchive:

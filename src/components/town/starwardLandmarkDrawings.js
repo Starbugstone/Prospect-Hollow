@@ -16,7 +16,8 @@ const lamps = (h = 14) =>
     circle(x, GROUND - h - 2, 2.4, 'light'),
   ]);
 const seat = (x, w = 16) => rect(x - w / 2, GROUND - 3, w, 3, 'shell', { stroke: 'deep', sw: 0.8 });
-const gem = (x, y, w, h, fill) => path(`M${x} ${y - h}l${w} ${h} ${-w} ${h} ${-w} ${-h}Z`, { fill });
+const gem = (x, y, w, h, fill) =>
+  path(`M${x} ${y - h}l${w} ${h} ${-w} ${h} ${-w} ${-h}Z`, { fill });
 const sail = (x, h, w) => [
   line(`M${x} ${GROUND}v${-h}`, COPPER, 1.8),
   path(`M${x + 1} ${GROUND - h + 3}L${x + w} ${GROUND - 11}H${x + 1}Z`, { fill: 'light' }),
@@ -41,7 +42,11 @@ const frond = (side, h, reach, fill) => {
   ];
 };
 const arch = (half, top, stroke, sw) =>
-  line(`M${80 - half} ${GROUND}C${80 - half} ${top} ${80 + half} ${top} ${80 + half} ${GROUND}`, stroke, sw);
+  line(
+    `M${80 - half} ${GROUND}C${80 - half} ${top} ${80 + half} ${top} ${80 + half} ${GROUND}`,
+    stroke,
+    sw,
+  );
 
 const DRAWINGS = {
   'meridian-arch': (level) => [
@@ -106,10 +111,7 @@ const DRAWINGS = {
     ),
     ellipse(80, GROUND - 3, 50, 12, NIGHT),
     ...at(level, 2, ellipse(80, GROUND - 4, 51, 12.4, 'none', { stroke: COPPER, sw: 2.6 })),
-    path(
-      `M80 ${GROUND - 13}l4 8 34 2-34 2-4 9-4-9-34-2 34-2Z`,
-      { fill: 'light' },
-    ),
+    path(`M80 ${GROUND - 13}l4 8 34 2-34 2-4 9-4-9-34-2 34-2Z`, { fill: 'light' }),
     path(`M58 ${GROUND - 10}l18 5-14 9 18-5 22 6-18-8 16-7-20 5Z`, { fill: COPPER }),
     rect(74, GROUND - 15, 12, 10, 'shell'),
     path(`M80 ${GROUND - 21}L112 ${GROUND - 24} 80 ${GROUND - 16}Z`, { fill: 'light' }),
@@ -235,11 +237,7 @@ const DRAWINGS = {
         'glass',
         1.5,
       ),
-      line(
-        `M42 110Q36 ${top + 6} 77 ${top}M118 110Q124 ${top + 6} 83 ${top}`,
-        SILVER,
-        4,
-      ),
+      line(`M42 110Q36 ${top + 6} 77 ${top}M118 110Q124 ${top + 6} 83 ${top}`, SILVER, 4),
       ...[
         [42, 0.55],
         [51, 0.2],
