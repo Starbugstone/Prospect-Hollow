@@ -977,6 +977,20 @@ describe('copies whose wins never reached the cloud', () => {
     expect(storage.active().profile.seenTips).toEqual(['mine']);
   });
 
+  it('join also when another device saved while the town’s own changes were sent', async () => {
+    takeUploads();
+    // An honour only this device earned stays, and has to be saved again after each other save.
+    const { profile } = storage.active();
+    storage.save({ ...profile, honours: { ...createHonours(), backfilled: 99 } });
+    const other = { ...remote.profile, records: { ...remote.profile.records, 612: { score: 1 } } };
+    remote = { ...remote, revision: remote.revision + 1, profile: other };
+    await rescue();
+    expect(wonLevels(storage.active().profile)).toEqual(['607', '608', '612']);
+    expect(storage.active().meta).toMatchObject({ dirty: false, desyncNotice: true });
+    expect(recoveriesOf().filter((entry) => !entry.winsSettled)).toEqual([]);
+    expect(cloud.asked).toHaveLength(1);
+  });
+
   // Copies of a town replaced again and again, each with one more win.
   const another = (count) => {
     const [first] = recoveriesOf();

@@ -574,8 +574,9 @@ export function createSyncService({
         };
         const busy = ({ meta }) => meta.dirty || meta.pending || meta.conflict;
         let local = await waiting();
-        // Its own changes go first: often only the honours kept from the replaced copy.
-        if (local && busy(local)) {
+        // Its own changes go first: often only the honours kept from the replaced copy. Once more
+        // when another device saved meanwhile, as those honours then join that save too.
+        for (let turn = 0; turn < 2 && local && busy(local); turn++) {
           await syncTown(id, owner, true, late);
           local = await waiting();
         }
