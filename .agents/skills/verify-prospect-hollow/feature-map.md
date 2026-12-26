@@ -20,8 +20,8 @@ Evidence: the printed `output/verification/run-*` directory, outside Docker volu
 | Save history restore on two devices                                                 | [Save history](journeys/cloud-restore.md)              | Town & saves → My towns → Save history        | `src/components/account/TownManage.vue`, `src/services/syncService.js`, `src/services/recoveryDatabase.js`                                                                                  | 2026-12-25     |
 | Share-link visit, privacy page reload, newer saves kept read-only                   | [Public pages](journeys/public-pages.md)               | `/visit`, `/privacy`, `/play`                 | `src/components/community/VisitRoot.vue`, `src/components/privacy/PrivacyPage.vue`, `src/services/appRoute.js`                                                                              | 2026-12-25     |
 
-Each journey uses a fresh browser context. The fixtures create Twin Hollows or
-Quiet Signal towns directly. The mine, puzzle and era journeys use prepared saves or
+Each journey uses a fresh browser context. The fixtures create Twin Hollows, Quiet
+Signal or Returning Spring towns directly. The mine, puzzle and era journeys use prepared saves or
 change counters, boards and celebrations in the live stores. Campaign completion and
 unlocks require separate evidence.
 

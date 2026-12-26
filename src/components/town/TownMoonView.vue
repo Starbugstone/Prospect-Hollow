@@ -49,7 +49,7 @@
             :cy="district.y"
             :rx="district.floor[0]"
             :ry="district.floor[1]"
-            fill="#b9b6ad"
+            :fill="district.ground"
           />
           <ellipse
             :cx="district.x"
@@ -308,6 +308,7 @@ import { useGraphicsRecovery } from '../../composables/useGraphicsRecovery';
 import { usePageReload } from '../../composables/usePageReload';
 import { useMapPresentation } from '../../composables/useMapPresentation';
 import { QUIET_STONE, quietStoneLabel, signalAnswered, starMap } from '../../data/quietSignal';
+import { districtLife } from '../../data/starward';
 import { t } from '../../i18n';
 
 // New Hollow, the town's settlement on the Moon. Its own small 3D scene sits over
@@ -380,7 +381,7 @@ const mapLots = computed(() =>
 );
 const mapDistricts = computed(() => moonDistrictsShown(props.town));
 const mapDistrictShapes = computed(() =>
-  mapDistricts.value.map(({ id, centre, floor, ring, road, stone }) => {
+  mapDistricts.value.map(({ id, centre, floor, ring, road, stone, tint, awake }) => {
     const [x, y] = moonMapPoint(...centre),
       [sx, sy] = MOON_MAP_SCALE;
     // The ribbon and its stars run from the stone toward New Hollow, as in the 3D scene.
@@ -395,6 +396,8 @@ const mapDistrictShapes = computed(() =>
       x,
       y,
       floor: [floor * sx, floor * sy],
+      // As in the 3D scene, the ground changes colour once the district has come alive.
+      ground: districtLife[id]?.(props.town) >= 1 ? awake[0] : (tint ?? '#b9b6ad'),
       ring: [ring * sx, ring * sy],
       road: road.map((point) => moonMapPoint(...point)),
       stone: stone ? [stone.size[0] * sx, stone.size[1]] : null,

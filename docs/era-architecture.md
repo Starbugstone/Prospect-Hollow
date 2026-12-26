@@ -391,12 +391,13 @@ Parts that move carry `userData.moonMotion` and stay out of the merged settlemen
 
 An era whose new buildings all stand on one other settlement hands its cinematic over to that
 settlement's map: `eraSettlement(era)` in `TownEventSettlement.js` returns it, or null for an
-era that builds in the valley or in several places. New Hollow Rising and The Quiet Signal both
-return the Moon.
+era that builds in the valley or in several places. New Hollow Rising, The Quiet Signal, The
+Starward Passage and The Returning Spring all return the Moon.
 
 Checks: `testing/moon-access.test.js` (paths), `testing/moon-parcels.test.js` (pads, taps),
 `testing/moon-settlers.test.js` (walks), `testing/moon-finishes.test.js` (finishes) and
-`testing/quiet-signal.test.js` (districts, era-gated ground and the crater snapshot).
+`testing/quiet-signal.test.js` (districts, era-gated ground and the crater snapshot) and
+`testing/starward-eras.test.js` (the two later districts and their milestone scenes).
 
 ## Regression evidence
 
