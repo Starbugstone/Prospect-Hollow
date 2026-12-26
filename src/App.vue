@@ -98,7 +98,7 @@
     <TownView
       ref="townView"
       v-if="townVisited"
-      v-show="townActive"
+      v-show="townActive || betweenPuzzles"
       :active="townActive && !props.suspended"
       :mine-entry-pending="!!pendingMineEntry"
       :key="townVisit"
@@ -327,7 +327,7 @@
 const props = defineProps({ suspended: Boolean });
 import MineTip from './components/MineTip.vue';
 import { t } from './i18n';
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
 import { asyncGameView } from './services/asyncGameView';
 const TownView = asyncGameView(
   () => import('./components/town/TownView.vue'),
@@ -371,11 +371,20 @@ const pendingMineEntry = ref(null);
 const townVisit = ref(0);
 const townVisited = ref(view.value === 'town');
 if (townVisited.value) campaign.visitVillage();
-const townActive = computed(() => !game.sessionActive && view.value === 'town');
+// From one puzzle to the next: the village keeps its raids, income and letters for a visit.
+const betweenPuzzles = ref(false);
+const townActive = computed(
+  () => !game.sessionActive && !betweenPuzzles.value && view.value === 'town',
+);
 const returnToMuseum = ref(false);
 // The shell checks the cloud before a puzzle starts; going elsewhere meanwhile calls it off.
 const beforePuzzle = inject('beforePuzzle', null);
-const cancelPuzzle = inject('cancelPuzzle', () => {});
+const callOff = inject('cancelPuzzle', () => {});
+const cancelPuzzle = () => {
+  callOff();
+  betweenPuzzles.value = false;
+};
+provide('cancelPuzzle', cancelPuzzle);
 const showTown = () => {
   cancelPuzzle();
   performanceMark('village-intent');
@@ -501,9 +510,17 @@ const returnToConstruction = () => {
 const enterMine = async (id, mode) => {
   if (!campaign.canPlay(id, mode)) return;
   // A finished puzzle is left first, so a newer cloud save can load before the next one.
-  if (game.sessionActive && game.levelCleared) game.exitLevel();
-  if (beforePuzzle && !(await beforePuzzle())) return;
-  if (!campaign.canPlay(id, mode)) return;
+  if (game.sessionActive && game.levelCleared) {
+    betweenPuzzles.value = true;
+    game.exitLevel();
+  }
+  try {
+    if (beforePuzzle && !(await beforePuzzle())) return;
+    if (!campaign.canPlay(id, mode)) return;
+  } finally {
+    // The puzzle starts in this same step, so the village never opens in between.
+    if (betweenPuzzles.value) nextTick(() => (betweenPuzzles.value = false));
+  }
   view.value = 'town';
   returnToMuseum.value = false;
   mobileDetailsOpen.value = false;
@@ -566,6 +583,7 @@ watch(
 watch([() => settings.isSettingsOpen, mobileDetailsOpen, guideOpen], updateInputPause, {
   flush: 'sync',
 });
+watch(() => settings.isSettingsOpen, cancelPuzzle, { flush: 'sync' });
 onBeforeUnmount(() => {
   clearInterval(clockInterval);
   clearInterval(incomeInterval);

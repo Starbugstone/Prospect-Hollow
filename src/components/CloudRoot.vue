@@ -200,6 +200,7 @@ import { describeSaveState } from '../services/saveStatus';
 import { UNCHOSEN_LOADS, storedInFull, uploadBlocked } from '../services/syncService';
 import { syncTownParam } from '../services/appRoute';
 import { receivedDistinctions } from '../data/playerDistinctions';
+import { SAVE_SCHEMA_VERSION } from '../data/saveFormat';
 import GameIcon from './GameIcon.vue';
 const AccountPanel = defineAsyncComponent(() => import('./account/AccountPanel.vue'));
 const CommunityPanel = defineAsyncComponent(() => import('./community/CommunityPanel.vue'));
@@ -542,6 +543,10 @@ function configureTownSync() {
     eligible: (id, owner) => canSync() && townStorage.selectedKey() === townKey(id, owner),
     run: (id, owner, operation) => townCoordinator.run(townKey(id, owner), operation),
     canApply: (id) => townStorage.activeMeta().id !== id || storedInFull(game, campaign),
+    cloudRead: (id, profile) => {
+      if (townStorage.activeMeta().id === id)
+        campaign.newerInCloud = profile?.schemaVersion > SAVE_SCHEMA_VERSION;
+    },
     integrityApplied: (id) => {
       if (townStorage.activeMeta()?.id === id) campaign.reloadLocal({ integrityOnly: true });
     },
