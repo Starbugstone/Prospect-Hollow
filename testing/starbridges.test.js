@@ -411,6 +411,7 @@ describe('choosing the rings by touch or keyboard', () => {
     input.activateCell(TOP);
     expect(animator.highlightCell).toHaveBeenLastCalledWith(TOP);
     const [callout, showMarkers, clearMarkers] = [vi.fn(), vi.fn(), vi.fn()];
+    const finished = [];
     const view = new StarbridgeView({
       tiles: gameStore.tiles,
       cellSize: 60,
@@ -424,7 +425,7 @@ describe('choosing the rings by touch or keyboard', () => {
       reducedMotion: true,
       showMarkers,
       clearMarkers,
-      tween: () => Promise.resolve(),
+      tween: () => new Promise((done) => finished.push(done)),
     });
     view.refuse(TOP, BOTTOM, gameStore.board);
     expect(callout).toHaveBeenCalledWith('FREE THIS RING FIRST', { x: BOTTOM, y: 0 }, 0x86ecff);
@@ -432,7 +433,11 @@ describe('choosing the rings by touch or keyboard', () => {
     // The pearl below is the one with a way out, also when it is tapped first.
     view.refuse(BOTTOM, TOP, gameStore.board);
     expect(showMarkers).toHaveBeenLastCalledWith('refused', [BOTTOM], 0x86ecff);
-    // The outline goes away by itself.
+    // Each outline goes away by itself, in its own time.
+    finished[0]();
+    await Promise.resolve();
+    expect(clearMarkers).not.toHaveBeenCalled();
+    finished[1]();
     await Promise.resolve();
     expect(clearMarkers).toHaveBeenCalledWith('refused');
     expect(callout).toHaveBeenLastCalledWith('FREE THIS RING FIRST', { x: BOTTOM, y: 0 }, 0x86ecff);

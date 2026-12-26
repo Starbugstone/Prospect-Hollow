@@ -42,7 +42,7 @@ export function octagon(d, g, radius, height, y, colour) {
 export function crystal(d, g, x, y, z, width, height, colour) {
   return d.ball(g, x, y, z, [width, height, width], colour, 'rock');
 }
-export function lamp(d, g, x, z, height, colour) {
+function lamp(d, g, x, z, height, colour) {
   rod(d, g, [x, DECK, z], [x, DECK + height, z], 0.05, STEEL);
   return crystal(d, g, x, DECK + height + 0.14, z, 0.13, 0.2, colour);
 }

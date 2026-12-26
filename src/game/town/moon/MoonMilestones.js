@@ -204,7 +204,7 @@ class Milestone {
 }
 
 /** The ship lifts out of its cradle, opens its sails and leaves by way of the whole harbour. */
-export class WayfarerDeparture extends Milestone {
+class WayfarerDeparture extends Milestone {
   build(d) {
     this.hold('departureBerth');
     const { x, z } = moonLotPose('departureBerth');
@@ -304,7 +304,7 @@ export class WayfarerDeparture extends Milestone {
 }
 
 /** Out of the light over the Earth comes the ship, a dark garden in tow. */
-export class WayfarerHomecoming extends Milestone {
+class WayfarerHomecoming extends Milestone {
   build(d) {
     this.hold('receivingDock');
     const berth = nurseryBerth(),
@@ -455,7 +455,7 @@ export class WayfarerHomecoming extends Milestone {
 }
 
 /** The First Grove opens, and the valley round it wakes from the middle outward. */
-export class FirstSpring extends Milestone {
+class FirstSpring extends Milestone {
   build(d) {
     this.hold('firstGrove');
     this.old = this.before('firstGrove', 2);

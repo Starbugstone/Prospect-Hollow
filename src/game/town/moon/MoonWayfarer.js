@@ -97,7 +97,8 @@ export function wayfarerFlight(d, parent, open = 0) {
   });
   const { setSails } = ship.userData;
   ship.userData.setSails = (amount) => {
-    setSails(amount);
+    // The cloth sails stay half furled, so they never cut through the membranes of light.
+    setSails(amount * 0.45);
     great.forEach((sail, n) => {
       // One after another, the raised pair first.
       const spread = Math.min(1, Math.max(0, amount * 1.6 - (n > 1 ? 0.6 : 0)));
