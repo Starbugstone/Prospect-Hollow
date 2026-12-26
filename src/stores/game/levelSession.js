@@ -152,7 +152,7 @@ export function startLevel(store, levelId, mode = 'normal', { seed } = {}) {
   const trial = mode === 'prototype';
   if (trial ? !debugToolsAllowed() : !['normal', 'continuous'].includes(mode)) return false;
   // A newer version saved the town: nothing is played beside it, not even a trial board.
-  if (campaign.needsUpdate) return false;
+  if (campaign.needsUpdate || campaign.newerInCloud) return false;
   if (!trial && !campaign.canPlay(levelId, mode)) return false;
   const config = trial ? prototypeConfig(levelId) : levelConfig(levelId);
   if (!config) return false;

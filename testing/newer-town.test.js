@@ -59,6 +59,9 @@ async function open() {
   const { clientComponent, mountComponent } = await import('./helpers/componentMount');
   const { createPinia, setActivePinia } = await import('pinia');
   const pinia = createPinia();
+  // As in main.js: it drops every change made outside the campaign's own actions.
+  const { createLocalIntegrityPlugin } = await import('../src/services/localIntegrity');
+  pinia.use(createLocalIntegrityPlugin());
   setActivePinia(pinia);
   const Root = clientComponent(
     CloudRoot,
@@ -149,6 +152,11 @@ afterEach(() => {
 });
 const cloudSaves = (newer) => (cloudTown = save(cloudTown.revision + 1, newer));
 const stored = () => townStorage.active().profile;
+const earn = () => {
+  const profile = structuredClone(stored());
+  profile.town.coins += 1;
+  townStorage.save(profile);
+};
 
 it('reloads the page once for a town a newer version saved, and plays nothing on it', async () => {
   expect(campaign.canPlay(1)).toBe(true);
@@ -251,7 +259,7 @@ it('blocks trial boards on a newer town too', async () => {
   const { key } = PROTOTYPE_BOARDS[0];
   expect(game.startLevel(key, 'prototype')).not.toBe(false);
   game.exitLevel();
-  campaign.needsUpdate = true;
+  campaign.newerInCloud = true;
   expect(game.startLevel(key, 'prototype')).toBe(false);
   expect(game.sessionActive).toBe(false);
 });
@@ -280,25 +288,40 @@ describe('a newer cloud save that cannot load yet', () => {
     expect(backups.at(-1).profile.records[1].score).toBe(5000);
   });
   it('was found while the town changed during its backup', async () => {
-    campaign.commit({ townProjectFocus: 'well' });
+    earn();
     cloudSaves({ newer: true });
     storing = async () => {
       storing = null;
-      campaign.town.coins += 1;
-      campaign.save();
+      earn();
     };
     await shell.syncNow();
     await refused();
   });
   it('was found while the device had no room for the backup', async () => {
-    campaign.town.coins += 1;
-    campaign.save();
+    earn();
     cloudSaves({ newer: true });
     storing = async () => {
       throw new DOMException('Full', 'QuotaExceededError');
     };
     await shell.syncNow();
     await refused();
+  });
+  it('no longer counts once the cloud town is deleted', async () => {
+    game.startLevel(1);
+    cloudSaves({ newer: true });
+    await shell.syncNow();
+    expect(campaign.newerInCloud).toBe(true);
+    game.exitLevel();
+    const { fetch: online } = globalThis;
+    vi.stubGlobal('fetch', async () => ({
+      ok: false,
+      status: 404,
+      json: async () => ({ error: 'Gone' }),
+    }));
+    await shell.syncNow();
+    vi.stubGlobal('fetch', online);
+    expect(townStorage.activeMeta().missing).toBe(true);
+    expect(campaign.canPlay(1)).toBe(true);
   });
   it('no longer counts once the cloud holds this format again', async () => {
     game.startLevel(1);
@@ -441,6 +464,20 @@ describe('before a puzzle', () => {
   });
 });
 
+it('calls the puzzle off when the save menu opens meanwhile', async () => {
+  const { default: SaveStatusPill } = await import('../src/components/SaveStatusPill.vue');
+  const cancel = vi.fn();
+  const { state, unmount: close } = await mountView(
+    SaveStatusPill,
+    'src/components/SaveStatusPill.vue',
+    {},
+    { cloudAccount: { saveState: Vue.ref({ tone: 'saved' }) }, cancelPuzzle: cancel },
+  );
+  void state.toggle();
+  expect(cancel).toHaveBeenCalledOnce();
+  close();
+});
+
 it('checks the cloud before the mine opens, and opens it once', async () => {
   const { default: App } = await import('../src/App.vue');
   let checked;
@@ -479,9 +516,19 @@ it('checks the cloud before the mine opens, and opens it once', async () => {
   const opened = vi.fn();
   Vue.watch(state.townActive, (active) => active && opened(), { flush: 'sync' });
   state.enterMine(1, 'normal');
+  // A second tap changes nothing.
+  state.goToMine();
   expect(game.sessionActive).toBe(false);
   checked(true);
   await vi.waitFor(() => expect(starts).toHaveBeenCalledTimes(2));
+  await Vue.nextTick();
+  expect(opened).not.toHaveBeenCalled();
+  // The same from one museum puzzle to the next, also before this one is won.
+  Object.assign(game, { playMode: 'continuous', animationInProgress: false });
+  state.startNextContinuousLevel();
+  expect(game.sessionActive).toBe(false);
+  checked(true);
+  await vi.waitFor(() => expect(starts).toHaveBeenLastCalledWith(2, 'continuous'));
   await Vue.nextTick();
   expect(opened).not.toHaveBeenCalled();
   starts.mockClear();
@@ -489,7 +536,7 @@ it('checks the cloud before the mine opens, and opens it once', async () => {
   expect(opened).toHaveBeenCalledOnce();
   // The check loaded a newer town: no puzzle opens on it.
   state.startLevel(1);
-  campaign.needsUpdate = true;
+  campaign.newerInCloud = true;
   checked(true);
   await new Promise((resolve) => setTimeout(resolve));
   expect(starts).not.toHaveBeenCalled();

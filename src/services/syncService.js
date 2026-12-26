@@ -66,7 +66,7 @@ export function createSyncService({
   canApply = () => true,
   applied = () => {},
   integrityApplied = () => {},
-  // Every cloud copy the server sends, also one that can only load later.
+  // Every cloud copy the server sends, also one that can only load later; null once it has none.
   cloudRead = () => {},
   eligible = () => true,
   targets = (owner) => storage.records(owner),
@@ -342,12 +342,13 @@ export function createSyncService({
             'The cloud save changed again. Review it before confirming another overwrite.',
             { cause: error },
           );
-      } else if (error.status === 404 && current(owner))
+      } else if (error.status === 404 && current(owner)) {
+        cloudRead(id, null);
         await storage.mutate(id, owner, (r) => {
           if (r.meta.pending?.body.uploadId !== pending.body.uploadId) return false;
           r.meta.missing = true;
         });
-      else {
+      } else {
         if ([413, 422].includes(error.status) && current(owner))
           await storage.mutate(id, owner, (r) => {
             if (r.meta.pending?.body.uploadId !== pending.body.uploadId) return false;
@@ -383,6 +384,7 @@ export function createSyncService({
       return cloud;
     } catch (error) {
       if (error.status !== 404) throw error;
+      if (current(owner)) cloudRead(id, null);
       if (current(owner))
         await storage.mutate(id, owner, (r) => {
           r.meta.missing = true;

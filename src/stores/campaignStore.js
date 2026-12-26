@@ -131,7 +131,8 @@ const defaults = () => ({
   readOnly: false,
   // The town was saved by a newer version: nothing played here could be stored.
   needsUpdate: false,
-  // The same for the cloud copy, while something keeps it from loading here.
+  // The same for the cloud copy, while something keeps it from loading here. The sync sets it,
+  // outside any action, so localIntegrity.js leaves it open.
   newerInCloud: false,
   // Session only, never saved: acknowledgements that could not be stored (presentedTown).
   heldAcknowledgements: [],
