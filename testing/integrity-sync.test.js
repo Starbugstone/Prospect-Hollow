@@ -964,10 +964,97 @@ describe('copies whose wins never reached the cloud', () => {
     expect(recoveriesOf()).toMatchObject([{ winsSettled: true }]);
   });
 
-  it('wait while the town has progress of its own', async () => {
-    win(609);
+  it('join after the town’s own changes are saved', async () => {
+    const { profile } = storage.active();
+    storage.save({ ...profile, seenTips: ['mine'] });
+    const wins = request.getMockImplementation();
+    request.mockImplementation(async (path, body, method) =>
+      body?.profile ? (remote = accepted(body)) : wins(path, body, method),
+    );
     await rescue();
-    expect(cloud.asked).toEqual([]);
+    expect(storage.active().meta).toMatchObject({ baseRevision: 4, dirty: false, winsKept: true });
+    expect(wonLevels(storage.active().profile)).toEqual(['607', '608']);
+    expect(storage.active().profile.seenTips).toEqual(['mine']);
+  });
+
+  // Copies of a town replaced again and again, each with one more win.
+  const another = (count) => {
+    const [first] = recoveriesOf();
+    for (let n = 1; n <= count; n++) {
+      const next = copy(first);
+      Object.assign(next, { id: crypto.randomUUID(), createdAt: first.createdAt + n });
+      const victory = next.profile.integrity.actions.find(({ kind }) => kind === 'victory');
+      Object.assign(victory, { id: crypto.randomUUID() });
+      victory.data.levelId = 608 + n;
+      preserved.set(next.id, next);
+    }
+  };
+  const settledCopies = () => recoveriesOf().filter((entry) => entry.winsSettled).length;
+
+  it('are all asked for, the oldest first and a few per opening', async () => {
+    another(6);
+    await rescue();
+    expect(settledCopies()).toBe(5);
+    expect(wonLevels(storage.active().profile)).toEqual(['607', '608', '609', '610', '611', '612']);
+    expect(storage.active().meta.winsChecked).toBeUndefined();
+    await rescue();
+    expect(settledCopies()).toBe(7);
+    expect(wonLevels(storage.active().profile)).toHaveLength(8);
+    await rescue();
+    expect(cloud.asked).toHaveLength(7);
+  });
+
+  it('do not wait for a copy that the server will never take', async () => {
+    another(1);
+    cloud.before = () => {
+      cloud.before = null;
+      throw Object.assign(new Error('Invalid save structure.'), { status: 422 });
+    };
+    await rescue();
     expect(wonLevels(storage.active().profile)).toEqual(['607', '609']);
+    expect(storage.active().meta).toMatchObject({ desyncNotice: true, winsKept: false });
+    expect(settledCopies()).toBe(2);
+  });
+
+  it('are not announced as kept when one stays in its copy', async () => {
+    const add = cloud.add;
+    cloud.add = (body) => {
+      const reply = add(body);
+      return { ...reply, wins: [...reply.wins, 'refused'] };
+    };
+    await rescue();
+    expect(wonLevels(storage.active().profile)).toEqual(['607', '608']);
+    expect(storage.active().meta).toMatchObject({ desyncNotice: true, winsKept: false });
+  });
+
+  it('are not announced while the town they joined could not load', async () => {
+    storage.mutate(storage.active().meta.id, owner.id, (entry) => {
+      entry.meta.desyncNotice = false;
+    });
+    cloud.after = () => win(609);
+    await rescue();
+    const { profile, meta } = storage.active();
+    expect(wonLevels(profile)).toEqual(['607', '609']);
+    expect(meta).toMatchObject({ baseRevision: 2, dirty: true, desyncNotice: false });
+    expect(meta.winsKept).toBeFalsy();
+    expect(meta.winsChecked).toBeUndefined();
+    // The next sync brings both together.
+    cloud.after = null;
+    await service.sync();
+    expect(wonLevels(storage.active().profile)).toEqual(['607', '608', '609']);
+    expect(storage.active().meta).toMatchObject({ dirty: false, winsKept: true });
+  });
+
+  it('are asked for no longer once the town has to open', async () => {
+    another(2);
+    let late = false;
+    cloud.after = () => {
+      late = true;
+    };
+    await service.rescueWins(storage.active().meta.id, () => late);
+    expect(cloud.asked).toHaveLength(1);
+    expect(storage.active().meta.winsChecked).toBeUndefined();
+    await rescue();
+    expect(cloud.asked).toHaveLength(3);
   });
 });

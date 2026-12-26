@@ -245,7 +245,9 @@ action allowances; a failed upload preserves the local game.
 `PUT /towns/{townId}/wins` takes the journal of a device whose save lost against a newer
 cloud save, with that save's revision. Under the town's row lock each win is replayed as a
 new run on the cloud save, with the rules and town levels of that save, so its coins, record,
-chests and counters are the ones the server computes. Purchases, collections and buildings of
+chests and counters are the ones the server computes. A chest keeps its roll and pays what the
+player picked from it, as in an ordinary upload; one that was never opened gives its roll.
+Monuments under construction move on by the added puzzles. Purchases, collections and buildings of
 the journal stay out: they spent what the cloud save may no longer hold. The merged save
 gets the current save format, whatever wrote the cloud save: an older game would drop a level it
 does not know, and now opens the save read-only. An unopened chest of the cloud save stays with
@@ -253,7 +255,14 @@ it and moves to its new last run. The new save is an
 ordinary revision, and the replaced one stays in the history.
 
 The signed context remembers the wins a save counted (`wins`: the newest 64 by sequence and
-action ID, plus the sequence up to which older ones are no longer listed). The reply says what
+action ID, plus the sequence up to which older ones are no longer listed). The merged save is
+numbered above all of them, so whatever is played next counts as new. The list also has a
+generation, which every restore and support edit raises: a copy from an earlier one adds nothing.
+
+A server from before 1.4.0 keeps the list it finds but does not update it, and its restore
+brings an old list back. `towns.wins_revision` (schema version 27) therefore names the last
+revision written by a server that counts wins. When it differs from the town's revision, the
+next save starts a new list and generation. The reply says what
 became of each win:
 
 | Answer    | Meaning                                                                                     |
@@ -266,8 +275,10 @@ became of each win:
 
 `unknown` and `refused` wins stay in the device's preserved copy. Two cases always end there:
 wins from before a town's first save by 1.4.0 whose sequence another save has already passed,
-and wins a save by an older server came after, as after a rollback. Paying twice is never
-possible. [The model](../models/carried-wins/README.md) checks these transitions; run it when
+and wins made before a save by an older server, as after a rollback. One case from before
+1.4.0 can't be told apart: a win that an older server counted, whose reply was lost, and which
+the player then undid by restoring an earlier save, may join again from its copy.
+[The model](../models/carried-wins/README.md) checks these transitions; run it when
 they change.
 
 ## Town Honours

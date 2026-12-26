@@ -32,10 +32,12 @@ final class SaveIntegrity
     private const CAPPED_STORAGE_BATCHES = 10;
     /** Counted wins a town remembers, so carryWins() never counts one twice. */
     private const COUNTED_WINS = 64;
-    // Set while a restore or a support edit is sealed: wins of older copies stay out of it.
+    // Set while a save is sealed whose list starts again: wins of older copies stay out of it.
     private ?int $winGeneration = null;
-    /** @var array<string, string>|null The prize each chest of a carried win gave, by source. */
-    private ?array $carriedPrizes = null;
+    private int $revision = 0;
+    private bool $winsForeign = false;
+    // A carried win's chests were rolled in another town: this one may have no room for them.
+    private bool $carrying = false;
     /** Findings kept per upload; the first ones explain a desync, the rest repeat it. */
     public const MAX_FINDINGS = 40;
     /** Protected save fields compared whole, at the top of the save and in its town. */
@@ -1217,7 +1219,7 @@ final class SaveIntegrity
             return $profile;
         }
         $this->townId = $townId;
-        $this->winGeneration = self::winGeneration(self::arrayOf($latest)) + 1;
+        $this->winGeneration = $this->nextGeneration(self::arrayOf($latest));
         $context = $this->honourCounters(
             $anchor['context'] ?? [],
             $state['town'],
@@ -1423,7 +1425,7 @@ final class SaveIntegrity
         $incoming = self::arrayOf($profile);
         $journal = $this->journal($incoming['integrity'] ?? null);
         $old = $previous ? self::arrayOf($previous) : null;
-        $this->winGeneration = $resolve ? self::winGeneration($old) + 1 : null;
+        $this->winGeneration = $resolve ? $this->nextGeneration($old) : $this->foreignGeneration();
         // A client that writes an older format than the stored save cannot understand it (from
         // schema 3: Moon resources, 4: stored production, 5: eras a 1.2 client does not know,
         // 6: levels 607–690, 7: The Starward Passage and The Returning Spring), so its upload would
@@ -1682,7 +1684,7 @@ final class SaveIntegrity
             $anchor['context'] ?? [],
         );
         $sealed = $historical ? $ack : max($anchor['baseSequence'], $ack);
-        $context['wins'] = ['to' => $sealed] + $wins;
+        $context['wins'] = $wins;
         return $this->seal(
             $changed ? $this->corrected($target, $state) : $incoming,
             $context,
@@ -1976,7 +1978,7 @@ final class SaveIntegrity
         if (!$journal || !$anchor) {
             return $this->accept($profile, $previous, $now, false, [], $townId, $previousServerAt);
         }
-        $this->winGeneration = self::winGeneration(self::arrayOf($previous)) + 1;
+        $this->winGeneration = $this->nextGeneration(self::arrayOf($previous));
         return $this->rebaseline(
             $incoming,
             $journal,
@@ -2024,7 +2026,7 @@ final class SaveIntegrity
             return $historical;
         }
         $this->ready();
-        $this->winGeneration = self::winGeneration($current) + 1;
+        $this->winGeneration = $this->nextGeneration($current);
         $journal = $this->journal($incoming['integrity'] ?? null);
         if (!$journal) {
             // Pre-integrity diagnostics are not earned completions. Use the same
@@ -2108,6 +2110,7 @@ final class SaveIntegrity
             $signed['epoch'] !== $journal['epoch'] ||
             $signed['sequence'] !== $journal['baseSequence'] ||
             $anchor['epoch'] !== $journal['epoch'] ||
+            $this->winsForeign ||
             self::winGeneration(['integrity' => $signed]) !== self::winGeneration($old)
         ) {
             return [
@@ -2178,12 +2181,20 @@ final class SaveIntegrity
             $state['town'],
             $anchor['context'] ?? [],
         );
-        $sealed = $anchor['baseSequence'] + $added;
-        $context['wins'] = ['to' => $sealed] + $counted;
+        // Above every win it remembers: what is played next must be numbered after them.
+        $sealed = max(
+            $anchor['baseSequence'] + $added,
+            ...array_map(fn($win) => $win[0], $counted['ids']),
+        );
+        $context['wins'] = $counted;
         // Only a game of this format sends wins, and they may hold what an older one drops. That
         // one then opens the save read-only.
         $target =
             ['schemaVersion' => $this->rules['profileSchemaVersion']] + $this->normalized($old);
+        $target['town'] = TownPersonalisation::advanceWorks(
+            $target['town'],
+            $state['town']['completedRuns'] - $target['town']['completedRuns'],
+        );
         return [
             'profile' => $this->seal(
                 $this->corrected($target, $state),
@@ -2198,16 +2209,16 @@ final class SaveIntegrity
     }
     /**
      * One win of an older copy, as the next run of the current state: the same rules pay it,
-     * at the current town's terms. Its chests give the prizes the player already saw.
+     * at the current town's terms. Its chests are rolled and opened as the player did.
      *
-     * @param array<string, mixed> $chosen The prize picked for each chest, by source.
+     * @param array<string, mixed> $opened What was picked from each opened chest, by source.
      */
     private function carryWin(
         array &$state,
         array &$context,
         array $win,
         ?string $build,
-        array $chosen,
+        array $opened,
         int $now,
         array &$sources,
     ): string {
@@ -2240,7 +2251,8 @@ final class SaveIntegrity
                 array_slice($this->rules['powers'], 0, $slots),
             );
         }
-        $this->carriedPrizes = array_filter($chosen, 'is_string');
+        $waiting = $state['pendingChests'];
+        $this->carrying = true;
         try {
             $this->applyAccounted(
                 $state,
@@ -2249,7 +2261,6 @@ final class SaveIntegrity
                 [
                     'runId' => $run,
                     'at' => $now,
-                    'chooseRewards' => false,
                     'shopStock' => $stock,
                     'shopVisit' => $state['shopVisit'] + 1,
                 ] + $win,
@@ -2257,7 +2268,18 @@ final class SaveIntegrity
                 $sources,
             );
         } finally {
-            $this->carriedPrizes = null;
+            $this->carrying = false;
+        }
+        // One left unopened gives what it was rolled with: only the last run's can wait.
+        foreach (array_slice($state['pendingChests'], count($waiting)) as $chest) {
+            $this->applyAccounted(
+                $state,
+                $context,
+                'chest-claim',
+                ['chestId' => $chest['id'], 'selection' => $opened[$chest['source']] ?? null],
+                $now,
+                $sources,
+            );
         }
         // Unopened chests belong to a save's last run, so the cloud save's own move along.
         foreach ($state['pendingChests'] as $index => $chest) {
@@ -2267,65 +2289,67 @@ final class SaveIntegrity
         return 'added';
     }
     /**
-     * The prize of a carried win's chest: what the player saw, unless this town's next chest
-     * is a promised builder hammer or has no room for it.
+     * The roll of a carried win's chest: its own, unless this town's next chest is a promised
+     * builder hammer or has no room for it.
      */
-    private function carriedPrize(array $state, string $source, string $rolled): string
+    private function carriedRoll(array $state, string $rolled): string
     {
-        $drops = array_column($this->rules['rewards']['chestDrops'], 'id');
-        $picked = $this->carriedPrizes[$source] ?? $rolled;
-        if (!in_array($picked, $drops, true)) {
-            // A coin tier: those are only on offer beside full storage.
-            $picked = 'coins';
-        }
         if ($state['chestsWithoutBuilderHammer'] >= 9) {
-            $picked = 'builder-hammer';
+            $rolled = 'builder-hammer';
         }
-        if ($picked === 'coins') {
-            return $picked;
+        $hammer = $rolled === 'builder-hammer';
+        if (!$hammer && !isset($state['powers'][$rolled])) {
+            return $rolled;
         }
         $promised = array_filter(
             $state['pendingChests'],
-            fn($chest) => $chest['items'][0]['id'] === $picked,
+            fn($chest) => $chest['items'][0]['id'] === $rolled,
         );
-        $hammer = $picked === 'builder-hammer';
         $fits =
-            ($hammer ? $state['builderHammers'] : $state['powers'][$picked]) + count($promised) <
+            ($hammer ? $state['builderHammers'] : $state['powers'][$rolled]) + count($promised) <
             ($hammer
                 ? $this->rules['rewards']['hammerCapacity']
                 : $this->powerCapacity($state['town']));
-        return $fits ? $picked : 'coins';
+        return $fits ? $rolled : 'coins';
+    }
+    /**
+     * Where the stored save stands: its revision, and the last revision a server wrote that
+     * keeps the list of counted wins (`towns.wins_revision`), null when none did yet. When they
+     * differ, an older server saved or restored the town since, and only the database can tell.
+     */
+    public function winsCounted(int $revision, ?int $counted): self
+    {
+        $this->revision = $revision;
+        $this->winsForeign = $counted !== null && $counted !== $revision;
+        return $this;
+    }
+    /** After a restore or a support edit. Revisions only rise, so no generation returns. */
+    private function nextGeneration(?array $latest): int
+    {
+        return max($this->revision, self::winGeneration($latest)) + 1;
+    }
+    /** After an older server wrote; null while the list continues. */
+    private function foreignGeneration(): ?int
+    {
+        return $this->winsForeign ? $this->revision : null;
     }
     /**
      * The wins a save counted, newest last: `ids` holds [sequence, id] pairs and is complete
-     * after `from`. A save an older server wrote last, or a restore, starts a new list, which
-     * vouches for nothing up to its own sequence. `generation` rises with every restore and
-     * support edit, so a copy from before it can be told.
+     * after `from`. A new list vouches for nothing up to the save's own sequence. A copy from
+     * another `generation` is older than a restore, a support edit or an older server's save.
      *
-     * @return array{epoch: string, generation: int, from: int, to: int, ids: list<array{int, string}>}
+     * @return array{epoch: string, generation: int, from: int, ids: list<array{int, string}>}
      */
     private function countedWins(array $context, string $epoch, int $sequence): array
     {
         $wins = $context['wins'] ?? null;
-        if (
-            $this->winGeneration === null &&
-            is_array($wins) &&
-            $wins['epoch'] === $epoch &&
-            $wins['to'] === $sequence
-        ) {
+        if ($this->winGeneration === null && is_array($wins) && $wins['epoch'] === $epoch) {
             return $wins;
-        }
-        // A server without this list wrote in between. What it counted is up to its checkpoint;
-        // what this one added before may be numbered higher, as the copy's own journal was.
-        $from = $sequence;
-        if (is_array($wins) && $wins['epoch'] === $epoch) {
-            $from = max($from, $wins['from'], ...array_column($wins['ids'], 0));
         }
         return [
             'epoch' => $epoch,
             'generation' => $this->winGeneration ?? ($wins['generation'] ?? 0),
-            'from' => $from,
-            'to' => $sequence,
+            'from' => $sequence,
             'ids' => [],
         ];
     }
@@ -3235,12 +3259,8 @@ final class SaveIntegrity
             unset($terms['era']);
         }
         foreach ($d['chests'] as $claim) {
-            if ($this->carriedPrizes !== null) {
-                $claim['rewardId'] = $this->carriedPrize(
-                    $s,
-                    $claim['source'],
-                    $claim['rewardId'] ?? '',
-                );
+            if ($this->carrying) {
+                $claim['rewardId'] = $this->carriedRoll($s, $claim['rewardId'] ?? '');
             }
             $reward = $this->chestReward($claim['rewardId'] ?? '', $terms);
             if (!$reward || in_array($reward['id'], ['coins-small', 'coins-big'], true)) {

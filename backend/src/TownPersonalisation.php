@@ -106,6 +106,24 @@ final class TownPersonalisation
         }
         return $result;
     }
+    /**
+     * Moves every unfinished monument on by this many completed puzzles, as advanceMonumentWorks
+     * in townLandmarks.js does for one.
+     *
+     * @param array<string, mixed> $town
+     * @return array<string, mixed>
+     */
+    public static function advanceWorks(array $town, int $puzzles): array
+    {
+        $levels = self::catalog()['monumentProgression']['levels'];
+        foreach ($town['personalisation']['construction'] ?? [] as $id => $work) {
+            $town['personalisation']['construction'][$id]['wins'] = max(
+                $work['wins'],
+                min($work['wins'] + $puzzles, $levels[$work['level'] - 1]['puzzles'] ?? 0),
+            );
+        }
+        return $town;
+    }
     /** Preserve supported appearance when an old client omits it. */
     public static function keep(object $profile, ?object $previous): object
     {

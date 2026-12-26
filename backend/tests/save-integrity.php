@@ -3108,15 +3108,230 @@ assertIntegrity(
     )['wins'] === ['unknown'],
     'a win an older server may have counted is not added',
 );
-// This server added twenty wins, then an older one wrote (a rollback) and kept the stale list.
+// This server added twenty wins at revision 2, then an older one saved or restored (a rollback):
+// whatever that save says, the copies from before it stay out, and the ones after it join.
 $twenty = $winsOn($winBase, range(1, 20));
 $added = $validator->carryWins($winBase, $twenty, $now + 1000, $winScope)['profile'];
-$stale = ['to' => -1] + integrityData($added)['integrity']['context']['wins'];
-assertIntegrity(
-    $validator->carryWins($relisted($added, $stale), $twenty, $now + 2000, $winScope)['wins'] ===
-        array_fill(0, 20, 'unknown'),
-    'a rollback in between never makes a win pay twice',
+$atRevision = fn(int $revision, ?int $counted) => (new App\SaveIntegrity())->winsCounted(
+    $revision,
+    $counted,
 );
+foreach (
+    [
+        'kept' => $added,
+        'restored' => $winBase,
+        'restored without a list' => $relisted($winBase, null),
+    ]
+    as $label => $left
+) {
+    assertIntegrity(
+        $atRevision(3, 2)->carryWins($left, $twenty, $now + 2000, $winScope)['wins'] ===
+            array_fill(0, 20, 'unknown'),
+        'a rollback in between never makes a win pay twice: ' . $label,
+    );
+    $data = integrityData($left);
+    $data['seenTips'] = ['mine'];
+    $forward = $atRevision(3, 2)->reconcile(integrityObject($data), $left, $now + 2000, $winScope);
+    assertIntegrity(
+        integrityData($forward)['integrity']['context']['wins']['generation'] === 3,
+        'the first save after the rollback starts a new list: ' . $label,
+    );
+    assertIntegrity(
+        $atRevision(4, 4)->carryWins($forward, $twenty, $now + 3000, $winScope)['wins'] ===
+            array_fill(0, 20, 'unknown'),
+        'which still keeps the copies from before it out: ' . $label,
+    );
+    $fresh = $label === 'kept' ? 21 : 1;
+    assertIntegrity(
+        $atRevision(4, 4)->carryWins(
+            $forward,
+            $winsOn($forward, [$fresh], 7000),
+            $now + 3000,
+            $winScope,
+        )['wins'] === ['added'],
+        'and takes the wins made since: ' . $label,
+    );
+}
+// What is played after wins were added is new, however far their own journal had counted.
+$tip = integrityData($carried['profile']);
+$tip['seenTips'] = ['mine'];
+$tip = $validator->reconcile(integrityObject($tip), $carried['profile'], $now + 2000, $winScope);
+assertIntegrity(
+    $validator->carryWins($tip, $winsOn($carried['profile'], [71], 7000), $now + 3000, $winScope)[
+        'wins'
+    ] === ['added'],
+    'a win made after a long stretch joined is new',
+);
+$rewritten = integrityData($added);
+$rewritten['town']['coins'] = 5;
+$rewritten = $validator->acceptOverride(
+    integrityObject($rewritten),
+    $added,
+    $now + 2000,
+    $winScope,
+);
+assertIntegrity(
+    $validator->carryWins($rewritten, $winsOn($rewritten, [21], 7000), $now + 3000, $winScope)[
+        'wins'
+    ] === ['added'],
+    'a win made after a support edit of such a save is new',
+);
+// Chests pay and count towards the builder hammer as if the device had synced in time.
+$chestTown = function (bool $full, int $without) use ($winBase, $rules, $now, $winScope) {
+    $data = integrityData($winBase);
+    $data['chestsWithoutBuilderHammer'] = $without;
+    if ($full) {
+        $data['builderHammers'] = $rules['rewards']['hammerCapacity'];
+        foreach ($data['powers'] as $index => $power) {
+            $data['powers'][$index]['quantity'] = $rules['rewards']['bonusCapacities'][0];
+        }
+    }
+    $data['integrity'] = integrityData(integrityProfile($rules, $now))['integrity'];
+    return (new App\SaveIntegrity())->accept(
+        integrityObject($data),
+        null,
+        $now,
+        false,
+        [],
+        $winScope,
+    );
+};
+/** A win per [roll, pick]; the pick is absent for a chest that was never opened. */
+$chestWins = function (object $base, array $chests) use ($winsOn): object {
+    $journal = integrityData($winsOn($base, range(1, count($chests))));
+    $actions = [];
+    $sequence = $journal['baseSequence'];
+    foreach ($journal['actions'] as $action) {
+        $actions[] = ['sequence' => ++$sequence] + $action;
+        if ($action['kind'] !== 'victory') {
+            continue;
+        }
+        $run = $action['data']['runId'];
+        $chest = $chests[$run - 1];
+        $actions[array_key_last($actions)]['data']['chests'][0]['rewardId'] = $chest[0];
+        if (array_key_exists(1, $chest)) {
+            $actions[] = [
+                'sequence' => ++$sequence,
+                'id' => integrityUuid(9000 + $sequence),
+                'kind' => 'chest-claim',
+                'data' => [
+                    'chestId' => $run . '-completion',
+                    'runId' => $run,
+                    'source' => 'completion',
+                    'levelId' => $action['data']['levelId'],
+                    'economyVersion' => 3,
+                    'selection' => $chest[1],
+                    'at' => $action['data']['at'],
+                ],
+            ];
+        }
+    }
+    return integrityObject(['actions' => $actions] + $journal);
+};
+$holds = function (object $save): array {
+    $data = integrityData($save);
+    return [
+        $data['town']['coins'],
+        $data['builderHammers'],
+        $data['chestsWithoutBuilderHammer'],
+        $data['powers'],
+        $data['pendingChests'],
+    ];
+};
+foreach (
+    [
+        'a big purse beside full storage' => [true, 0, [['coins', 'coins-big']], 780],
+        'a small purse beside full storage' => [true, 0, [['coins', 'coins-small']], 405],
+        'coins picked instead of two rolled hammers' => [
+            false,
+            8,
+            [['builder-hammer', 'coins'], ['builder-hammer', 'coins']],
+            1060,
+        ],
+        'a bonus picked instead of coins' => [false, 3, [['coins', 'tnt']], 30],
+        'a purse the storage does not offer' => [false, 0, [['tnt', 'coins-big']], 30],
+        'a hammer picked beside full storage' => [true, 0, [['coins', 'builder-hammer']], 40],
+    ]
+    as $label => [$full, $without, $chests, $coins]
+) {
+    $start = $chestTown($full, $without);
+    $journal = $chestWins($start, $chests);
+    $upload = integrityData($start);
+    $upload['integrity'] = integrityData($journal);
+    $synced = (new App\SaveIntegrity())->reconcile(
+        integrityObject($upload),
+        $start,
+        $now + 1000,
+        $winScope,
+    );
+    $joined = $validator->carryWins($start, $journal, $now + 1000, $winScope);
+    assertIntegrity(
+        array_unique($joined['wins']) === ['added'] &&
+            $holds($joined['profile']) === $holds($synced) &&
+            $synced->town->coins - $start->town->coins === $coins,
+        $label . ': ' . json_encode([$holds($synced), $holds($joined['profile'] ?? $start)]),
+    );
+}
+// Opened on neither device: it gives its roll, as only the last run's chests can wait.
+$unopened = $validator->carryWins(
+    $chestTown(false, 0),
+    $chestWins($chestTown(false, 0), [['tnt']]),
+    $now + 1000,
+    $winScope,
+);
+assertIntegrity(
+    $holds($unopened['profile'])[3][array_search('tnt', $rules['powers'], true)]['quantity'] ===
+        1 && $unopened['profile']->pendingChests === [],
+    'an unopened chest gives what it was rolled with',
+);
+// The cloud save's own promise of a hammer and its storage hold for the next chest.
+$promised = $validator->carryWins(
+    $chestTown(false, 9),
+    $chestWins($winBase, [['tnt', 'tnt']]),
+    $now + 1000,
+    $winScope,
+);
+assertIntegrity(
+    $promised['wins'] === ['added'] && $promised['profile']->chestsWithoutBuilderHammer === 0,
+    'the next chest of the cloud save is its promised hammer',
+);
+$packed = $validator->carryWins(
+    $chestTown(true, 0),
+    $chestWins($winBase, [['tnt']]),
+    $now + 1000,
+    $winScope,
+);
+assertIntegrity(
+    $packed['wins'] === ['added'] &&
+        $packed['profile']->town->coins - $winBase->town->coins === 530,
+    'a bonus without room in the cloud save becomes coins',
+);
+// Monuments under construction move on with every added puzzle, and stop when ready.
+$site = App\TownPersonalisation::catalog()['areas'][0];
+$steps = App\TownPersonalisation::catalog()['monumentProgression']['levels'][0]['puzzles'];
+$building = integrityData($winBase);
+$building['town']['personalisation'] = [
+    'version' => 3,
+    'crest' => null,
+    'areas' => [$site['id'] => [$site['choices'][0]]],
+    'areaLevels' => [$site['id'] => 1],
+    'construction' => [$site['id'] => ['level' => 1, 'wins' => 0]],
+    'plaques' => (object) [],
+];
+$building['integrity'] = integrityData(integrityProfile($rules, $now))['integrity'];
+$building = $validator->accept(integrityObject($building), null, $now, false, [], $winScope);
+foreach ([1 => 1, $steps + 2 => $steps] as $puzzles => $expected) {
+    $moved = $validator->carryWins(
+        $building,
+        $winsOn($building, range(1, $puzzles)),
+        $now + 1000,
+        $winScope,
+    )['profile'];
+    assertIntegrity(
+        $moved->town->personalisation->construction->{$site['id']}->wins === $expected,
+        'a monument moves on by the added puzzles: ' . $puzzles,
+    );
+}
 $old = $relisted($winBase, null);
 assertIntegrity(
     $validator->carryWins($old, $winsOn($old, [1]), $now + 2000, $winScope)['wins'] === ['added'],

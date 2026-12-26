@@ -286,6 +286,58 @@ try {
         'the chest that moved along still opens',
     );
 
+    // The site rolls back to a release from before the list, which restores the first save, and
+    // comes forward again. The device that never heard its answer asks once more.
+    ['town' => $rolled, 'base' => $rolledBase] = campaignTown($twoTowns, 'Rolled Back');
+    $id = $rolled['townId'];
+    $lost = wonOn($rolledBase, [607]);
+    $counted = status(200, $carry($twoTowns, $id, 1, $lost), 'the win is added before');
+    check($counted['wins'] === ['added'], 'the win joined before the rollback');
+    $row = $db->get()->fetchAssociative('SELECT * FROM towns WHERE id=?', [$id]);
+    check((int) $row['wins_revision'] === 2, 'the save is marked as one that counts wins');
+    $before = $db
+        ->get()
+        ->fetchOne('SELECT profile FROM town_history WHERE town_id=? AND revision=1', [$id]);
+    // An older restore keeps the honours earned since, and knows neither the list nor the marker.
+    $older = json_decode($before);
+    $older->honours = json_decode($row['profile'])->honours;
+    App\SaveService::archive($db->get(), $row);
+    $db->get()->update('towns', ['profile' => json_encode($older), 'revision' => 3], ['id' => $id]);
+    $again = status(200, $carry($twoTowns, $id, 3, $lost), 'the same win after the rollback');
+    check(
+        $again['wins'] === ['unknown'] &&
+            $again['revision'] === 3 &&
+            !isset($again['profile']['records'][607]),
+        'a win undone by an older release does not come back by itself',
+    );
+    $now3 = json_decode(callApi('GET', 'towns/' . $id, null, $twoTowns)['response']->getContent());
+    $play = $copy($now3->profile);
+    $play->seenTips = ['mine'];
+    status(200, $put($twoTowns, $id, 3, $play), 'play goes on after the rollback');
+    check(
+        status(200, $carry($twoTowns, $id, 4, $lost), 'once more')['wins'] === ['unknown'],
+        'nor after the next save',
+    );
+    $now4 = json_decode(callApi('GET', 'towns/' . $id, null, $twoTowns)['response']->getContent());
+    check(
+        status(200, $carry($twoTowns, $id, 4, wonOn($now4, [607])), 'a new win')['wins'] === [
+            'added',
+        ],
+        'a win made since then joins as usual',
+    );
+    // A town saved before this release has no marker, and the first device that asks is heard.
+    ['town' => $first13, 'base' => $first13Base] = campaignTown(
+        $earlier = account(),
+        'From Before',
+    );
+    $db->get()->update('towns', ['wins_revision' => null], ['id' => $first13['townId']]);
+    check(
+        status(200, $carry($earlier, $first13['townId'], 1, wonOn($first13Base, [607])), 'first')[
+            'wins'
+        ] === ['added'],
+        'a save from before the marker still takes the wins made since',
+    );
+
     // Both of a device's tabs, or a retry that crosses its first request, ask at the same time.
     ['town' => $busy, 'base' => $busyBase] = campaignTown($owner, 'Busy Town');
     $wins = wonOn($busyBase, [607, 608]);

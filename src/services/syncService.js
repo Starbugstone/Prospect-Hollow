@@ -120,16 +120,17 @@ export function createSyncService({
     return descriptor;
   }
   // The wins of a replaced copy join the cloud save. The server adds each at most once, however
-  // often it is asked. `settled`: it answered for all of them, so nobody has to ask again.
+  // often it is asked. `settled`: it answered for all of them, so nobody has to ask again;
+  // `missed`: some stay in the copy only.
   async function keepWins(id, owner, cloud, profile) {
-    const none = { cloud, settled: true, kept: false, added: false };
+    const none = { cloud, settled: true, kept: false, added: false, missed: false };
     const journal = profile?.integrity;
     if (!journal?.checkpoint || !journal.actions?.some(({ kind }) => kind === 'victory'))
       return none;
     const { integrity } = prepareIntegritySnapshot(profile);
     for (let attempt = 0; attempt < WIN_ATTEMPTS && current(owner); attempt++) {
       // Support chose the save to go on with.
-      if (cloud.adminReset) return { ...none, cloud };
+      if (cloud.adminReset) return { ...none, cloud, missed: true };
       try {
         const { wins, ...result } = await request(
           `towns/${id}/wins`,
@@ -137,20 +138,24 @@ export function createSyncService({
           'PUT',
         );
         if (result.townId !== id || !Array.isArray(wins)) break;
+        const kept = wins.every((answer) => WINS_KEPT.includes(answer));
         return {
           cloud: { ...result, correction: cloud.correction ?? result.correction },
           settled: true,
-          kept: wins.every((answer) => WINS_KEPT.includes(answer)),
+          kept,
+          missed: !kept,
           added: wins.some((answer) => answer !== 'counted' && WINS_KEPT.includes(answer)),
         };
       } catch (error) {
         // Without an answer the copy stays in play and the next sync asks again.
         if (!error.status || error.status === 401) throw error;
+        // This copy will never be taken; the server may still take the others.
+        if ([413, 422].includes(error.status)) return { ...none, cloud, missed: true };
         if (error.status !== 409 || !error.data?.cloud) break;
         cloud = error.data.cloud;
       }
     }
-    return { cloud, settled: false, kept: false, added: false };
+    return { ...none, cloud, settled: false, missed: true };
   }
   // A local save is replaced only while the game holds nothing newer, and only with its
   // stored backup unless it is a clean copy of the cloud. The game can start or end a puzzle
@@ -438,6 +443,7 @@ export function createSyncService({
       if (current(owner))
         await storage.mutate(id, owner, (r) => {
           r.meta.missing = true;
+          r.meta.conflict = null;
         });
       return null;
     }
@@ -530,37 +536,53 @@ export function createSyncService({
       return running;
     },
     // Copies replaced before their wins could join the cloud save, by 1.3.x or while the server
-    // could not take them. Only for a town without other progress, before it is played.
-    rescueWins(id) {
+    // could not take them; the oldest first, a few per opening. Before the town is played.
+    // Nothing more is asked once `late()`.
+    rescueWins(id, late = () => false) {
       const owner = account()?.id;
       return run(id, owner, async () => {
-        const local = await entry(id, owner);
-        const { recovery, winsChecked } = local?.meta ?? {};
-        if (!recovery || recovery.id === winsChecked) return;
-        const { dirty, pending, conflict, missing, handoff, sequence } = local.meta;
-        if (dirty || pending || conflict || missing || handoff || !canApply(id)) return;
+        const waiting = async () => {
+          const local = await entry(id, owner);
+          const { recovery, winsChecked, missing, handoff } = local?.meta ?? {};
+          const rescue = recovery && recovery.id !== winsChecked && !missing && !handoff;
+          return rescue && canApply(id) ? local : null;
+        };
+        const busy = ({ meta }) => meta.dirty || meta.pending || meta.conflict;
+        let local = await waiting();
+        // Its own changes go first: often only the honours kept from the replaced copy.
+        if (local && busy(local)) {
+          await syncTown(id, owner, true);
+          local = await waiting();
+        }
+        if (!local || busy(local) || !current(owner)) return;
+        const { recovery, baseRevision, sequence } = local.meta;
         const copies = (await recoveries.list(owner, id))
           .filter((copy) => copy.reason === 'desync' && !copy.winsSettled)
-          .slice(0, RESCUED_COPIES)
           .reverse();
-        let cloud = { revision: local.meta.baseRevision },
+        let cloud = { revision: baseRevision },
+          left = copies.length,
           added = false,
-          settled = true;
-        for (const { id: copyId } of copies) {
+          missed = false;
+        for (const { id: copyId } of copies.slice(0, RESCUED_COPIES)) {
+          if (late()) break;
           const copy = await recoveries.get(copyId, owner, id);
-          if (!copy || !current(owner)) continue;
+          if (!current(owner)) return;
+          if (!copy) continue;
           const wins = await keepWins(id, owner, cloud, copy.profile);
           cloud = wins.cloud;
           added ||= wins.added;
-          settled &&= wins.settled;
-          if (wins.settled) await recoveries.put({ ...copy, winsSettled: true });
+          missed ||= wins.missed;
+          if (!wins.settled) continue;
+          await recoveries.put({ ...copy, winsSettled: true });
+          left--;
         }
         if (!current(owner)) return;
-        if (cloud.revision > local.meta.baseRevision)
-          await accept(id, owner, cloud, sequence, true);
+        if (cloud.revision > baseRevision) await accept(id, owner, cloud, sequence, true);
         await storage.mutate(id, owner, (r) => {
-          if (settled) r.meta.winsChecked = recovery.id;
-          if (added) Object.assign(r.meta, { desyncNotice: true, winsKept: true });
+          // Something changed here meanwhile: the next sync joins that with the cloud save.
+          if (r.meta.baseRevision < cloud.revision) return false;
+          if (!left) r.meta.winsChecked = recovery.id;
+          if (added) Object.assign(r.meta, { desyncNotice: true, winsKept: !missed });
         });
       });
     },

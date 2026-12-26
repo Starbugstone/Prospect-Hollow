@@ -398,6 +398,7 @@ const scheduler = createSyncScheduler({
   sync: syncNow,
 });
 const RESCUE_WAIT = 4000;
+let rescuing = false;
 function activate({ takeOver = false } = {}) {
   activation = activation
     .catch(() => {})
@@ -427,7 +428,9 @@ function activate({ takeOver = false } = {}) {
           return;
         }
         // Before anything is played or bought here, which a changed cloud save would replace.
+        rescuing = true;
         await rescueWins(RESCUE_WAIT);
+        rescuing = false;
         if (loadedKey !== townStorage.selectedKey()) {
           activate();
           return;
@@ -484,8 +487,9 @@ function openTown() {
 }
 function noteNewerSave() {
   // Another tab may have found the cloud town deleted.
-  if (townStorage.activeMeta()?.missing) newerSaves.delete(loadedKey);
-  campaign.newerInCloud = newerSaves.has(loadedKey);
+  if (loadedKey === townStorage.selectedKey() && townStorage.activeMeta()?.missing)
+    cloudCopies.delete(loadedKey);
+  campaign.newerInCloud = !!cloudCopies.get(loadedKey)?.newer;
 }
 async function prepareHandoff(key, checkDeadline) {
   const check = () => {
@@ -575,9 +579,9 @@ async function updateGame() {
   }
   return false;
 }
-// Account towns whose cloud copy this version cannot read, until the server says otherwise. It
+// The newest cloud copy seen of each account town, and whether this version cannot read it. It
 // outlives a switch to another town and back while that copy still waits.
-const newerSaves = new Set();
+const cloudCopies = new Map();
 // Before a puzzle: another device may have saved this town, perhaps with a newer version, and
 // what is won on an old copy cannot join it. Offline or slow, the puzzle starts anyway. False
 // when it must not: the player went elsewhere, or this window no longer plays that town.
@@ -651,13 +655,16 @@ function configureTownSync() {
       const meta = townStorage.activeMeta();
       return meta?.owner === owner ? [{ meta }] : [];
     },
-    eligible: (id, owner) => canSync() && townStorage.selectedKey() === townKey(id, owner),
+    eligible: (id, owner) =>
+      (rescuing || canSync()) && townStorage.selectedKey() === townKey(id, owner),
     run: (id, owner, operation) => townCoordinator.run(townKey(id, owner), operation),
     canApply: (id) => townStorage.activeMeta().id !== id || storedInFull(game, campaign),
-    cloudRead: (id, owner, profile) => {
+    cloudRead: (id, owner, profile, revision) => {
       const key = townKey(id, owner);
-      if (profile?.schemaVersion > SAVE_SCHEMA_VERSION) newerSaves.add(key);
-      else newerSaves.delete(key);
+      if (!profile) cloudCopies.delete(key);
+      // A slow answer may be older than what is known already.
+      else if (!(revision < cloudCopies.get(key)?.revision))
+        cloudCopies.set(key, { revision, newer: profile.schemaVersion > SAVE_SCHEMA_VERSION });
       if (key === loadedKey) noteNewerSave();
     },
     integrityApplied: (id) => {

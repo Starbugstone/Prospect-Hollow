@@ -26,7 +26,8 @@ vi.mock('../src/services/recoveryStore', () => ({
     putUpload: async () => {},
     getUpload: async () => null,
     removeUpload: async () => {},
-    list: async () => [],
+    list: async () => backups.map(({ profile, ...descriptor }) => descriptor),
+    get: async (id) => backups.find((copy) => copy.id === id) ?? null,
   },
 }));
 
@@ -306,6 +307,31 @@ it('reloads into the town on screen, not the one its address named before', asyn
   await vi.waitFor(() => expect(reload.town).toBe(cloudTown.townId));
 });
 
+it('adds the wins of a replaced copy as the town opens, after its own changes are saved', async () => {
+  const profile = structuredClone(stored());
+  profile.integrity.checkpoint = 'signed';
+  profile.integrity.actions = [{ sequence: 1, id: 'win', kind: 'victory', data: {} }];
+  backups.push({ id: 'replaced', reason: 'desync', createdAt: 1, profile });
+  earn();
+  townStorage.mutate(cloudTown.townId, 'account-a', (entry) => {
+    entry.meta.recovery = { id: 'replaced', reason: 'desync', createdAt: 1 };
+  });
+  expect(townStorage.activeMeta().dirty).toBe(true);
+  const asked = [];
+  answer = async (url) => {
+    asked.push(url.split('/').at(-1));
+    if (shell.ready.value) return cloudTown;
+    return url.endsWith('/wins') ? { ...cloudSaves({}), wins: ['added'] } : cloudSaves({});
+  };
+  unmount();
+  await open();
+  await settled();
+  expect(asked.slice(-2)).toContain('wins');
+  expect(asked.indexOf('wins')).toBeGreaterThan(asked.indexOf(cloudTown.townId));
+  const { recovery, winsChecked, winsKept } = townStorage.activeMeta();
+  expect({ winsChecked, winsKept }).toEqual({ winsChecked: recovery.id, winsKept: true });
+});
+
 it('blocks trial boards on a newer town too', async () => {
   const { PROTOTYPE_BOARDS } = await import('../src/data/prototypeBoards');
   const { key } = PROTOTYPE_BOARDS[0];
@@ -463,6 +489,51 @@ describe('a newer cloud save that cannot load yet', () => {
     window.dispatchEvent(Object.assign(new Event('storage'), { key: townStorage.selectedKey() }));
     expect(campaign.canPlay(1)).toBe(true);
   });
+  it('stays known when its answer arrives while a deleted town opens', async () => {
+    const { request } = await import('../src/services/cloudProfile');
+    const other = '22222222-2222-4222-8222-222222222222';
+    const playing = townStorage.selectedKey();
+    const deleted = JSON.parse(localStorage.getItem(playing).replaceAll(cloudTown.townId, other));
+    deleted._cloud.active.missing = true;
+    localStorage.setItem(playing.replace(cloudTown.townId, other), JSON.stringify(deleted));
+    const newer = cloudSaves({ newer: true });
+    let reply;
+    answer = () => new Promise((resolve) => (reply = () => resolve(newer)));
+    const asked = request(`towns/${newer.townId}`);
+    await vi.waitFor(() => expect(reply).toBeTruthy());
+    townStorage.select(other, 'account-a');
+    expect(townStorage.activeMeta().missing).toBe(true);
+    reply();
+    await asked;
+    navigator.onLine = false;
+    answer = async () => {
+      throw new TypeError('Failed to fetch');
+    };
+    await shell.activate();
+    await settled();
+    expect(campaign.canPlay(1)).toBe(true);
+    townStorage.select(newer.townId, 'account-a');
+    await shell.activate();
+    await settled();
+    expect(campaign.newerInCloud).toBe(true);
+    expect(campaign.canPlay(1)).toBe(false);
+  });
+  it('stays known when an older answer arrives late', async () => {
+    const { request } = await import('../src/services/cloudProfile');
+    const older = cloudTown;
+    let reply;
+    answer = () => new Promise((resolve) => (reply = () => resolve(older)));
+    const asked = request(`towns/${older.townId}`);
+    await vi.waitFor(() => expect(reply).toBeTruthy());
+    game.startLevel(1);
+    cloudSaves({ newer: true });
+    answer = async () => cloudTown;
+    await shell.syncNow();
+    expect(campaign.newerInCloud).toBe(true);
+    reply();
+    await asked;
+    expect(campaign.newerInCloud).toBe(true);
+  });
   it('no longer counts once a restore finds the cloud town deleted', async () => {
     const { request } = await import('../src/services/cloudProfile');
     game.startLevel(1);
@@ -489,7 +560,7 @@ describe('a newer cloud save that cannot load yet', () => {
     }));
     await shell.syncNow();
     vi.stubGlobal('fetch', online);
-    expect(townStorage.activeMeta().missing).toBe(true);
+    expect(townStorage.activeMeta()).toMatchObject({ missing: true, conflict: null });
     expect(campaign.canPlay(1)).toBe(true);
   });
   it('no longer counts once the cloud holds this format again', async () => {
@@ -783,6 +854,23 @@ it('starts the next museum level that the loaded save has left unfinished', asyn
   expect(campaign.nextContinuousLevel()).toBe(1);
   expect(campaign.canPlay(1, 'continuous')).toBe(false);
   close();
+});
+
+it('signs out only once a win the device could not store is stored', async () => {
+  const { signOut } = await import('../src/components/account/accountContext');
+  const playing = townStorage.selectedKey();
+  game.startLevel(1);
+  full = true;
+  campaign.recordVictory({ id: 1, score: 5000, target: 1, combo: 1, runId: game.runId });
+  game.exitLevel();
+  answer = async () => ({ ok: true });
+  await expect(signOut('account-a')).rejects.toThrow('not saving');
+  expect(townStorage.selectedKey()).toBe(playing);
+  expect(campaign.records[1].score).toBe(5000);
+  full = false;
+  await signOut('account-a');
+  expect(townStorage.auth().account).toBeFalsy();
+  expect(JSON.parse(localStorage.getItem(playing)).records[1].score).toBe(5000);
 });
 
 it('opens no other town over a win the device could not store', async () => {

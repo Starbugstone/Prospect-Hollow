@@ -333,6 +333,7 @@ final class SaveService
                 'listed' => 0,
                 'upload_id' => $body['uploadId'],
                 'upload_hash' => $hash,
+                'wins_revision' => 1,
             ];
             try {
                 $db->insert('towns', $row);
@@ -343,6 +344,14 @@ final class SaveService
             }
             return $this->ownerView($db, $row, $a['id']);
         });
+    }
+    /** The save rules for the next revision of a stored town. */
+    public static function integrity(array $row): SaveIntegrity
+    {
+        return (new SaveIntegrity())->winsCounted(
+            (int) $row['revision'],
+            $row['wins_revision'] === null ? null : (int) $row['wins_revision'],
+        );
     }
     public static function archive(Connection $db, array $row): void
     {
@@ -436,7 +445,7 @@ final class SaveService
             // Earned and verified honours are never revoked: every accepted upload,
             // including signed recovery and history restores, keeps those of the replaced
             // cloud save and verifies what the accepted state proves.
-            $integrity = new SaveIntegrity();
+            $integrity = self::integrity($row);
             $incoming = TownPersonalisation::keep(
                 json_decode($json, false, 64, JSON_THROW_ON_ERROR),
                 $previous,
@@ -509,6 +518,7 @@ final class SaveService
         $changes += [
             'profile' => $json,
             'revision' => (int) $row['revision'] + 1,
+            'wins_revision' => (int) $row['revision'] + 1,
             'saved_at' => intdiv($now, 1000),
         ];
         if ($row['listed']) {
@@ -547,7 +557,7 @@ final class SaveService
             }
             $now = (int) floor(microtime(true) * 1000);
             $previous = json_decode($row['profile'], false, 64, JSON_THROW_ON_ERROR);
-            $integrity = new SaveIntegrity();
+            $integrity = self::integrity($row);
             $carried = $integrity->carryWins(
                 $previous,
                 $body['integrity'],

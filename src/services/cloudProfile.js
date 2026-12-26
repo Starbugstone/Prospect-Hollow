@@ -185,8 +185,8 @@ let storedInFull = () => true;
 // Every copy of a town the server shows, whatever was asked, or null once it has none.
 let cloudRead = () => {};
 function noticeCloudCopy(id, owner, path, method, response, data) {
-  const { profile } = data.cloud ?? data;
-  if (profile) cloudRead(id, owner, profile);
+  const { profile, revision } = data.cloud ?? data;
+  if (profile) cloudRead(id, owner, profile, revision);
   else if (
     response.status === 404
       ? [`towns/${id}`, `towns/${id}/resolve`].includes(path)
@@ -333,16 +333,18 @@ export async function rescueWins(limit) {
   if (!service || !cloud.account || cloud.sessionExpired || meta?.owner !== cloud.account.id)
     return;
   if (!meta.recovery || meta.recovery.id === meta.winsChecked) return;
-  let timer;
+  let timer,
+    late = false;
   const rescue = async () => {
     if (!cloud.csrf) await refreshAccount();
-    await service.rescueWins(meta.id);
+    if (!late) await service.rescueWins(meta.id, () => late);
   };
   await Promise.race([
     rescue().catch(() => {}),
     new Promise((resolve) => (timer = setTimeout(resolve, limit))),
   ]);
   clearTimeout(timer);
+  late = true;
 }
 // Resolves after a whole sync that began after this call, or after `limit` milliseconds. A sync
 // already running may have read the cloud too early, and another one may win the turn.
