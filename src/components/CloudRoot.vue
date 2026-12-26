@@ -463,6 +463,11 @@ async function prepareHandoff(key, checkDeadline) {
 }
 function openTown() {
   campaign.reloadLocal();
+  noteNewerSave();
+}
+function noteNewerSave() {
+  // Another tab may have found the cloud town deleted.
+  if (townStorage.activeMeta()?.missing) newerSaves.delete(loadedKey);
   campaign.newerInCloud = newerSaves.has(loadedKey);
 }
 // A town saved by a newer version: reload the page once, which loads that version. When this
@@ -567,7 +572,7 @@ function configureTownSync() {
       const key = townKey(id, owner);
       if (profile?.schemaVersion > SAVE_SCHEMA_VERSION) newerSaves.add(key);
       else newerSaves.delete(key);
-      if (key === loadedKey) campaign.newerInCloud = newerSaves.has(key);
+      if (key === loadedKey) noteNewerSave();
     },
     integrityApplied: (id) => {
       if (townStorage.activeMeta()?.id === id) campaign.reloadLocal({ integrityOnly: true });
@@ -614,6 +619,7 @@ function fromOtherTab(event) {
         cloud.error = error.message;
       });
   }
+  if (loadedKey === townStorage.selectedKey()) noteNewerSave();
   // Another town's writes never reload this renderer or schedule its uploads.
   cloud.storageVersion++;
   if (!cloud.busy) updateSaveStatus();

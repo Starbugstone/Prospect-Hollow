@@ -146,8 +146,9 @@ function noticeCloudCopy(id, owner, path, method, response, data) {
   const { profile } = data.cloud ?? data;
   if (profile) cloudRead(id, owner, profile);
   else if (
-    path === `towns/${id}` &&
-    (response.status === 404 || (response.ok && method === 'DELETE'))
+    response.status === 404
+      ? [`towns/${id}`, `towns/${id}/resolve`].includes(path)
+      : response.ok && method === 'DELETE' && path === `towns/${id}`
   )
     cloudRead(id, owner, null);
 }
