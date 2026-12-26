@@ -52,16 +52,29 @@ const MOON_LIGHTS = Array.from({ length: MOON_SETTLEMENT_LIMIT }, (_, n) => {
 // Quiet Stone at its centre and Earth stand one above the other in the first view of the Moon.
 const FAR_RIM_AXIS = Object.freeze([-0.2109, 0.9775]);
 const FAR_RIM_CENTRE = Object.freeze([34.5, -93.8]);
-// A place in the Far Rim: `turn` degrees round the stone from the side facing New Hollow
-// (positive toward +x), `radius` from the stone.
-const farRim = (turn, radius = 26.5) => {
-  const a = (turn * Math.PI) / 180,
-    [ax, az] = FAR_RIM_AXIS;
-  return [
-    Math.round((FAR_RIM_CENTRE[0] + radius * (Math.cos(a) * ax + Math.sin(a) * az)) * 10) / 10,
-    Math.round((FAR_RIM_CENTRE[1] + radius * (Math.cos(a) * az - Math.sin(a) * ax)) * 10) / 10,
-  ];
-};
+// A place in a district: `turn` degrees round its centre from the side facing New Hollow
+// (`axis`, a unit vector; positive toward +x on the Far Rim's), `radius` from the centre.
+const placeRound =
+  ([cx, cz], [ax, az]) =>
+  (turn, radius = 26.5) => {
+    const a = (turn * Math.PI) / 180;
+    return [
+      Math.round((cx + radius * (Math.cos(a) * ax + Math.sin(a) * az)) * 10) / 10,
+      Math.round((cz + radius * (Math.cos(a) * az - Math.sin(a) * ax)) * 10) / 10,
+    ];
+  };
+const farRim = placeRound(FAR_RIM_CENTRE, FAR_RIM_AXIS);
+// Departure Sound lies due east, straight out from the outer ring's 0° spoke, and Glasswater
+// Vale north-west, out from its 225° one: both clear of the Far Rim, the saucer's flight line
+// and every crater lot. Each has a building at its centre (its lot faces New Hollow), and its
+// road arrives at turn 0. Toward the usual camera Departure Sound keeps one place empty
+// (turn 80), so the cradle shows between its buildings.
+const SOUND_CENTRE = Object.freeze([106, 0]),
+  SOUND_AXIS = Object.freeze([-1, 0]);
+const sound = placeRound(SOUND_CENTRE, SOUND_AXIS);
+const VALE_CENTRE = Object.freeze([-75, -75]),
+  VALE_AXIS = Object.freeze([Math.SQRT1_2, Math.SQRT1_2]);
+const vale = placeRound(VALE_CENTRE, VALE_AXIS);
 export const MOON_DISTRICTS = Object.freeze({
   farRim: Object.freeze({
     id: 'farRim',
@@ -81,6 +94,28 @@ export const MOON_DISTRICTS = Object.freeze({
       size: Object.freeze([5.2, 11.7, 1.3]),
       turn: Math.atan2(FAR_RIM_AXIS[0], FAR_RIM_AXIS[1]),
     }),
+  }),
+  // `tint` is the ground's own colour there; what else a district draws is keyed by its id
+  // (MoonDistricts.js).
+  departureSound: Object.freeze({
+    id: 'departureSound',
+    era: 'starward-passage',
+    centre: SOUND_CENTRE,
+    ring: 16,
+    floor: 36,
+    blend: 13,
+    tint: '#66708f',
+    road: Object.freeze([Object.freeze([45, 0]), Object.freeze(sound(0, 16))]),
+  }),
+  glasswaterVale: Object.freeze({
+    id: 'glasswaterVale',
+    era: 'returning-spring',
+    centre: VALE_CENTRE,
+    ring: 16,
+    floor: 36,
+    blend: 13,
+    tint: '#8fa283',
+    road: Object.freeze([Object.freeze([-31.8, -31.8]), Object.freeze(vale(0, 16))]),
   }),
 });
 const eraAt = (era) => ERAS.findIndex(({ id }) => id === era);
@@ -403,6 +438,162 @@ const MOON_LOT_TABLE = Object.freeze({
     face: 'in',
     district: 'farRim',
   },
+  // The Starward Passage: Departure Sound's lots face the cradle at its centre.
+  // The cradle itself, open on every side: visitors stand at its front and look up.
+  departureBerth: {
+    at: SOUND_CENTRE,
+    pad: 7.2,
+    arrival: [
+      [0, 5.9],
+      [0, 7.6],
+    ],
+    face: Math.atan2(SOUND_AXIS[0], SOUND_AXIS[1]),
+    district: 'departureSound',
+    gather: true,
+  },
+  chartHouse: {
+    at: sound(-40),
+    pad: 5.4,
+    arrival: [
+      [0, 1.3],
+      [0, 6],
+    ],
+    face: 'in',
+    district: 'departureSound',
+  },
+  condenserField: {
+    at: sound(-80),
+    pad: 5.6,
+    arrival: [
+      [0, 2.1],
+      [0, 6],
+    ],
+    face: 'in',
+    district: 'departureSound',
+  },
+  sailLoft: {
+    at: sound(-120),
+    pad: 5.8,
+    arrival: [
+      [0, 1.1],
+      [0, 6],
+    ],
+    face: 'in',
+    district: 'departureSound',
+  },
+  provisionGardens: {
+    at: sound(-160),
+    pad: 5.8,
+    arrival: [
+      [0, 2.3],
+      [0, 6],
+    ],
+    face: 'in',
+    district: 'departureSound',
+  },
+  navigatorsRow: {
+    at: sound(120),
+    pad: 5.8,
+    arrival: [
+      [0, 0.6],
+      [0, 6],
+    ],
+    face: 'in',
+    district: 'departureSound',
+  },
+  kiteObservatory: {
+    at: sound(40),
+    pad: 5.2,
+    arrival: [
+      [0, 1.1],
+      [0, 6],
+    ],
+    face: 'in',
+    district: 'departureSound',
+  },
+  // The Returning Spring: Glasswater Vale's lots face the First Grove at its centre.
+  // An open grove: visitors stand at the edge of its bed and look at the tree.
+  firstGrove: {
+    at: VALE_CENTRE,
+    pad: 7.2,
+    arrival: [
+      [0, 5.9],
+      [0, 7.6],
+    ],
+    face: Math.atan2(VALE_AXIS[0], VALE_AXIS[1]),
+    district: 'glasswaterVale',
+    gather: true,
+  },
+  receivingDock: {
+    at: vale(-40),
+    pad: 5.6,
+    arrival: [
+      [0, 2.5],
+      [0, 6],
+    ],
+    face: 'in',
+    district: 'glasswaterVale',
+  },
+  mistTerraces: {
+    at: vale(-80),
+    pad: 5.6,
+    arrival: [
+      [0, 3.1],
+      [0, 6],
+    ],
+    face: 'in',
+    district: 'glasswaterVale',
+  },
+  seedArchive: {
+    at: vale(-120),
+    pad: 5.6,
+    arrival: [
+      [0, 1.9],
+      [0, 6],
+    ],
+    face: 'in',
+    district: 'glasswaterVale',
+  },
+  graftingHall: {
+    at: vale(-160),
+    pad: 5.8,
+    arrival: [
+      [0, 1.1],
+      [0, 6],
+    ],
+    face: 'in',
+    district: 'glasswaterVale',
+  },
+  gardenHomes: {
+    at: vale(40),
+    pad: 5.8,
+    arrival: [
+      [0, 0.4],
+      [0, 6],
+    ],
+    face: 'in',
+    district: 'glasswaterVale',
+  },
+  seedKitchen: {
+    at: vale(80),
+    pad: 5.6,
+    arrival: [
+      [0, 0.6],
+      [0, 6],
+    ],
+    face: 'in',
+    district: 'glasswaterVale',
+  },
+  fireflyWalk: {
+    at: vale(120),
+    pad: 5.4,
+    arrival: [
+      [0, 3.6],
+      [0, 6],
+    ],
+    face: 'in',
+    district: 'glasswaterVale',
+  },
 });
 const lotEntry = (id) => (Object.hasOwn(MOON_LOT_TABLE, id) ? MOON_LOT_TABLE[id] : null);
 
@@ -584,7 +775,7 @@ export function moonApproach(id, level = 3, lots = MOON_LOTS, site = null) {
   if (id === 'willowkinDome' && level >= 2) local[0] = [0, 2.48];
   const ring = site?.ring ?? moonLotRing(id),
     [cx, cz] = site?.ringCentre ?? moonLotRingCentre(id),
-    district = site ? null : (moonLotDistrict(id)?.id ?? null);
+    district = site ? (site.district ?? null) : (moonLotDistrict(id)?.id ?? null);
   const padRadius = site?.padRadius ?? moonPadRadius(id),
     rampStart = moonPadApothem(padRadius - 0.25) - 0.05,
     rampEnd = padRadius + 0.35;
@@ -691,8 +882,9 @@ export function moonPathDistance(x, z, approaches = defaultMoonApproaches()) {
 
 // A commission's door, on its raised pad. Every finished commission keeps its door here.
 export const MOON_COMMISSION_DOOR = 3.1;
-/** The ring road a site's path joins: the outermost one inside the site, as a lot's. */
+/** The ring road a site's path joins: its district's, or the crater's outermost inside it. */
 export const moonSiteRing = ([x, z]) =>
+  moonDistrictAt(x, z)?.ring ??
   MOON_ROADS.rings.filter((ring) => ring < Math.hypot(x, z)).at(-1) ?? MOON_RING_ROAD;
 // Monument sites with a public path, as `arrival` in the site's frame (local +z its front,
 // as on a lot), leading out to the ring road inside the site. A commission's path reaches
@@ -704,6 +896,9 @@ const COMMISSION_ARRIVAL = Object.freeze([
 const MOON_SITE_PATHS = Object.freeze({
   // On the outer ring's far side, facing the camera: its path leaves the back of the square.
   'hollowborn-square': Object.freeze([Object.freeze([0, -4.5]), Object.freeze([0, -6])]),
+  // Beside the harbour's ring road and the Vale's: each path leaves the front of the site.
+  'mariners-reach': Object.freeze([Object.freeze([0, 4.5]), Object.freeze([0, 6])]),
+  'garden-of-departures': Object.freeze([Object.freeze([0, 4.5]), Object.freeze([0, 6])]),
 });
 const siteArrival = (area) =>
   commissionFor(area?.id) ? COMMISSION_ARRIVAL : (MOON_SITE_PATHS[area?.id] ?? null);
@@ -716,7 +911,8 @@ export function moonSiteRoute(area) {
   const arrival = siteArrival(area);
   if (!arrival) return null;
   if (!siteRoutes.has(area.id)) {
-    const [x, z] = area.positions[0];
+    const [x, z] = area.positions[0],
+      district = moonDistrictAt(x, z);
     siteRoutes.set(
       area.id,
       moonApproach(
@@ -728,6 +924,8 @@ export function moonSiteRoute(area) {
           padRadius: MOON_SITE_PAD,
           arrival,
           ring: moonSiteRing([x, z]),
+          ringCentre: district?.centre,
+          district: district?.id,
         },
       ),
     );
@@ -796,6 +994,36 @@ const LETTERS = {
     'The terrace is open. People come after work and stand a while. Nobody asks them to be quiet. They simply are.',
   patternGarden:
     'The Willowkin lifted a paving stone to show us the roots beneath it. They grow in a shape, and then in the same shape again, smaller.',
+  chartHouse:
+    'We painted the stone’s map on the chart house ceiling. You have to lie on the floor to read it, so everybody does.',
+  condenserField:
+    'The copper fins sing a little when the frost lets go of them. We have started hanging our washing by the tune.',
+  provisionGardens:
+    'Beans in the towers, peas in the vaults, and forty jars of jam for a ship with nobody aboard. Osier says it is manners.',
+  navigatorsRow:
+    'Four flights of stairs to our star deck. Grandfather climbs them every evening and complains at every one.',
+  sailLoft:
+    'The gold cloth weighs less than the thread that sews it. We have to close the doors before anyone may sneeze.',
+  departureBerth:
+    'The cradle is finished and there is nothing in it yet. People stand round it anyway, looking up at where a ship will be.',
+  kiteObservatory:
+    'The first kite carried a lens, a thermometer and somebody’s sandwich up on four hundred metres of line. All three came back.',
+  receivingDock:
+    'The nursery came down as softly as snow. We all took our shoes off to go in, and nobody could say why.',
+  mistTerraces:
+    'It rained this morning. On the Moon! The Willowkin stood out in it until they were called in twice.',
+  seedKitchen:
+    'The long table seats sixty. Last night there were eighty of us, so we sat closer.',
+  gardenHomes:
+    'We have an amber roof, a front step and a bed of peas. The peas are doing better than we are at getting up.',
+  seedArchive:
+    'Every seed has its own drawer and its own drawing. The empty drawers have drawings too, for what we hope is coming.',
+  graftingHall:
+    'Osier joined a valley apple to one of the strangers and bound it with a hair ribbon. It took. The ribbon stays on.',
+  firstGrove:
+    'We planted it at midday with the whole school holding the string. It is as tall as the smallest of them.',
+  fireflyWalk:
+    'They are not real fireflies, says Maren, who made them. Then one landed on her sleeve, and she has stopped saying it.',
 };
 export const moonLetters = (town) => [
   ...Object.entries(LETTERS)
