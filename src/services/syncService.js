@@ -571,16 +571,16 @@ export function createSyncService({
           const local = await entry(id, owner);
           const { recovery, winsChecked, missing, handoff } = local?.meta ?? {};
           const rescue = recovery && recovery.id !== winsChecked && !missing && !handoff;
-          // A town of a newer version waits for that version: nothing can be stored for it here.
-          const newer = local?.profile.schemaVersion > SAVE_SCHEMA_VERSION;
-          return rescue && !newer && canApply(id) ? local : null;
+          return rescue && canApply(id) ? local : null;
         };
         const busy = ({ meta }) => meta.dirty || meta.pending || meta.conflict;
         let local = await waiting();
         // Its own changes go first: often only the honours kept from the replaced copy. Once more
         // when that loaded what another device saved meanwhile: they then join that save too.
         for (let turn = 0, base; turn < 2 && local && busy(local); turn++) {
-          if (local.meta.baseRevision === base) break;
+          // An upload of a newer version's town cannot be stored here: that version sends it.
+          if (local.meta.baseRevision === base || local.profile.schemaVersion > SAVE_SCHEMA_VERSION)
+            break;
           base = local.meta.baseRevision;
           await syncTown(id, owner, true, late);
           local = await waiting();

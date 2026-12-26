@@ -992,7 +992,7 @@ describe('copies whose wins never reached the cloud', () => {
     expect(cloud.asked).toHaveLength(1);
   });
 
-  it('wait for a newer version of the game when only that one can open the town', async () => {
+  it('wait for a newer version of the game when only that one can save the town', async () => {
     takeUploads();
     const { profile } = storage.active();
     storage.save({ ...profile, honours: { ...createHonours(), backfilled: 99 } });
@@ -1009,6 +1009,23 @@ describe('copies whose wins never reached the cloud', () => {
     // Nothing is stored for an upload that this version may not send.
     expect(uploads.size).toBe(0);
     expect(cloud.asked).toEqual([]);
+  });
+
+  it('are asked for at once in a town without changes that only a newer version can open', async () => {
+    remote = {
+      ...remote,
+      revision: remote.revision + 1,
+      profile: { ...remote.profile, schemaVersion: SAVE_SCHEMA_VERSION + 1 },
+    };
+    await service.sync();
+    expect(storage.active()).toMatchObject({
+      profile: { schemaVersion: SAVE_SCHEMA_VERSION + 1 },
+      meta: { dirty: false },
+    });
+    cloud.asked.length = 0;
+    await rescue().catch(() => {});
+    expect(cloud.asked).toHaveLength(1);
+    expect(wonLevels(remote.profile)).toEqual(['607', '608']);
   });
 
   it('read the cloud once for a town whose upload was refused', async () => {
