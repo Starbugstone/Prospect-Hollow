@@ -970,7 +970,7 @@ export class MoonScene extends TownPrimitives {
     if (this.tramRails) this.tramRails.visible = !!tram;
     // As in the valley, matching parts of everyone on the move draw together: a figure is up
     // to 40 meshes, and a full settlement has some forty of them.
-    this.residents ??= new TownActors(this.scene, { castShadow: true });
+    this.residents ??= new TownActors(this.scene, { castShadow: true, sortGlass: true });
     this.residents.rebuild([...this.settlers, ...this.walkers].map(({ root }) => root));
     this.move(this.elapsed);
   }

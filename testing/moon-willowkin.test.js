@@ -174,14 +174,19 @@ it('draws a full settlement of residents, rovers and tram in a few shared draws,
   expect(roots.length).toBeGreaterThan(30);
   const camera = new Layers();
   camera.enable(2);
-  // No figure draws its own meshes; their instances do, and still cast a shadow.
+  // No figure draws its own meshes; their instances do, and still cast a shadow. Glass helmets
+  // are the exception: each is sorted by its own distance, so overlapping ones blend correctly.
+  const own = [];
   for (const root of roots)
-    root.traverse((part) => part.isMesh && expect(part.layers.test(camera)).toBe(false));
+    root.traverse((part) => part.isMesh && part.layers.test(camera) && own.push(part));
+  expect(own.length).toBeGreaterThan(0);
+  expect(own.every((part) => part.material.transparent)).toBe(true);
+  expect(own.length).toBeLessThanOrEqual(roots.length);
   view.residents.update();
   const drawn = view.residents.group.children.filter((mesh) => mesh.visible);
   expect(drawn.length).toBeGreaterThan(0);
   expect(drawn.length).toBeLessThanOrEqual(20);
-  expect(drawn.every((mesh) => mesh.layers.test(camera))).toBe(true);
+  expect(drawn.every((mesh) => mesh.layers.test(camera) && !mesh.material.transparent)).toBe(true);
   expect(drawn.some((mesh) => mesh.castShadow)).toBe(true);
   // A rebuilt settlement leaves nobody of the old one behind.
   view.populate({ buildings: { ribbonLanding: 1 } });

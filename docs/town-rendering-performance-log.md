@@ -646,9 +646,11 @@ Draw calls on the settled overview, every Moon building at level 3 (Docker Chrom
 
 | View     | Before the two eras | With them | Shared draws |
 | -------- | ------------------: | --------: | -----------: |
-| 1280×720 |                 602 |       887 |          115 |
-| 390×844  |                 602 |       795 |           98 |
+| 1280×720 |                 602 |       887 |          133 |
+| 390×844  |                 602 |       795 |          114 |
 
 Residents outside the view are now drawn too, so that their shadows do not pop at the edges: a
-close-up went from 218k to 251k triangles and from 354 to 75 draws. Screenshots before and after
-match. No phone was measured. To revert, remove `this.residents` from `MoonScene.js`.
+close-up went from 218k to 250k triangles and from 354 to 79 draws. Screenshots before and after
+match. Glass helmets keep their own draws (`sortGlass`), because a batch is sorted as one and
+overlapping helmets would blend in the wrong order. Settlers with a stretched build get slightly
+different light on a bent limb (up to 9° off): instancing does not support shear. No phone was measured. To revert, remove `this.residents` from `MoonScene.js`.
