@@ -265,17 +265,18 @@ revision written by a server that counts wins. When it differs from the town's r
 next save starts a new list and generation. The reply says what
 became of each win:
 
-| Answer    | Meaning                                                                                     |
-| --------- | ------------------------------------------------------------------------------------------- |
-| `added`   | Paid now                                                                                    |
-| `best`    | Both devices completed the level for the first time: it paid once and keeps the best result |
-| `counted` | Already in the cloud save, for example after a lost reply                                   |
-| `unknown` | It may have been counted, or was played before a restore or support edit: nothing changes   |
-| `refused` | The rules do not allow it on this save, such as a level that is still locked                |
+| Answer    | Meaning                                                                                                                  |
+| --------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `added`   | Paid now                                                                                                                 |
+| `best`    | Both devices completed the level for the first time, or the save may not replay it: the record improves, nothing is paid |
+| `counted` | Already in the cloud save, for example after a lost reply                                                                |
+| `unknown` | It may have been counted, or was played before a restore or support edit: nothing changes                                |
+| `refused` | The rules do not allow it on this save, such as a level that is still locked                                             |
 
 Whether a win was a first completion is decided by the save its device started from (the signed
 checkpoint) and that device's own earlier wins. The merged town cannot tell: another device's
-completion of the last level opens replays there.
+completion of the last level opens replays there. A replay whose start the server had already
+accepted always pays.
 
 `unknown` and `refused` wins stay in the device's preserved copy. Two cases always end there:
 wins from before a town's first save by 1.4.0 whose sequence another save has already passed,

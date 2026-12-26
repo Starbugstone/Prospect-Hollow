@@ -602,9 +602,12 @@ export const useCampaignStore = defineStore('campaign', {
       return !this.heldAcknowledgements.length;
     },
     canPlay(id, mode = 'normal') {
+      return !this.newerInCloud && this.mayRun(id, mode);
+    },
+    // A puzzle that runs goes on, and keeps what it earns, when a newer save turns up.
+    mayRun(id, mode) {
       return (
         !this.needsUpdate &&
-        !this.newerInCloud &&
         this.isUnlocked(id) &&
         (mode === 'continuous' ? this.hasMuseum : !this.records[id] || this.canReplay)
       );
@@ -754,7 +757,7 @@ export const useCampaignStore = defineStore('campaign', {
       const at = Date.now();
       const run = this.continuousRun;
       if (
-        !this.canPlay(id, 'continuous') ||
+        !this.mayRun(id, 'continuous') ||
         !run ||
         run.runId !== runId ||
         run.id !== id ||

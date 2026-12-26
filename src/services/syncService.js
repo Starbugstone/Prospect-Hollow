@@ -136,9 +136,10 @@ export function createSyncService({
     const journal = profile?.integrity;
     // The server only counts a win it can check: a copy without a signed start, or with a
     // damaged journal, keeps its wins to itself.
-    if (!Array.isArray(journal?.actions)) return { ...none, missed: true };
-    if (!journal.actions.some((action) => action?.kind === 'victory')) return none;
-    if (!journal.checkpoint) return { ...none, missed: true };
+    const kinds = Array.isArray(journal?.actions) ? journal.actions.map((a) => a?.kind) : [null];
+    const damaged = !kinds.every(Boolean);
+    if (!damaged && !kinds.includes('victory')) return none;
+    if (damaged || !journal.checkpoint) return { ...none, missed: true };
     const { integrity } = prepareIntegritySnapshot(profile);
     for (let attempt = 0; attempt < WIN_ATTEMPTS && current(owner) && !late?.(); attempt++) {
       // Support chose the save to go on with.

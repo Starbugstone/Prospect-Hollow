@@ -1043,6 +1043,21 @@ array_shift($finish['integrity']['actions']);
 $finish['integrity']['baseSequence'] = 1;
 $finish['integrity']['checkpoint'] = $open->integrity->checkpoint;
 $extendedCampaign->accept(integrityObject($finish), $open, $now);
+// The same when another save reached the cloud first, and the win joins that one.
+$joined = $extendedCampaign->carryWins($open, integrityObject($finish)->integrity, $now, '');
+assertIntegrity(
+    $joined['wins'] === ['added'] &&
+        $joined['profile']->town->completedRuns === $open->town->completedRuns + 1,
+    'a replay the server let start still pays when it joins a newer save',
+);
+$unasked = $finish;
+$unasked['integrity']['actions'][0]['data']['runId']++;
+assertIntegrity(
+    $extendedCampaign->carryWins($open, integrityObject($unasked)->integrity, $now, '')[
+        'wins'
+    ] !== ['added'],
+    'another run is not the one that was let start',
+);
 foreach (['upload', 'start'] as $stamp) {
     $offline = $queued;
     if ($stamp === 'upload') {

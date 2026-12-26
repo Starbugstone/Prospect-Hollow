@@ -117,6 +117,36 @@ it('sends nothing once nobody waits for the answer', async () => {
   ).rejects.toMatchObject({ name: 'TimeoutError' });
   expect(fetch).not.toHaveBeenCalled();
 });
+it('does not ask for the account any more once the town opened without it', async () => {
+  vi.useFakeTimers();
+  try {
+    const id = '11111111-1111-4111-8111-111111111111';
+    townStorage.account({ id: 'account-a' });
+    townStorage.remember(
+      { townId: id, name: 'Acre', revision: 1, updatedAt: 1, profile: { town: {} } },
+      'account-a',
+    );
+    townStorage.select(id, 'account-a');
+    townStorage.mutate(id, 'account-a', (r) => {
+      r.meta.recovery = { id: 'older' };
+    });
+    configureSync({});
+    // The page is busy with its first picture for longer than the town may wait.
+    const idle = [];
+    vi.stubGlobal('window', {});
+    vi.stubGlobal('requestIdleCallback', (callback) => idle.push(callback));
+    const { rescueWins } = await import('../src/services/cloudProfile');
+    const rescued = rescueWins(4000);
+    await vi.advanceTimersByTimeAsync(4001);
+    await rescued;
+    expect(idle).toHaveLength(1);
+    idle[0]();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(fetch).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
 it('rejects an old session response after account switching', async () => {
   townStorage.account({ id: 'account-a' });
   configureSync({});

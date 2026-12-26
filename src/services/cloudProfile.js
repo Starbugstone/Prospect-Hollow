@@ -247,9 +247,11 @@ export const tapSaloon = (id) =>
 // `account` is the open account that town was loaded for; a share link has none.
 export const tapHiddenFind = (id, find, townId, account) =>
   request(`villages/${encodeURIComponent(id)}/${find}`, { townId }, 'POST', true, account);
-export function refreshAccount() {
+// With `late()` (see request) it is not shared: others would miss the answer.
+export function refreshAccount(late) {
   const generation = townStorage.auth().generation;
   if (accountRefresh?.generation === generation) return accountRefresh.promise;
+  if (late) return fetchAccount(late);
   const promise = fetchAccount().finally(() => {
     if (accountRefresh?.promise === promise) accountRefresh = undefined;
   });
@@ -265,11 +267,11 @@ async function refreshAfterChange(checkSession) {
   checkSession();
   return refreshAccount();
 }
-async function fetchAccount() {
+async function fetchAccount(late) {
   if (!cloud.account || cloud.sessionExpired) return;
   const { generation } = townStorage.auth(),
     opened = townStorage.activeMeta();
-  const result = await request('account');
+  const result = await request('account', undefined, 'GET', false, null, late);
   if (generation !== townStorage.auth().generation) throw accountChanged();
   if (result.account.id !== cloud.account.id) {
     // The sign-in that replaced the session is about to store its account, here or in
@@ -339,11 +341,7 @@ export async function rescueWins(limit) {
   let timer,
     late = false;
   const rescue = async () => {
-    if (!cloud.csrf) {
-      await waitForSyncIdle();
-      if (late) return;
-      await refreshAccount();
-    }
+    if (!cloud.csrf) await refreshAccount(() => late);
     if (!late) await service.rescueWins(meta.id, () => late);
   };
   await Promise.race([

@@ -1269,6 +1269,18 @@ describe('copies whose wins never reached the cloud', () => {
     expect(storage.active().meta).toMatchObject({ desyncNotice: false, winsKept: false });
   });
 
+  it('are not announced while a damaged copy holds others', async () => {
+    remote = { ...remote, revision: remote.revision + 1 };
+    win(609);
+    storage.mutate(storage.active().meta.id, owner.id, (r) => {
+      r.profile.integrity.actions = [null];
+    });
+    await rescue();
+    expect(wonLevels(storage.active().profile)).toEqual(['607', '608']);
+    expect(settledCopies()).toBe(2);
+    expect(storage.active().meta).toMatchObject({ desyncNotice: true, winsKept: false });
+  });
+
   it.each([[[null]], ['damaged'], [undefined]])(
     'are preserved from a damaged journal, and never hold back the others: %j',
     async (actions) => {

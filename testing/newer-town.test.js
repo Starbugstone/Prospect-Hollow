@@ -356,6 +356,24 @@ describe('a newer cloud save that cannot load yet', () => {
     expect(stored().schemaVersion).toBe(SAVE_SCHEMA_VERSION + 1);
     await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
   };
+  it('was found during a continuous puzzle, which keeps all it earns', async () => {
+    const run = campaign.beginRun('continuous', 1);
+    const play = (jewels, score) => campaign.recordContinuous({ id: 1, runId: run, jewels, score });
+    game.sessionActive = true;
+    expect(play(100, 100)).toBe(true);
+    const before = stored().town.coins;
+    cloudSaves({ newer: true });
+    await shell.syncNow();
+    expect(campaign.newerInCloud).toBe(true);
+    expect(play(900, 9000)).toBe(true);
+    expect(stored().continuousRecords[1].score).toBe(9000);
+    expect(stored().town.coins).toBeGreaterThan(before);
+    // Only another one may not start.
+    expect(campaign.beginRun('continuous', 1)).toBe(false);
+    game.sessionActive = false;
+    await vi.waitFor(() => expect(campaign.needsUpdate).toBe(true));
+    expect(backups.at(-1).profile.continuousRecords[1].score).toBe(9000);
+  });
   it('was found during a puzzle, before the connection went', async () => {
     game.startLevel(1);
     cloudSaves({ newer: true });
