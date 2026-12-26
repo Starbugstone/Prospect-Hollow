@@ -1,3 +1,4 @@
+import { createPinia, setActivePinia } from 'pinia';
 import { ESLint } from 'eslint';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AccountPanel from '../src/components/account/AccountPanel.vue';
@@ -103,6 +104,7 @@ beforeEach(async () => {
   townStorage.account({ id: session, email: `${session}@example.test` }, true);
   configureSync({});
   const Panel = clientComponent(AccountPanel, 'src/components/account/AccountPanel.vue');
+  setActivePinia(createPinia());
   ({ root, unmount } = mountComponent(Panel, {
     section: 'office',
     onChanged: (reloaded = vi.fn()),

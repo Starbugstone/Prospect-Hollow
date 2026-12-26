@@ -45,7 +45,9 @@
               ? 'Support updated {town} in the cloud, so we loaded that save. Your previous progress is kept as a backup.'
               : activeMeta.desyncNotice === 'correction'
                 ? 'Some recent progress in {town} could not be verified, so we loaded the corrected cloud save. Your previous copy is kept as a backup.'
-                : 'You played {town} on another device, so we loaded that save.',
+                : activeMeta.winsKept
+                  ? 'You played {town} on another device, so we loaded that save. What you won on this device was added to it.'
+                  : 'You played {town} on another device, so we loaded that save.',
           { town: townName },
         )
       }}
@@ -170,7 +172,7 @@
   />
 </template>
 <script setup>
-import { computed, ref, nextTick, onMounted, onBeforeUnmount, provide, watch } from 'vue';
+import { computed, ref, nextTick, onMounted, onBeforeUnmount, provide, reactive, watch } from 'vue';
 import App from '../App.vue';
 import { useCampaignStore } from '../stores/campaignStore';
 import { useGameStore } from '../stores/gameStore';
@@ -180,6 +182,8 @@ import {
   missedSession,
   refreshAccount,
   recheckMissingTown,
+  freshSync,
+  rescueWins,
   syncNow,
   cacheTown,
   updateSaveStatus,
@@ -201,6 +205,7 @@ import {
 } from '../services/syncService';
 import { isPlayRoute, navigate, syncTownParam } from '../services/appRoute';
 import { receivedDistinctions } from '../data/playerDistinctions';
+import { SAVE_SCHEMA_VERSION } from '../data/saveFormat';
 import GameIcon from './GameIcon.vue';
 import { asyncGameDialog } from '../services/asyncGameView';
 import {
@@ -208,6 +213,7 @@ import {
   KEEP_PROGRESS,
   UNSAVED,
   UNSAVED_SESSION,
+  reloadForUpdate,
 } from '../composables/usePageReload';
 const AccountPanel = asyncGameDialog(() => import('./account/AccountPanel.vue'), 'Mayor’s Office');
 const CommunityPanel = asyncGameDialog(
@@ -391,6 +397,11 @@ const scheduler = createSyncScheduler({
   },
   sync: syncNow,
 });
+const RESCUE_WAIT = 4000;
+let rescuing = false;
+// Whether the campaign holds the selected town. Until it does, a sync result must not reach the
+// town that was open before: its progress would be stored as the next town's.
+let townOpen = false;
 function activate({ takeOver = false } = {}) {
   activation = activation
     .catch(() => {})
@@ -401,6 +412,7 @@ function activate({ takeOver = false } = {}) {
       transferError.value = '';
       blocked.value = false;
       ready.value = false;
+      townOpen = false;
       puzzleWaiting = false;
       const release = localProfile.suspendWrites();
       try {
@@ -419,12 +431,17 @@ function activate({ takeOver = false } = {}) {
               'This browser cannot transfer between windows. Close the other window, then try again.';
           return;
         }
+        // Before anything is played or bought here, which a changed cloud save would replace.
+        rescuing = true;
+        await rescueWins(RESCUE_WAIT);
+        rescuing = false;
         if (loadedKey !== townStorage.selectedKey()) {
           activate();
           return;
         }
         release();
         openTown();
+        if (await updateGame()) return;
         if (!campaign.readOnly) {
           townStorage.ensure(campaign.profile());
           puzzleWaiting = !restorePuzzle(game, { inGame: isPlayRoute() });
@@ -469,7 +486,15 @@ const playedHere = () => {
 let openedWith = '';
 function openTown() {
   campaign.reloadLocal();
+  townOpen = true;
+  noteNewerSave();
   openedWith = campaign.readOnly ? playedHere() : '';
+}
+function noteNewerSave() {
+  // Another tab may have found the cloud town deleted.
+  if (loadedKey === townStorage.selectedKey() && townStorage.activeMeta()?.missing)
+    cloudCopies.delete(loadedKey);
+  campaign.newerInCloud = !!cloudCopies.get(loadedKey)?.newer;
 }
 async function prepareHandoff(key, checkDeadline) {
   const check = () => {
@@ -525,6 +550,7 @@ async function prepareHandoff(key, checkDeadline) {
     const resumeWrites = localProfile.suspendWrites();
     try {
       ready.value = false;
+      townOpen = false;
       puzzleWaiting = false;
       blocked.value = true;
       moved.value = true;
@@ -538,6 +564,68 @@ async function prepareHandoff(key, checkDeadline) {
     schedule();
   }
 }
+// A town saved by a newer version: reload the page once, which loads that version. When this
+// same version comes back (the host still serves it, or was rolled back), a second try would
+// change nothing, so the town stays open to look at.
+const UPDATE_TRIED = 'prospect-update-tried';
+async function updateGame() {
+  try {
+    if (!campaign.needsUpdate) sessionStorage.removeItem(UPDATE_TRIED);
+    else if (!sessionStorage.getItem(UPDATE_TRIED))
+      return await reloadForUpdate(() => {
+        if (!campaign.needsUpdate || game.sessionActive || sessionStorage.getItem(UPDATE_TRIED))
+          return false;
+        sessionStorage.setItem(UPDATE_TRIED, '1');
+        // The reload opens the town its address names.
+        syncTownParam();
+        return true;
+      });
+  } catch {
+    // Without session storage a reload could repeat for ever, so there is none.
+  }
+  return false;
+}
+// The newest cloud copy seen of each account town, and whether this version cannot read it. It
+// outlives a switch to another town and back while that copy still waits.
+const cloudCopies = new Map();
+// Before a puzzle: another device may have saved this town, perhaps with a newer version, and
+// what is won on an old copy cannot join it. Offline or slow, the puzzle starts anyway. False
+// when it must not: the player went elsewhere, or this window no longer plays that town.
+const PUZZLE_WAIT = 3000;
+// Kept here, as a town the check refreshed gets a new App while the puzzle still waits.
+// `between`: from one puzzle to the next, without a visit to the village.
+const puzzleEntry = reactive({ asked: false, between: false });
+let puzzleAsked = null;
+const endAsking = () => {
+  puzzleAsked = null;
+  puzzleEntry.asked = false;
+};
+provide('puzzleEntry', puzzleEntry);
+provide('beforePuzzle', async () => {
+  if (puzzleAsked) return false;
+  const asked = (puzzleAsked = {}),
+    key = townStorage.selectedKey();
+  puzzleEntry.asked = true;
+  try {
+    if (!game.sessionActive && accountTown.value && canSync() && navigator.onLine)
+      await freshSync(PUZZLE_WAIT);
+    await nextTick(); // The App of a replaced town ends its puzzle as it goes.
+    return (
+      puzzleAsked === asked &&
+      ready.value &&
+      !handingOver.value &&
+      key === townStorage.selectedKey() &&
+      townStorage.canWrite() &&
+      !(accountOpen.value || recoveryOpen.value || communityOpen.value)
+    );
+  } finally {
+    if (puzzleAsked === asked) endAsking();
+  }
+});
+provide('cancelPuzzle', () => {
+  endAsking();
+  puzzleEntry.between = false;
+});
 function reload() {
   if (loadedKey !== townStorage.selectedKey() || !ready.value) {
     activate();
@@ -547,6 +635,7 @@ function reload() {
   try {
     game.exitLevel();
     openTown();
+    void updateGame();
     viewVersion.value++;
   } finally {
     // Vue unmounts the old view and mounts the replacement on its next flush.
@@ -572,11 +661,22 @@ function configureTownSync() {
       const meta = townStorage.activeMeta();
       return meta?.owner === owner ? [{ meta }] : [];
     },
-    eligible: (id, owner) => canSync() && townStorage.selectedKey() === townKey(id, owner),
+    eligible: (id, owner) =>
+      (rescuing || canSync()) && townStorage.selectedKey() === townKey(id, owner),
     run: (id, owner, operation) => townCoordinator.run(townKey(id, owner), operation),
-    canApply: (id) => townStorage.activeMeta().id !== id || storedInFull(game, campaign),
+    canApply: (id) =>
+      !townOpen || townStorage.activeMeta().id !== id || storedInFull(game, campaign),
+    cloudRead: (id, owner, profile, revision) => {
+      const key = townKey(id, owner);
+      if (!profile) cloudCopies.delete(key);
+      // A slow answer may be older than what is known already.
+      else if (!(revision < cloudCopies.get(key)?.revision))
+        cloudCopies.set(key, { revision, newer: profile.schemaVersion > SAVE_SCHEMA_VERSION });
+      if (key === loadedKey) noteNewerSave();
+    },
     integrityApplied: (id) => {
-      if (townStorage.activeMeta()?.id === id) campaign.reloadLocal({ integrityOnly: true });
+      if (townOpen && townStorage.activeMeta()?.id === id)
+        campaign.reloadLocal({ integrityOnly: true });
     },
     applied: (id) => {
       if (townStorage.activeMeta().id === id) reload();
@@ -612,6 +712,7 @@ function resume() {
   // A frozen or suspended tab may have missed the storage event of another tab's sign-in.
   if (missedSession()) followStoredAccount();
   if (!cloud.account || cloud.sessionExpired || !canSync()) return;
+  retrySave();
   scheduler.resume();
   // Check only on return, at most once per minute, never on every local checkpoint or
   // storage event.
@@ -625,6 +726,7 @@ function fromOtherTab(event) {
   // A tab that left the stored account only follows another sign-in.
   if ((event.key === ACCOUNT_KEY || event.key === null) && (cloud.account || missedSession()))
     followStoredAccount();
+  if (loadedKey === townStorage.selectedKey()) noteNewerSave();
   // Another town's writes never reload this renderer or schedule its uploads.
   cloud.storageVersion++;
   if (!cloud.busy) updateSaveStatus();
@@ -687,6 +789,9 @@ watch([() => game.sessionActive, () => !!campaign.saveWarning], ([active], [wasA
   deferSync();
   if (wasActive) retrySave();
   if (!active) schedule();
+  // A newer save that could not load during the puzzle: nothing else asks for it again when the
+  // town has no changes of its own.
+  if (wasActive && !active && campaign.newerInCloud) void freshSync(PUZZLE_WAIT);
 });
 onMounted(() => {
   stopMetadataObserver = townStorage.observeMetadata();

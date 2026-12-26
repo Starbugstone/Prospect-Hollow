@@ -162,6 +162,7 @@ const rows = computed(() => {
   });
   return [
     { label: 'Era', cloud: eraLabel(server), local: eraLabel(local) },
+    count('Completed levels', (p) => Object.keys(p.records ?? {}).length),
     count('Coins', (p) => p.town?.coins ?? 0),
     count('Buildings', countBuildings),
     count('Bonuses', countBonuses),

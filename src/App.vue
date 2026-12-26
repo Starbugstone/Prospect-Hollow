@@ -98,16 +98,16 @@
     <TownView
       ref="townView"
       v-if="townVisited"
-      v-show="townActive"
+      v-show="townActive || puzzleEntry.between"
       :active="townActive && !props.suspended"
       :mine-entry-pending="!!pendingMineEntry"
       :key="townVisit"
       :open-museum="returnToMuseum"
       @museum-change="returnToMuseum = $event"
       @home="showHome"
-      @mine="startLevel(campaign.nextLevel)"
+      @mine="startNextLevel"
       @replay="startLevel"
-      @continuous="startLevel($event, 'continuous')"
+      @continuous="startContinuousLevel"
     />
 
     <TownDialog
@@ -296,7 +296,7 @@
       :can-continue="campaign.nextMiningLevel !== null"
       :won-here="wonHere"
       :suspended="props.suspended"
-      @next="startLevel(campaign.nextMiningLevel)"
+      @next="startLevel(() => campaign.nextMiningLevel)"
       @claimed="game.levelRewards[$event.index].items = [$event.reward]"
       @menu="showTown"
       @town="showTown"
@@ -329,7 +329,7 @@
 const props = defineProps({ suspended: Boolean, resumePuzzle: Function });
 import MineTip from './components/MineTip.vue';
 import { t } from './i18n';
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
 import { asyncGameView, MINE_TIMEOUT } from './services/asyncGameView';
 import { loadTown } from './services/loadTown';
 const TownView = asyncGameView(loadTown, 'Loading your village…');
@@ -377,7 +377,14 @@ const pendingMineEntry = ref(null);
 const townVisit = ref(0);
 const townVisited = ref(view.value === 'town');
 if (townVisited.value) campaign.visitVillage();
-const townActive = computed(() => !game.sessionActive && view.value === 'town');
+// The shell checks the cloud before a puzzle starts; going elsewhere meanwhile calls it off.
+// From one puzzle to the next the village keeps its raids, income and letters for a visit.
+const beforePuzzle = inject('beforePuzzle', null);
+const cancelPuzzle = inject('cancelPuzzle', () => {});
+const puzzleEntry = inject('puzzleEntry', { asked: false, between: false });
+const townActive = computed(
+  () => !game.sessionActive && !puzzleEntry.between && view.value === 'town',
+);
 const returnToMuseum = ref(false);
 // Entering from the home page goes on with the puzzle that waits there, if any (CloudRoot).
 const resumedPuzzle = () => {
@@ -387,6 +394,7 @@ const resumedPuzzle = () => {
   return true;
 };
 const showTown = () => {
+  cancelPuzzle();
   performanceMark('village-intent');
   if (resumedPuzzle()) return;
   returnToMuseum.value = game.playMode === 'continuous';
@@ -396,10 +404,12 @@ const showTown = () => {
   campaign.visitVillage();
 };
 const showVillage = () => {
+  cancelPuzzle();
   if (game.sessionActive || view.value !== 'town') showTown();
   returnToMuseum.value = false;
 };
 const showHome = () => {
+  cancelPuzzle();
   game.exitLevel();
   pendingMineEntry.value = null;
   view.value = 'landing';
@@ -412,6 +422,7 @@ const followRoute = () => {
   else syncTownParam();
 };
 const showMuseum = () => {
+  cancelPuzzle();
   if (game.sessionActive || view.value !== 'town') showTown();
   // A puzzle that waited on the home page opens first.
   returnToMuseum.value = !game.sessionActive;
@@ -420,10 +431,11 @@ const goToMine = () => {
   if (game.sessionActive || resumedPuzzle()) return;
   if (!campaign.newLevelsLeft) {
     showMuseum();
-  } else startLevel(campaign.nextLevel);
+  } else startNextLevel();
 };
 // Remount the village on a replaced or restarted save.
 const resumeImportedVillage = () => {
+  cancelPuzzle();
   game.exitLevel();
   returnToMuseum.value = false;
   townVisit.value++;
@@ -500,41 +512,71 @@ const powerName = computed(
   () => POWERS.find((power) => power.id === game.activeBonusMode)?.label ?? '',
 );
 const scoreTarget = computed(() => game.objectives.find((o) => o.type === 'score')?.target ?? 0);
-const startLevel = (id, mode = 'normal') => {
-  if (!campaign.canPlay(id, mode)) return;
-  if (!game.sessionActive && Object.values(campaign.town.projects).some(constructionReady)) {
-    pendingMineEntry.value = { id, mode };
+const buildingsReady = () => Object.values(campaign.town.projects).some(constructionReady);
+// A newer save in the cloud closes the mine until it is loaded, which the way in tries first.
+const mayAsk = (id, mode) => campaign.newerInCloud || campaign.canPlay(id, mode);
+// `choice`: the level the player picked, or a function for "the next one", which the save
+// that the cloud check loads may have moved on.
+const levelOf = (choice) => (typeof choice === 'function' ? choice() : choice);
+const startLevel = (choice, mode = 'normal') => {
+  const id = levelOf(choice);
+  if (puzzleEntry.asked || !mayAsk(id, mode)) return;
+  if (!game.sessionActive && buildingsReady()) {
+    pendingMineEntry.value = { choice, mode };
     return;
   }
-  enterMine(id, mode);
+  enterMine(choice, mode);
 };
+const startNextLevel = () => {
+  const left = campaign.newLevelsLeft;
+  startLevel(() => (left && !campaign.newLevelsLeft ? null : campaign.nextLevel));
+};
+// The museum asks for one level, or with null for the next unfinished one.
+const startContinuousLevel = (id) =>
+  startLevel(id ?? (() => campaign.nextContinuousLevel()), 'continuous');
 const startNextContinuousLevel = () => {
   if (!game.sessionActive || game.playMode !== 'continuous' || game.animationInProgress) return;
-  const id = campaign.nextContinuousLevel(game.currentLevelId);
-  if (id === null) return;
-  // Exit settles the last committed move and ends its run before issuing another.
+  const after = game.currentLevelId;
+  const next = () => campaign.nextContinuousLevel(after);
+  if (next() === null) return;
+  if (!buildingsReady()) return enterMine(next, 'continuous');
+  // Exit settles the last committed move and ends its run before the village asks.
   showVillage();
-  startLevel(id, 'continuous');
+  startLevel(next, 'continuous');
 };
 const confirmMineEntry = () => {
   const entry = pendingMineEntry.value;
   pendingMineEntry.value = null;
-  if (entry) enterMine(entry.id, entry.mode);
+  if (entry) enterMine(entry.choice, entry.mode);
 };
 const returnToConstruction = () => {
   pendingMineEntry.value = null;
   showVillage();
   nextTick(() => townView.value?.showConstructionSites());
 };
-const enterMine = (id, mode) => {
-  if (!campaign.canPlay(id, mode)) return;
-  view.value = 'town';
-  returnToMuseum.value = false;
-  mobileDetailsOpen.value = false;
-  game.startLevel(id, mode);
-  prefetchBoard();
-  campaign.markTipSeen('mine');
-  window.scrollTo({ top: 0, behavior: 'instant' });
+const enterMine = async (choice, mode) => {
+  let id = levelOf(choice);
+  if (puzzleEntry.asked || !mayAsk(id, mode)) return;
+  // The last puzzle is left first, so a newer cloud save can load before the next one. In the
+  // museum that also settles its last move.
+  if (game.sessionActive && (game.levelCleared || game.playMode === 'continuous')) {
+    puzzleEntry.between = true;
+    game.exitLevel();
+  }
+  try {
+    if (beforePuzzle && !(await beforePuzzle())) return;
+    id = levelOf(choice);
+    if (!campaign.canPlay(id, mode)) return;
+    view.value = 'town';
+    returnToMuseum.value = false;
+    mobileDetailsOpen.value = false;
+    game.startLevel(id, mode);
+    prefetchBoard();
+    campaign.markTipSeen('mine');
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  } finally {
+    puzzleEntry.between = false;
+  }
 };
 watch(
   () => [
@@ -594,6 +636,7 @@ watch(
 watch([() => settings.isSettingsOpen, mobileDetailsOpen, guideOpen], updateInputPause, {
   flush: 'sync',
 });
+watch(() => settings.isSettingsOpen, cancelPuzzle, { flush: 'sync' });
 onBeforeUnmount(() => {
   clearInterval(clockInterval);
   clearInterval(incomeInterval);

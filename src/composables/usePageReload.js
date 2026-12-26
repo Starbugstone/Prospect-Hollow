@@ -37,6 +37,16 @@ async function pageAnswers(check) {
 }
 
 /**
+ * Loads the newest version without a notice, for a page that keeps nothing a reload would lose.
+ * `ready` is asked once the page answered, right before it goes.
+ */
+export async function reloadForUpdate(ready) {
+  if (!(await pageAnswers(new AbortController())) || !ready()) return false;
+  location.reload();
+  return true;
+}
+
+/**
  * The one way a notice reloads the page. It holds back, with the reason in `notice`, while
  * the page cannot be reached or while progress is not saved; the player can then reload
  * anyway. Show `notice` in place of the notice's own text, and `label` on the button. Bind

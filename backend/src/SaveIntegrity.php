@@ -30,6 +30,14 @@ final class SaveIntegrity
     // workshop storing ten batches per level. Saves and current receipts use the new rules.
     private bool $cappedProduction = false;
     private const CAPPED_STORAGE_BATCHES = 10;
+    /** Counted wins a town remembers, so carryWins() never counts one twice. */
+    private const COUNTED_WINS = 64;
+    // Set while a save is sealed whose list starts again: wins of older copies stay out of it.
+    private ?int $winGeneration = null;
+    private int $revision = 0;
+    private bool $winsForeign = false;
+    // A carried win's chests were rolled in another town: this one may have no room for them.
+    private bool $carrying = false;
     /** Findings kept per upload; the first ones explain a desync, the rest repeat it. */
     public const MAX_FINDINGS = 40;
     /** Protected save fields compared whole, at the top of the save and in its town. */
@@ -1118,6 +1126,7 @@ final class SaveIntegrity
         if (isset($context['honours'])) {
             $context['honours'] = Honours::encodeCounts($context['honours']);
         }
+        $context['wins'] = $this->countedWins($context, $epoch, $ack);
         $incoming['integrity'] = [
             'version' => 1,
             'epoch' => $epoch,
@@ -1210,6 +1219,7 @@ final class SaveIntegrity
             return $profile;
         }
         $this->townId = $townId;
+        $this->winGeneration = $this->nextGeneration(self::arrayOf($latest));
         $context = $this->honourCounters(
             $anchor['context'] ?? [],
             $state['town'],
@@ -1415,6 +1425,7 @@ final class SaveIntegrity
         $incoming = self::arrayOf($profile);
         $journal = $this->journal($incoming['integrity'] ?? null);
         $old = $previous ? self::arrayOf($previous) : null;
+        $this->winGeneration = $resolve ? $this->nextGeneration($old) : $this->foreignGeneration();
         // A client that writes an older format than the stored save cannot understand it (from
         // schema 3: Moon resources, 4: stored production, 5: eras a 1.2 client does not know,
         // 6: levels 607–690, 7: The Starward Passage and The Returning Spring), so its upload would
@@ -1607,6 +1618,7 @@ final class SaveIntegrity
         // Every town tracked before Town Honours starts its counters from its checkpoint.
         $context = $this->honourCounters($checkpoint['context'] ?? [], $state['town']);
         $ack = $checkpoint['baseSequence'];
+        $wins = $this->countedWins($context, $journal['epoch'], $ack);
         // An older pre-guard signature retains the latest allowance. Its historical
         // money is unverified; only its newly replayed sources are charged here.
         $context['moneyGross'] ??= $anchor['context']['moneyBudget']['highWater'] ?? 0;
@@ -1636,8 +1648,13 @@ final class SaveIntegrity
                 }
                 [$state, $context, $sources] = $before;
                 $this->note($finding);
+                $ack = $action['sequence'];
+                continue;
             }
             $ack = $action['sequence'];
+            if ($action['kind'] === 'victory') {
+                $wins = self::countWin($wins, $action, $action['data']['runId']);
+            }
         }
         if (
             !$historical &&
@@ -1666,11 +1683,13 @@ final class SaveIntegrity
             $state['town'],
             $anchor['context'] ?? [],
         );
+        $sealed = $historical ? $ack : max($anchor['baseSequence'], $ack);
+        $context['wins'] = $wins;
         return $this->seal(
             $changed ? $this->corrected($target, $state) : $incoming,
             $context,
             $journal['epoch'],
-            $historical ? $ack : max($anchor['baseSequence'], $ack),
+            $sealed,
             'tracked',
             $townId,
         );
@@ -1959,6 +1978,7 @@ final class SaveIntegrity
         if (!$journal || !$anchor) {
             return $this->accept($profile, $previous, $now, false, [], $townId, $previousServerAt);
         }
+        $this->winGeneration = $this->nextGeneration(self::arrayOf($previous));
         return $this->rebaseline(
             $incoming,
             $journal,
@@ -2006,6 +2026,7 @@ final class SaveIntegrity
             return $historical;
         }
         $this->ready();
+        $this->winGeneration = $this->nextGeneration($current);
         $journal = $this->journal($incoming['integrity'] ?? null);
         if (!$journal) {
             // Pre-integrity diagnostics are not earned completions. Use the same
@@ -2052,6 +2073,334 @@ final class SaveIntegrity
             $journal ? 'tracked' : 'baseline',
             $townId,
         );
+    }
+    /**
+     * Adds the wins of a copy this device played while another save reached the cloud, one
+     * after another, to that cloud save. The rest of the copy stays out: its purchases and
+     * collections spent what the cloud save may no longer hold.
+     *
+     * Each win is counted at most once. The save remembers the wins it counted (`wins` in its
+     * context); one it cannot tell apart from a counted win, or that was played before a
+     * restore or a support edit, stays in the copy. The answers, in the journal's order:
+     * `added`; `best`, for a level the save has and may not replay, such as one that both
+     * completed for the first time: it only improves the record; `counted` before; `unknown`; `refused` by the rules of the game.
+     *
+     * @return array{profile: object|null, wins: list<string>} The changed save, or null.
+     */
+    public function carryWins(
+        object $current,
+        mixed $copy,
+        int $now,
+        string $townId,
+        ?int $previousServerAt = null,
+    ): array {
+        $this->validate($current);
+        $this->townId = $townId;
+        $this->winGeneration = null;
+        $old = self::arrayOf($current);
+        $anchor = $this->journal($old['integrity'] ?? null);
+        $journal = $this->journal(is_object($copy) ? self::arrayOf($copy) : null);
+        $actions = $journal['actions'] ?? [];
+        $played = array_filter($actions, fn($action) => $action['kind'] === 'victory');
+        $signed = $this->readCheckpoint($journal['checkpoint'] ?? null, $townId);
+        if (
+            !$anchor ||
+            !$journal ||
+            !$signed ||
+            $signed['epoch'] !== $journal['epoch'] ||
+            $signed['sequence'] !== $journal['baseSequence'] ||
+            $anchor['epoch'] !== $journal['epoch'] ||
+            $this->winsForeign ||
+            self::winGeneration(['integrity' => $signed]) !== self::winGeneration($old)
+        ) {
+            return [
+                'profile' => null,
+                'wins' => array_map(fn() => 'unknown', array_values($played)),
+            ];
+        }
+        $builds = [];
+        $prizes = [];
+        foreach ($actions as ['kind' => $kind, 'data' => $data]) {
+            $run = $data['runId'] ?? null;
+            if (!self::integer($run)) {
+                continue;
+            }
+            if ($kind === 'run-start') {
+                $builds[$run] = $data['clientBuild'] ?? null;
+            } elseif ($kind === 'chest-claim' && is_string($data['source'] ?? null)) {
+                $prizes[$run][$data['source']] = $data['selection'] ?? null;
+            }
+        }
+        $state = $this->normalized($old);
+        $context = $this->honourCounters($anchor['context'] ?? [], $state['town']);
+        $context['moneyGross'] ??= $context['moneyBudget']['highWater'] ?? 0;
+        $counted = $this->countedWins($context, $anchor['epoch'], $anchor['baseSequence']);
+        $sources = ['mintedCoins' => 0, 'reservedCoins' => 0, 'maxMultiplier' => 1];
+        $answers = [];
+        // What this device had completed before each win: only then was it a replay. The merged
+        // town cannot tell, because the cloud's own win may be what opened its replays.
+        $completed = $signed['state']['records'] ?? [];
+        // The replay the server had let start, perhaps before new levels came. It still pays
+        // once, while the list knows every win since then: one that made room may be its own.
+        $start = $signed['context']['run'] ?? null;
+        $finished = [];
+        foreach ($played as $action) {
+            $level = $action['data']['levelId'] ?? null;
+            $replay = is_int($level) && isset($completed[$level]);
+            if (is_int($level)) {
+                $completed[$level] = true;
+            }
+            if (in_array($action['id'], array_column($counted['ids'], 1), true)) {
+                $answers[] = 'counted';
+                continue;
+            }
+            if ($action['sequence'] <= $counted['from']) {
+                $answers[] = 'unknown';
+                continue;
+            }
+            $before = [$state, $context, $sources];
+            $run = $action['data']['runId'] ?? 0;
+            // A start is good for one win.
+            if (in_array($run, $finished, true)) {
+                $answers[] = 'refused';
+                continue;
+            }
+            $finished[] = $run;
+            $resumed =
+                $replay &&
+                ($start['replay'] ?? false) &&
+                $start['runId'] === $run &&
+                $start['levelId'] === $level &&
+                $signed['sequence'] >= $counted['from'] &&
+                !in_array($run, array_column($counted['ids'], 2), true);
+            try {
+                $answers[] = $this->carryWin(
+                    $state,
+                    $context,
+                    $action['data'],
+                    $replay,
+                    $resumed,
+                    $builds[$run] ?? self::clientBuild((object) ['integrity' => $copy]),
+                    $prizes[$run] ?? [],
+                    $now,
+                    $sources,
+                );
+                $counted = self::countWin($counted, $action, $resumed ? $run : null);
+            } catch (ApiError) {
+                [$state, $context, $sources] = $before;
+                $answers[] = 'refused';
+            }
+        }
+        $added = count(array_intersect($answers, ['added', 'best']));
+        if (!$added) {
+            return ['profile' => null, 'wins' => $answers];
+        }
+        // The puzzle the cloud save was in, on whichever device, is older than these wins.
+        unset($context['run']);
+        $context = $this->honourCounters(
+            $this->moneyContext(
+                $context,
+                $anchor['context'] ?? [],
+                $now,
+                $previousServerAt,
+                $sources,
+            ),
+            $state['town'],
+            $anchor['context'] ?? [],
+        );
+        // Above every win it remembers: what is played next must be numbered after them.
+        $sealed = max(
+            $anchor['baseSequence'] + $added,
+            ...array_map(fn($win) => $win[0], $counted['ids']),
+        );
+        $context['wins'] = $counted;
+        $this->migrateMoonstoneStock($state['town']);
+        // Only a game of this format sends wins, and they may hold what an older one drops. That
+        // one then opens the save read-only.
+        $target =
+            ['schemaVersion' => $this->rules['profileSchemaVersion']] + $this->normalized($old);
+        $target['town'] = TownPersonalisation::advanceWorks(
+            $target['town'],
+            $state['town']['completedRuns'] - $target['town']['completedRuns'],
+        );
+        return [
+            'profile' => $this->seal(
+                $this->corrected($target, $state),
+                $context,
+                $anchor['epoch'],
+                $sealed,
+                'tracked',
+                $townId,
+            ),
+            'wins' => $answers,
+        ];
+    }
+    /**
+     * One win of an older copy, as the next run of the current state: the same rules pay it,
+     * at the current town's terms. Its chests are rolled and opened as the player did.
+     *
+     * @param bool $replay Whether this device had completed the level before.
+     * @param bool $resumed Whether the server had accepted the start of this replay.
+     * @param array<string, mixed> $opened What was picked from each opened chest, by source.
+     */
+    private function carryWin(
+        array &$state,
+        array &$context,
+        array $win,
+        bool $replay,
+        bool $resumed,
+        ?string $build,
+        array $opened,
+        int $now,
+        array &$sources,
+    ): string {
+        $level = $this->count($win['levelId'] ?? null, 'levelId');
+        if (!$this->unlocked($state, $level)) {
+            self::mismatch('victory');
+        }
+        $record = $state['records'][$level] ?? null;
+        if ($record && !($resumed || ($replay && $this->canReplay($state, $build)))) {
+            // Both devices completed this level for the first time: it pays once.
+            $targets = $this->victoryTargets($this->rules['levels'][$level], $win);
+            $state['records'][$level] = $this->bestRecord($record, $targets, $win);
+            return 'best';
+        }
+        $run = $state['issuedRun'] + 1;
+        $state['issuedRun'] = $run;
+        $context['run'] = [
+            'runId' => $run,
+            'mode' => 'normal',
+            'levelId' => $level,
+            'credited' => 0,
+            'replay' => (bool) $record,
+        ];
+        $slots =
+            $this->rules['shop']['slotsByStage'][$state['town']['buildings']['shop'] ?? 0] ?? 0;
+        $stock = $win['shopStock'] ?? null;
+        if (!is_array($stock) || count($stock) !== $slots) {
+            $stock = array_map(
+                fn($id) => ['id' => $id, 'sold' => false],
+                array_slice($this->rules['powers'], 0, $slots),
+            );
+        }
+        $waiting = $state['pendingChests'];
+        $this->carrying = true;
+        try {
+            $this->applyAccounted(
+                $state,
+                $context,
+                'victory',
+                [
+                    'runId' => $run,
+                    'at' => $now,
+                    'shopStock' => $stock,
+                    'shopVisit' => $state['shopVisit'] + 1,
+                ] + $win,
+                $now,
+                $sources,
+            );
+        } finally {
+            $this->carrying = false;
+        }
+        // One left unopened gives what it was rolled with: only the last run's can wait.
+        foreach (array_slice($state['pendingChests'], count($waiting)) as $chest) {
+            $this->applyAccounted(
+                $state,
+                $context,
+                'chest-claim',
+                ['chestId' => $chest['id'], 'selection' => $opened[$chest['source']] ?? null],
+                $now,
+                $sources,
+            );
+        }
+        // Unopened chests belong to a save's last run, so the cloud save's own move along.
+        foreach ($state['pendingChests'] as $index => $chest) {
+            $state['pendingChests'][$index] =
+                ['id' => $run . '-' . $chest['source'], 'runId' => $run] + $chest;
+        }
+        return 'added';
+    }
+    /**
+     * The roll of a carried win's chest: its own, unless this town's next chest is a promised
+     * builder hammer or has no room for it.
+     */
+    private function carriedRoll(array $state, string $rolled): string
+    {
+        if ($state['chestsWithoutBuilderHammer'] >= 9) {
+            $rolled = 'builder-hammer';
+        }
+        $hammer = $rolled === 'builder-hammer';
+        if (!$hammer && !isset($state['powers'][$rolled])) {
+            return $rolled;
+        }
+        $promised = array_filter(
+            $state['pendingChests'],
+            fn($chest) => $chest['items'][0]['id'] === $rolled,
+        );
+        $fits =
+            ($hammer ? $state['builderHammers'] : $state['powers'][$rolled]) + count($promised) <
+            ($hammer
+                ? $this->rules['rewards']['hammerCapacity']
+                : $this->powerCapacity($state['town']));
+        return $fits ? $rolled : 'coins';
+    }
+    /**
+     * Where the stored save stands: its revision, and the last revision a server wrote that
+     * keeps the list of counted wins (`towns.wins_revision`), null when none did yet. When they
+     * differ, an older server saved or restored the town since, and only the database can tell.
+     */
+    public function winsCounted(int $revision, ?int $counted): self
+    {
+        $this->revision = $revision;
+        $this->winsForeign = $counted !== null && $counted !== $revision;
+        return $this;
+    }
+    /** After a restore or a support edit. Revisions only rise, so no generation returns. */
+    private function nextGeneration(?array $latest): int
+    {
+        return max($this->revision, self::winGeneration($latest)) + 1;
+    }
+    /** After an older server wrote; null while the list continues. */
+    private function foreignGeneration(): ?int
+    {
+        return $this->winsForeign ? $this->revision : null;
+    }
+    /**
+     * The wins a save counted, newest last: `ids` holds [sequence, id] and the run of a win
+     * whose start the server had accepted, and is complete after `from`. A new list vouches for nothing up to the save's own sequence. A copy from
+     * another `generation` is older than a restore, a support edit or an older server's save.
+     *
+     * @return array{epoch: string, generation: int, from: int, ids: list<array{0: int, 1: string, 2?: int}>}
+     */
+    private function countedWins(array $context, string $epoch, int $sequence): array
+    {
+        $wins = $context['wins'] ?? null;
+        if ($this->winGeneration === null && is_array($wins) && $wins['epoch'] === $epoch) {
+            return $wins;
+        }
+        return [
+            'epoch' => $epoch,
+            'generation' => $this->winGeneration ?? ($wins['generation'] ?? 0),
+            'from' => $sequence,
+            'ids' => [],
+        ];
+    }
+    private static function winGeneration(?array $save): int
+    {
+        return $save['integrity']['context']['wins']['generation'] ?? 0;
+    }
+    /** @param int|null $run The run, when the server had let it start: that start is used now. */
+    private static function countWin(array $wins, array $action, ?int $run): array
+    {
+        $wins['ids'][] = [$action['sequence'], $action['id'], ...$run === null ? [] : [$run]];
+        if (count($wins['ids']) > self::COUNTED_WINS) {
+            // Everything up to the forgotten win is no longer vouched for.
+            $sequences = array_column($wins['ids'], 0);
+            $oldest = array_search(min($sequences), $sequences, true);
+            $wins['from'] = max($wins['from'], $sequences[$oldest]);
+            array_splice($wins['ids'], $oldest, 1);
+        }
+        return $wins;
     }
     /**
      * The branch's Town Honours counters, seeded from its town where they predate them.
@@ -2826,6 +3175,33 @@ final class SaveIntegrity
         }
         return $definition;
     }
+    /** A level's record after a win: the best score, stars and time of both. */
+    private function bestRecord(array $previous, array $targets, array $d): array
+    {
+        $score = $this->metric($d['score'] ?? null, 'score');
+        $combo = $this->metric($d['combo'] ?? 0, 'combo');
+        $elapsed = $d['elapsedMs'] ?? null;
+        if ($elapsed !== null && !JsonNumber::finite($elapsed)) {
+            self::mismatch('elapsedMs');
+        }
+        $target = $targets['starScoreTarget'];
+        $stars =
+            1 +
+            (int) ($target > 0 && $score >= $target) +
+            (int) ($combo >= $this->rules['economy']['starCascadeTarget'] ||
+                ($target > 0 &&
+                    $score >= ceil($target * $this->rules['economy']['starScoreMultiplier'])));
+        $record = [
+            'score' => max($previous['score'] ?? 0, $score),
+            'stars' => max($previous['stars'] ?? 0, $stars),
+        ];
+        if ($elapsed > 0) {
+            $record['bestTimeMs'] = min($previous['bestTimeMs'] ?? INF, $elapsed);
+        } elseif (isset($previous['bestTimeMs'])) {
+            $record['bestTimeMs'] = $previous['bestTimeMs'];
+        }
+        return $record;
+    }
     private function victory(array &$s, array &$context, array $d, int $now): void
     {
         $level = $this->count($d['levelId'] ?? null, 'levelId');
@@ -2856,30 +3232,10 @@ final class SaveIntegrity
         }
         $definition = $this->rules['levels'][$level];
         $targets = $this->victoryTargets($definition, $d);
-        $score = $this->metric($d['score'] ?? null, 'score');
-        $combo = $this->metric($d['combo'] ?? 0, 'combo');
-        $elapsed = $d['elapsedMs'] ?? null;
-        if ($elapsed !== null && !JsonNumber::finite($elapsed)) {
-            self::mismatch('elapsedMs');
-        }
-        $target = $targets['starScoreTarget'];
-        $stars =
-            1 +
-            (int) ($target > 0 && $score >= $target) +
-            (int) ($combo >= $this->rules['economy']['starCascadeTarget'] ||
-                ($target > 0 &&
-                    $score >= ceil($target * $this->rules['economy']['starScoreMultiplier'])));
-        $previous = $s['records'][$level] ?? [];
         $oldChapter = $this->chapter($s['records']);
-        $s['records'][$level] = [
-            'score' => max($previous['score'] ?? 0, $score),
-            'stars' => max($previous['stars'] ?? 0, $stars),
-        ];
-        if ($elapsed > 0) {
-            $s['records'][$level]['bestTimeMs'] = min($previous['bestTimeMs'] ?? INF, $elapsed);
-        } elseif (isset($previous['bestTimeMs'])) {
-            $s['records'][$level]['bestTimeMs'] = $previous['bestTimeMs'];
-        }
+        $s['records'][$level] = $this->bestRecord($s['records'][$level] ?? [], $targets, $d);
+        $score = $d['score'];
+        $elapsed = $d['elapsedMs'] ?? null;
         $this->accrue($s, $context, $d['at'] ?? null, $now);
         $s['town']['completedRuns'] = min(
             JsonNumber::MAX_SAFE_INTEGER,
@@ -2936,6 +3292,9 @@ final class SaveIntegrity
             unset($terms['era']);
         }
         foreach ($d['chests'] as $claim) {
+            if ($this->carrying) {
+                $claim['rewardId'] = $this->carriedRoll($s, $claim['rewardId'] ?? '');
+            }
             $reward = $this->chestReward($claim['rewardId'] ?? '', $terms);
             if (!$reward || in_array($reward['id'], ['coins-small', 'coins-big'], true)) {
                 self::mismatch('victory.chests');

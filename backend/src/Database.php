@@ -50,6 +50,9 @@ final class Database
         // holds only astronaut finds and release 1.2, which reads it without a kind,
         // never takes a wandering pair for one (see PublicTown::findTable()).
         26 => '/schema-hidden-finds',
+        // The last revision written by a server that remembers the wins it counted. Any other
+        // revision was saved or restored by an earlier release (see SaveIntegrity::winsCounted()).
+        27 => '/schema-counted-wins',
     ];
     private ?Connection $connection = null;
     /** Tests may wrap the driver, for example to inject a deadlock. */

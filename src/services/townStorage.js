@@ -600,6 +600,9 @@ export function createTownStorage({
         conflict: null,
         attachment: null,
         uploadError: null,
+        // Said of the save that is replaced now.
+        desyncNotice: false,
+        winsKept: false,
         // The import confirmation authorizes restoring this selected snapshot.
         // Keep that intent separate from receipts so normal offline play can continue.
         restoreIntent: current.meta.owner ? crypto.randomUUID() : null,

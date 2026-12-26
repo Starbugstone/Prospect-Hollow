@@ -1,9 +1,9 @@
 import { attachmentAttempt, attachmentAttempts } from './attachmentAttempts';
-import { reactive } from 'vue';
+import { reactive, watch } from 'vue';
 import { Capacitor } from '@capacitor/core';
 import { expiredGeneration, townStorage, townKey } from './townStorage';
 import { townCoordinator } from './townCoordinator';
-import { createSyncService, legacyRecovery, uploadBlocked } from './syncService';
+import { createSyncService, legacyRecovery, tooLate, uploadBlocked } from './syncService';
 import { recoveryStore } from './recoveryStore';
 import { prepareIntegritySnapshot } from './saveIntegrity';
 import { backgroundJson } from './backgroundJson';
@@ -48,17 +48,27 @@ function resetSession() {
   bearer = '';
   cloud.csrf = '';
 }
+// The server ended this session. The player stays, with the town that is open.
+function expireSession() {
+  resetSession();
+  cloud.sessionExpired = true;
+  townStorage.expireSession();
+  followSession();
+  cloud.storageVersion++;
+}
 // A signed-in request belongs to one account: `account`, the one a page shows, or this tab's.
 // Another tab may have signed in to a different one since, and the browser's session is then
 // that account's. The request is refused here when the stored account says so, and by the
 // server, which reads the account's name in the header, when this tab cannot know yet. The
 // app has a session of its own, so it sends no header.
+// `late()`: nobody waits for this answer any more, so it is not sent.
 export async function request(
   path,
   body,
   method = body === undefined ? 'GET' : 'POST',
   authentication = false,
   account = null,
+  late = null,
 ) {
   if (cloud.sessionExpired && !authentication)
     throw new Error('Sign in again to resume cloud saving. Your town stays playable offline.');
@@ -113,6 +123,7 @@ export async function request(
   // Network delivery/decoding also stays off the rendering thread for big saves.
   // Session and town identity checks remain on the owning tab.
   problemFrench();
+  if (late?.()) throw tooLate();
   const response = await backgroundJson
     .run('fetchText', { url, options }, () => fetchCloudReply({ url, options }))
     .catch((cause) => {
@@ -145,14 +156,9 @@ export async function request(
     (data.townId ?? data.cloud?.townId) !== townId
   )
     throw new Error('The server returned a different town. Your local save has been kept.');
+  if (townId && !authentication) noticeCloudCopy(townId, owner, path, method, response, data);
   if (!response.ok) {
-    if (response.status === 401 && !authentication) {
-      resetSession();
-      cloud.sessionExpired = true;
-      townStorage.expireSession();
-      followSession();
-      cloud.storageVersion++;
-    }
+    if (response.status === 401 && !authentication) expireSession();
     // Nothing here can work until the player signs in, so the pages of this account close.
     if (response.status === 409 && data.code === 'account_changed') leaveAccount();
     const error = new Error(data.error ?? 'Cloud save unavailable. Your local progress is safe.');
@@ -181,6 +187,18 @@ export function rememberDistinctions(distinctions) {
 }
 // Whether the stored save is all there is of a town, as the open game reports it.
 let storedInFull = () => true;
+// Every copy of a town the server shows, whatever was asked, or null once it has none.
+let cloudRead = () => {};
+function noticeCloudCopy(id, owner, path, method, response, data) {
+  const { profile, revision } = data.cloud ?? data;
+  if (profile) cloudRead(id, owner, profile, revision);
+  else if (
+    response.status === 404
+      ? [`towns/${id}`, `towns/${id}/resolve`].includes(path)
+      : response.ok && method === 'DELETE' && path === `towns/${id}`
+  )
+    cloudRead(id, owner, null);
+}
 // Saves again after a failure: nothing else does until the player's next action.
 let retrySave = () => {};
 /** Whether another tab signed in or out, also to the same account, since this one looked. */
@@ -194,6 +212,7 @@ export function missedSession() {
 export function configureSync(options) {
   storedInFull = options.canApply ?? (() => true);
   retrySave = options.retrySave ?? (() => {});
+  cloudRead = options.cloudRead ?? (() => {});
   const stored = townStorage.auth().account;
   if (stored?.id !== cloud.account?.id || sessionGeneration !== townStorage.auth().generation) {
     resetSession();
@@ -230,13 +249,21 @@ export const tapSaloon = (id) =>
 // `account` is the open account that town was loaded for; a share link has none.
 export const tapHiddenFind = (id, find, townId, account) =>
   request(`villages/${encodeURIComponent(id)}/${find}`, { townId }, 'POST', true, account);
-export function refreshAccount() {
+// One read at a time. With `late()` (see request) it may end unsent; who still needs it asks again.
+export function refreshAccount(late) {
   const generation = townStorage.auth().generation;
-  if (accountRefresh?.generation === generation) return accountRefresh.promise;
-  const promise = fetchAccount().finally(() => {
+  if (accountRefresh?.generation === generation) {
+    if (!accountRefresh.late || late) return accountRefresh.promise;
+    return accountRefresh.promise.catch((error) => {
+      if (error.name !== 'TimeoutError' || generation !== townStorage.auth().generation)
+        throw error;
+      return refreshAccount();
+    });
+  }
+  const promise = fetchAccount(late).finally(() => {
     if (accountRefresh?.promise === promise) accountRefresh = undefined;
   });
-  accountRefresh = { generation, promise };
+  accountRefresh = { generation, promise, late };
   return promise;
 }
 // A read that started before a change on the server may still show the list without it.
@@ -248,11 +275,11 @@ async function refreshAfterChange(checkSession) {
   checkSession();
   return refreshAccount();
 }
-async function fetchAccount() {
+async function fetchAccount(late) {
   if (!cloud.account || cloud.sessionExpired) return;
   const { generation } = townStorage.auth(),
     opened = townStorage.activeMeta();
-  const result = await request('account');
+  const result = await request('account', undefined, 'GET', false, null, late);
   if (generation !== townStorage.auth().generation) throw accountChanged();
   if (result.account.id !== cloud.account.id) {
     // The sign-in that replaced the session is about to store its account, here or in
@@ -311,6 +338,51 @@ export async function syncNow({ pull = true, retryRejected = false } = {}) {
     cloud.busy = false;
     cloud.storageVersion++;
   }
+}
+// The wins in this town's older preserved copies join it before it opens (syncService), for at
+// most `limit` milliseconds. Without them the town opens as it is, and the next opening tries again.
+export async function rescueWins(limit) {
+  const meta = townStorage.activeMeta();
+  if (!service || !cloud.account || cloud.sessionExpired || meta?.owner !== cloud.account.id)
+    return;
+  if (!meta.recovery || meta.recovery.id === meta.winsChecked) return;
+  let timer,
+    late = false;
+  const rescue = async () => {
+    if (!cloud.csrf) await refreshAccount(() => late);
+    if (!late) await service.rescueWins(meta.id, () => late);
+  };
+  await Promise.race([
+    rescue().catch(() => {}),
+    new Promise((resolve) => (timer = setTimeout(resolve, limit))),
+  ]);
+  clearTimeout(timer);
+  late = true;
+}
+// Resolves after a whole sync that began after this call, or after `limit` milliseconds. A sync
+// already running may have read the cloud too early, and another one may win the turn.
+export async function freshSync(limit) {
+  let late = false,
+    stop = () => {};
+  const idle = () =>
+    new Promise((resolve) => {
+      stop = watch(
+        () => cloud.busy,
+        (busy) => busy || resolve(),
+        { flush: 'sync', immediate: true },
+      );
+    });
+  const run = async () => {
+    do {
+      await idle();
+      stop();
+    } while (!late && (await syncNow()) === undefined && cloud.busy);
+  };
+  let timer;
+  await Promise.race([run(), new Promise((resolve) => (timer = setTimeout(resolve, limit)))]);
+  late = true;
+  clearTimeout(timer);
+  stop();
 }
 export function sendLogin(email) {
   return request('auth/login-link', { email }, 'POST', true);
@@ -378,9 +450,17 @@ export function disconnect() {
   townStorage.logout();
   followSession();
 }
-export async function logout(account, all = false) {
+// `storeTown` throws while the open town holds progress this device cannot store: a puzzle may
+// have been won while the server answered. That town then stays, with its session over.
+export async function logout(account, all = false, storeTown = () => {}) {
   // Revocation must succeed before claiming the server session is signed out.
   await accountRequest(account, all ? 'auth/revoke-all' : 'auth/logout', {});
+  try {
+    storeTown();
+  } catch (error) {
+    expireSession();
+    throw error;
+  }
   disconnect();
 }
 // Work that waited for a lock belongs to the session that asked for it: another account may

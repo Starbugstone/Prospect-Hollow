@@ -206,7 +206,7 @@ import { receivedDistinctions } from '../../data/playerDistinctions';
 import { timeAgo } from '../../services/saveStatus';
 import { freshProfile } from '../../stores/campaignStore';
 import { useGameStore } from '../../stores/gameStore';
-import { useAccountContext, eraName } from './accountContext';
+import { eraName, selectAccountTown, useAccountContext } from './accountContext';
 import GameIcon from '../GameIcon.vue';
 import TownCardArt from '../TownCardArt.vue';
 import TownDeleteDialog from './TownDeleteDialog.vue';
@@ -332,7 +332,7 @@ async function switchTown(town, check = () => {}) {
   if (game.sessionActive)
     throw new Error('Leave the mine before switching towns or resolving saves.');
   check();
-  townStorage.select(town.townId, cloud.account.id);
+  selectAccountTown(town.townId);
   changed();
 }
 async function openTown(town, check) {

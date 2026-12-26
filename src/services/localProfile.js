@@ -24,6 +24,7 @@ export const localProfile = {
           return {
             data,
             readOnly: true,
+            newer: true,
             warning: 'This save needs a newer version of the game. Your saved copy is safe.',
           };
         return { data };

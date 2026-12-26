@@ -123,7 +123,7 @@ const museum = (prepare, onContinuous) =>
 const banner = () => render(App, '../src/App.vue', { fragment: 'continuous-banner' });
 
 describe('museum continuous controls', () => {
-  it('starts the first unfinished level through the same continuous event as the grid', async () => {
+  it('asks for the next unfinished level through the same continuous event as the grid', async () => {
     campaign.continuousRecords[1] = full();
     const play = vi.fn();
     const normal = await museum();
@@ -134,7 +134,8 @@ describe('museum continuous controls', () => {
     const next = button(continuous.tree, 'Next unfinished level');
     expect(next).not.toBeNull();
     next.props.onClick();
-    expect(play).toHaveBeenCalledExactlyOnceWith(2);
+    // The page picks it once the cloud was asked for a newer save.
+    expect(play).toHaveBeenCalledExactlyOnceWith(null);
   });
   it('filters out finished and locked levels while retaining gem-unfinished levels', async () => {
     campaign.town.buildings.moonstoneWorkshop = 1;

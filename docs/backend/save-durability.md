@@ -35,7 +35,10 @@ the accepted town can then be renamed in its settings without using another slot
 Before replacing dirty local progress, synchronization commits an immutable copy
 to the browser's IndexedDB recovery archive. Town records contain only the latest
 copy's descriptor. Consecutive conflicts and history restores create separate
-copies, never overwrite earlier ones, and do not combine money or bonuses.
+copies, never overwrite earlier ones, and do not combine money or bonuses. The
+puzzles won in a replaced copy are added to the cloud save where the server can
+tell that they are new ([Wins of a replaced save](browser-saving.md#wins-of-a-replaced-save));
+the copy stays either way.
 
 The recovery dialog lists archived copies and allows review, download, explicit
 server replacement, and confirmed removal. Dismiss only hides the notice. Old

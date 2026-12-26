@@ -30,7 +30,8 @@ final class ApiController
             $native = $this->auth->nativeOrigin($r);
             $townUpload =
                 ($r->isMethod('POST') && $path === 'towns') ||
-                ($r->isMethod('PUT') && preg_match('~^towns/[a-f0-9-]{36}(?:/resolve)?$~D', $path));
+                ($r->isMethod('PUT') &&
+                    preg_match('~^towns/[a-f0-9-]{36}(?:/(?:resolve|wins))?$~D', $path));
             $requestLimit = $townUpload ? SaveService::MAX_UPLOAD_BYTES + 65536 : 1100000;
             if (
                 (int) $r->headers->get('Content-Length', '0') > $requestLimit ||
@@ -208,7 +209,7 @@ final class ApiController
         }
         if (
             !preg_match(
-                '~^towns/([a-f0-9-]{36})(?:/(resolve|history|settings|guest))?$~D',
+                '~^towns/([a-f0-9-]{36})(?:/(resolve|wins|history|settings|guest))?$~D',
                 $path,
                 $m,
             )
@@ -221,6 +222,7 @@ final class ApiController
             'GET ' => $this->saves->get($r, $id),
             'PUT ' => $this->saves->save($r, $id, $b),
             'PUT resolve' => $this->saves->save($r, $id, $b, true),
+            'PUT wins' => $this->saves->carryWins($r, $id, $b),
             'GET history' => $this->saves->history($r, $id),
             'PATCH settings' => $this->saves->metadata($r, $id, $b),
             'DELETE ' => $this->saves->delete($r, $id, $b),

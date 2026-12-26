@@ -602,8 +602,13 @@ describe.each(['a newer version saved', 'that could not be read'])('a town %s', 
         expect(campaign.records[id]).toBeTruthy();
       },
     ],
-  ])('stays here with %s, which only this window has', async (_, play) => {
+  ])('stays here with %s, which only this window has', async (what, play) => {
     game.bootstrap();
+    if (cause === 'a newer version saved' && what === 'an unfinished puzzle') {
+      // No puzzle starts in such a town, so none can be lost.
+      expect(game.startLevel(campaign.nextLevel)).toBe(false);
+      return;
+    }
     play();
     const [moves, coins] = [game.moves, campaign.town.coins];
     await expect(giveUp()).rejects.toThrow('progress that cannot be saved');

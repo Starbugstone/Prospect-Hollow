@@ -102,6 +102,86 @@ it('keeps device progress and ends account transport when a session expires', as
   await expect(request('account')).rejects.toThrow('Sign in');
   expect(fetch).toHaveBeenCalledTimes(1);
 });
+it('sends nothing once nobody waits for the answer', async () => {
+  townStorage.account({ id: 'account-a' });
+  configureSync({});
+  const { backgroundJson } = await import('../src/services/backgroundJson');
+  let late = false;
+  // The time runs out while a big save is written out.
+  vi.spyOn(backgroundJson, 'stringify').mockImplementation(async (value) => {
+    late = true;
+    return JSON.stringify(value);
+  });
+  await expect(
+    request('towns/test/wins', {}, 'PUT', false, null, () => late),
+  ).rejects.toMatchObject({ name: 'TimeoutError' });
+  expect(fetch).not.toHaveBeenCalled();
+});
+it('still reads the account for who joined a read that ended unsent', async () => {
+  const account = { id: 'account-a' };
+  townStorage.account(account);
+  configureSync({});
+  const { refreshAccount } = await import('../src/services/cloudProfile');
+  fetch.mockResolvedValue({ ok: true, json: async () => ({ account, towns: [], csrf: 'test' }) });
+  const timed = refreshAccount(() => true),
+    joined = refreshAccount();
+  await expect(timed).rejects.toMatchObject({ name: 'TimeoutError' });
+  await joined;
+  expect(cloud.csrf).toBe('test');
+  expect(fetch).toHaveBeenCalledOnce();
+});
+it.each([
+  ['the server failed', () => {}, 'Failed'],
+  [
+    'another account signed in',
+    () => townStorage.account({ id: 'account-b' }, true),
+    'The account changed',
+  ],
+])('reads the account once for who joined a read when %s', async (_, meanwhile, reason) => {
+  townStorage.account({ id: 'account-a' });
+  configureSync({});
+  const { refreshAccount } = await import('../src/services/cloudProfile');
+  let fail;
+  fetch.mockReturnValue(new Promise((resolve) => (fail = resolve)));
+  const reads = [refreshAccount(() => false), refreshAccount()].map((read) =>
+    expect(read).rejects.toThrow(reason),
+  );
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+  meanwhile();
+  fail({ ok: false, status: 503, json: async () => ({ error: 'Failed' }) });
+  await Promise.all(reads);
+  expect(fetch).toHaveBeenCalledOnce();
+});
+it('does not ask for the account any more once the town opened without it', async () => {
+  vi.useFakeTimers();
+  try {
+    const id = '11111111-1111-4111-8111-111111111111';
+    townStorage.account({ id: 'account-a' });
+    townStorage.remember(
+      { townId: id, name: 'Acre', revision: 1, updatedAt: 1, profile: { town: {} } },
+      'account-a',
+    );
+    townStorage.select(id, 'account-a');
+    townStorage.mutate(id, 'account-a', (r) => {
+      r.meta.recovery = { id: 'older' };
+    });
+    configureSync({});
+    // The page is busy with its first picture for longer than the town may wait.
+    const idle = [];
+    vi.stubGlobal('window', {});
+    vi.stubGlobal('requestIdleCallback', (callback) => idle.push(callback));
+    const { rescueWins } = await import('../src/services/cloudProfile');
+    const rescued = rescueWins(4000);
+    await vi.advanceTimersByTimeAsync(4001);
+    await rescued;
+    expect(idle).toHaveLength(1);
+    idle[0]();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(fetch).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
 it('rejects an old session response after account switching', async () => {
   townStorage.account({ id: 'account-a' });
   configureSync({});
@@ -589,53 +669,56 @@ it('does not read the account again when another one signed in during the older 
   await expect(attaching).rejects.toThrow('The selected town changed.');
   expect(fetch).toHaveBeenCalledTimes(2);
 });
-it.each(['creation', 'deletion', 'refused deletion'])(
-  'shows the town list as it is after a %s while an older read was under way',
-  async (change) => {
-    const { createAccountTown, deleteAccountTown, refreshAccount } =
-      await import('../src/services/cloudProfile');
-    const account = { id: 'account-a' };
-    townStorage.account(account);
-    configureSync({});
-    const reply = (data, status = 200) => ({
-      ok: status === 200,
-      status,
-      json: async () => data,
-    });
-    let answer,
-      towns = [{ townId: 'old', name: 'Old Town', revision: 1 }];
-    const before = towns;
-    fetch.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
-    const earlier = refreshAccount();
-    await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
-    fetch.mockImplementation(async (_url, { method, body }) => {
-      if (method === 'GET') return reply({ account, towns });
-      if (method === 'POST') {
-        const town = { ...JSON.parse(body), revision: 1, updatedAt: 10 };
-        towns = [...before, town];
-        return reply(town);
-      }
-      // A refused deletion met a newer save from another device.
-      towns = change === 'deletion' ? [] : [{ ...before[0], revision: 2 }];
-      return change === 'deletion' ? reply({ ok: true }) : reply({ error: 'It changed.' }, 409);
-    });
-    const task =
-      change === 'creation'
-        ? createAccountTown('New Town', townStorage.active().profile)
-        : deleteAccountTown(before[0], 'Old Town');
-    const settled = task.catch(() => {});
-    await vi.waitFor(() => {
-      expect(towns).not.toBe(before);
-      if (change === 'creation') expect(townStorage.records(account.id)).toHaveLength(1);
-    });
-    // The reply has been handled by the next task; only the older read is left to wait for.
-    await new Promise((resolve) => setTimeout(resolve));
-    answer(reply({ account, towns: before }));
-    await earlier;
-    await settled;
-    expect(cloud.towns).toEqual(towns);
-  },
-);
+it.each(
+  ['creation', 'deletion', 'refused deletion'].flatMap((change) => [
+    [change, 'an older read'],
+    // As before a town opens (rescueWins).
+    [change, 'an older read with a time limit', () => false],
+  ]),
+)('shows the town list as it is after a %s while %s was under way', async (change, _, late) => {
+  const { createAccountTown, deleteAccountTown, refreshAccount } =
+    await import('../src/services/cloudProfile');
+  const account = { id: 'account-a' };
+  townStorage.account(account);
+  configureSync({});
+  const reply = (data, status = 200) => ({
+    ok: status === 200,
+    status,
+    json: async () => data,
+  });
+  let answer,
+    towns = [{ townId: 'old', name: 'Old Town', revision: 1 }];
+  const before = towns;
+  fetch.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+  const earlier = refreshAccount(late);
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+  fetch.mockImplementation(async (_url, { method, body }) => {
+    if (method === 'GET') return reply({ account, towns });
+    if (method === 'POST') {
+      const town = { ...JSON.parse(body), revision: 1, updatedAt: 10 };
+      towns = [...before, town];
+      return reply(town);
+    }
+    // A refused deletion met a newer save from another device.
+    towns = change === 'deletion' ? [] : [{ ...before[0], revision: 2 }];
+    return change === 'deletion' ? reply({ ok: true }) : reply({ error: 'It changed.' }, 409);
+  });
+  const task =
+    change === 'creation'
+      ? createAccountTown('New Town', townStorage.active().profile)
+      : deleteAccountTown(before[0], 'Old Town');
+  const settled = task.catch(() => {});
+  await vi.waitFor(() => {
+    expect(towns).not.toBe(before);
+    if (change === 'creation') expect(townStorage.records(account.id)).toHaveLength(1);
+  });
+  // The reply has been handled by the next task; only the older read is left to wait for.
+  await new Promise((resolve) => setTimeout(resolve));
+  answer(reply({ account, towns: before }));
+  await earlier;
+  await settled;
+  expect(cloud.towns).toEqual(towns);
+});
 // Another tab signs in to account B and opens its town; this one has not heard of it.
 function otherTabSignsIn() {
   const town = {
