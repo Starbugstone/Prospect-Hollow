@@ -60,8 +60,8 @@
           }}
         </p>
         <div class="account-row">
-          <button :disabled="busy" @click="act(() => logout())">{{ t('Sign out') }}</button>
-          <button :disabled="busy" @click="act(() => logout(true))">
+          <button :disabled="busy" @click="act(() => signOut())">{{ t('Sign out') }}</button>
+          <button :disabled="busy" @click="act(() => signOut(true))">
             {{ t('Sign out on every device') }}
           </button>
         </div>
@@ -75,10 +75,9 @@
 </template>
 <script setup>
 import { computed, onMounted, ref } from 'vue';
-import { logout } from '../../services/cloudProfile';
 import { loadDataSummary, maskEmail } from '../../services/playerData';
 import { privacyUrl } from '../../services/appRoute';
-import { useAccountContext } from './accountContext';
+import { signOut, useAccountContext } from './accountContext';
 import { t, number, locale } from '../../i18n';
 import GameIcon from '../GameIcon.vue';
 import PublicProfile from './PublicProfile.vue';

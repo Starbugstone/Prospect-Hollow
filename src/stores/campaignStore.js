@@ -129,6 +129,11 @@ const defaults = () => ({
   settledRun: 0,
   saveWarning: '',
   readOnly: false,
+  // The town was saved by a newer version: nothing played here could be stored.
+  needsUpdate: false,
+  // The same for the cloud copy, while something keeps it from loading here. CloudRoot sets
+  // it, outside any action, so localIntegrity.js leaves it open.
+  newerInCloud: false,
   // Session only, never saved: acknowledgements that could not be stored (presentedTown).
   heldAcknowledgements: [],
   // The town they were held for: a reload of that same town (a cloud refresh) keeps them.
@@ -185,6 +190,7 @@ const load = (loaded = localProfile.load(), persistRecovered = true, opening = [
       : [];
     state.saveWarning = loaded.warning ?? '';
     state.readOnly = !!loaded.readOnly;
+    state.needsUpdate = !!loaded.newer;
     state.loadedTown = townIdentity();
     state.town = normalizeTown(saved?.town);
     state.vipReceipts = normalizeVipReceipts(saved?.vipReceipts);
@@ -387,7 +393,7 @@ export const useCampaignStore = defineStore('campaign', {
       const gemCap =
         MOONSTONE_ECONOMY.continuousGemsPerPuzzle * MOONSTONE_ECONOMY.continuousPuzzlesPerLevel;
       return Array.from({ length: LEVEL_COUNT }, (_, index) => index + 1).filter((id) => {
-        if (!this.canPlay(id, 'continuous')) return false;
+        if (!this.canReplay || !this.isUnlocked(id)) return false;
         const record = this.continuousRecords[id];
         return (
           (record?.coins ?? 0) < CONTINUOUS_COIN_CAP ||
@@ -557,6 +563,8 @@ export const useCampaignStore = defineStore('campaign', {
     },
     canPlay(id, mode = 'normal') {
       return (
+        !this.needsUpdate &&
+        !this.newerInCloud &&
         this.isUnlocked(id) &&
         (mode === 'continuous' ? this.canReplay : !this.records[id] || this.canReplay)
       );
@@ -648,6 +656,7 @@ export const useCampaignStore = defineStore('campaign', {
       }
       localProfile.load();
       next.loadedTown = townIdentity();
+      next.newerInCloud = this.newerInCloud && next.loadedTown === this.loadedTown;
       this.$patch((state) => Object.assign(state, next));
     },
     collectForgeTNT(now = Date.now()) {
@@ -784,6 +793,7 @@ export const useCampaignStore = defineStore('campaign', {
         return false;
       }
       localProfile.load();
+      next.newerInCloud = this.newerInCloud && townIdentity() === this.loadedTown;
       this.$patch((state) => Object.assign(state, next));
       return true;
     },

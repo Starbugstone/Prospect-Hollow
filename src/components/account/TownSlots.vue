@@ -203,7 +203,7 @@ import { receivedDistinctions } from '../../data/playerDistinctions';
 import { timeAgo } from '../../services/saveStatus';
 import { freshProfile } from '../../stores/campaignStore';
 import { useGameStore } from '../../stores/gameStore';
-import { useAccountContext, eraName } from './accountContext';
+import { eraName, selectAccountTown, useAccountContext } from './accountContext';
 import GameIcon from '../GameIcon.vue';
 import TownCardArt from '../TownCardArt.vue';
 import TownDeleteDialog from './TownDeleteDialog.vue';
@@ -314,7 +314,7 @@ async function switchTown(town) {
   if (game.sessionActive) return;
   await cacheTown(town);
   if (props.writable) await syncNow({ pull: false });
-  townStorage.select(town.townId, cloud.account.id);
+  selectAccountTown(town.townId);
   changed();
 }
 async function openTown(town) {

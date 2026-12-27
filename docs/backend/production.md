@@ -74,4 +74,21 @@ deployments leave the installed `control/` files in place.
 
 Use the shared controller's `disable`, `status`, `retry` and `rollback RELEASE_ID` commands with the **production** config path. While another command holds the deployment lock, each of them exits nonzero and changes nothing, so run it again once that command has finished; only the cron `poll` exits 0 when it skips. Rollback disables polling for that target. Its releases, locks, state and logs are independent of preprod. Database migrations are not reversed by code rollback; because they are [additive](hosting.md), the earlier release passes its health check on the migrated database. Rolling back also keeps the earlier release's reads correct: data it does not know never enters a table it reads. Release 1.3.0 keeps the wandering pair's finds in `hidden_finds` (migration 26) because release 1.2 reads every `helmet_finds` row as a space-helmet find. Rolled back to 1.2, the game sees only astronaut finds; wanderer finds wait in their own table and count again after the upgrade. `backend/tests/visitors.php` checks that `helmet_finds` holds no other kind. Maintain independent database backups.
 
+### Tabs left open across a release that raises the save format
+
+A tab keeps the build it was opened with. When it meets a town that a newer format saved, it opens
+that town read-only: the newer town cannot be overwritten, but up to 1.3.0 a puzzle could still be
+won there, and that win was stored nowhere, so no later release can bring it back.
+
+From 1.3.1 a tab loads the new build by itself instead. It reloads once, never during a puzzle, and
+starts no puzzle on a town it knows to be newer. If the reload brings the same build back (a
+rollback), the town stays open to look at. Before a puzzle the tab asks the cloud for a newer save,
+for at most three seconds; offline or on a slow connection the puzzle starts anyway. A win made
+before the tab knew of the newer town cannot join that town in 1.3.1. It becomes a backup on that
+device, and the newer town loads only once that backup is stored.
+
+**So 1.3.1 has to be live before a release that raises the format** (1.4.0 raises it from 5 to 7).
+Only a tab opened or reloaded since then runs it; give players a few days between both releases.
+`testing/newer-town.test.js` covers the behavior.
+
 CI runs the existing controller/readiness tests, both target installers and `tests/o2switch/branch-routing-test.php`. The routing test checks both directions with identical SHAs, rejects unrelated branches and invalid CI, and verifies successful activation stays inside the selected target's releases. Installer tests cover isolated paths/checkouts, disabled initial polling, secret/configuration preservation and rejection before any control replacement when an installer is pointed at the other target.
