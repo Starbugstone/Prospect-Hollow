@@ -1,5 +1,5 @@
 import { isPlayableCell } from './BoardTopology.js';
-import { cargoReachesExit } from './GravityFrames.js';
+import { bridged, cargoArrives } from './Starbridges.js';
 
 // Bonus gems a player can swap or double-tap on the board.
 export const BOARD_BONUSES = Object.freeze(['bomb', 'cross', 'rainbow']);
@@ -12,18 +12,19 @@ export const isAnchored = (tile) =>
 
 export const canSwapGem = (gem, tile) => !!gem && gem.type !== 'relic' && !isAnchored(tile);
 
-// Relics never match, but a board bonus may trade places with one and fire,
-// provided the relic (or floatstone) can still reach an exit from the bonus's cell.
+// Relics never match, but a board bonus may trade places with one and fire, and any gem may
+// trade with one across an open starbridge, provided the relic (or floatstone) can still
+// reach an exit from its new cell.
 export function canSwapCells(board, tiles, aIndex, bIndex, cols, rows) {
   const free = (index) => canSwapGem(board[index], tiles[index]);
   if (free(aIndex) && free(bIndex)) return true;
-  const [relic, bonus] = board[aIndex]?.type === 'relic' ? [aIndex, bIndex] : [bIndex, aIndex];
+  const [relic, other] = board[aIndex]?.type === 'relic' ? [aIndex, bIndex] : [bIndex, aIndex];
   return (
     board[relic]?.type === 'relic' &&
     !isAnchored(tiles[relic]) &&
-    BOARD_BONUSES.includes(board[bonus]?.type) &&
-    free(bonus) &&
-    cargoReachesExit(board, tiles, bonus, cols, rows, board[relic])
+    (BOARD_BONUSES.includes(board[other]?.type) || bridged(tiles, relic, other)) &&
+    free(other) &&
+    cargoArrives(board, tiles, other, cols, rows, board[relic])
   );
 }
 
@@ -47,3 +48,6 @@ export const neighborsOf = (index, cols, rows) =>
 // Orthogonal neighbours on a board `cols` wide.
 export const isAdjacent = (a, b, cols) =>
   Math.abs((a % cols) - (b % cols)) + Math.abs(Math.floor(a / cols) - Math.floor(b / cols)) === 1;
+
+// Cells whose gems the player may swap: neighbours, or the two ends of an open starbridge.
+export const canTrade = (tiles, a, b, cols) => isAdjacent(a, b, cols) || bridged(tiles, a, b);

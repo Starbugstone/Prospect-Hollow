@@ -61,7 +61,8 @@ window.getMoon=()=>app._instance.subTree.component.setupState;
         [900, 360],
         [375, 740],
       ];
-      const checkStone = fallback && ERA === 'quiet-signal';
+      const checkStone =
+        fallback && ['quiet-signal', 'starward-passage', 'returning-spring'].includes(ERA);
       if (checkStone) sizes.push([844, 360], [430, 932]);
       for (const [width, height] of sizes) {
         await page.evaluate(() => {
@@ -86,11 +87,18 @@ window.getMoon=()=>app._instance.subTree.component.setupState;
         );
         await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => done())));
         const layout = await page.locator('.town-moon-lot').evaluateAll((elements) =>
-          elements.map((el) => ({
-            id: el.dataset.moonLot,
-            box: el.getBoundingClientRect().toJSON(),
-            pin: el.classList.contains('is-pin'),
-          })),
+          elements.map((el) => {
+            const name = el.querySelector('.plot-name');
+            return {
+              id: el.dataset.moonLot,
+              box: el.getBoundingClientRect().toJSON(),
+              name: name?.textContent.trim(),
+              // A quiet "+" pin keeps its name in the page, hidden.
+              named:
+                name?.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+                name.getBoundingClientRect().width > 0,
+            };
+          }),
         );
         assert.equal(
           await page.locator('.town-moon-lot.town-map-label').count(),
@@ -99,8 +107,8 @@ window.getMoon=()=>app._instance.subTree.component.setupState;
         );
         assert.ok(layout.length > 0, 'The map shows important names');
         assert.ok(
-          layout.every((lot) => !lot.pin),
-          'Every visible name uses a pill',
+          layout.every((lot) => lot.name && lot.named),
+          'Every visible label shows its name',
         );
         assert.ok(layout.length <= (await page.evaluate(() => window.expectedCount)));
         // The finish hammer stands apart from the labels on every screen, as the valley's.
@@ -156,8 +164,11 @@ window.getMoon=()=>app._instance.subTree.component.setupState;
           firstId,
           'Keyboard opens the named lot',
         );
-        // The Moon lot list lives in the Build tab; the Moon map has no directory overlay.
-        assert.equal(await page.locator('.moon-lot-directory').count(), 0);
+        // The Moon lot list lives in the Build tab; the Moon map has no list overlay.
+        assert.equal(
+          await page.locator('#fixture :is(details,summary,ul,ol,select,dialog)').count(),
+          0,
+        );
         const detached = await page.evaluate(() => {
           const moon = window.getMoon();
           const source = moon.unavailable
@@ -233,7 +244,7 @@ window.getMoon=()=>app._instance.subTree.component.setupState;
             })
             .waitFor();
           await page.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
-          const overflow = await page.locator('.town-moon-lot:not(.is-pin)').evaluateAll((labels) =>
+          const overflow = await page.locator('.town-moon-lot').evaluateAll((labels) =>
             labels.flatMap((label) => {
               const box = label.getBoundingClientRect();
               return [...label.querySelectorAll('.plot-name, small')]

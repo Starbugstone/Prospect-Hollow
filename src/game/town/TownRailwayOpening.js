@@ -5,10 +5,14 @@ import { buildMineHillside } from './TownMineHillside';
 import { groundHeight, landscapeColor } from './TownLandscape';
 import { PLOTS, RAIL_EDGE } from './TownLayout';
 import { clamp01, smooth01 } from './TownMath';
+import { buildEffect } from './TownEffect';
 
 export class TownRailwayOpening {
   constructor(d) {
     this.d = d;
+    buildEffect(this, () => this.build(d));
+  }
+  build(d) {
     this.root = d.group(d.scene);
     this.root.name = 'Railway opening construction';
     const temporary = Object.create(d);
@@ -134,10 +138,11 @@ export class TownRailwayOpening {
       if (group) group.userData.activation = 'completed';
     }
     const start = RAIL_EDGE.from[0] - 7;
-    d.trainTimeOffset =
-      (this.journey.x - start) / 4 + (this.journey.x >= -16 ? 9 : 0) - 25 - d.elapsed;
+    if (this.journey)
+      d.trainTimeOffset =
+        (this.journey.x - start) / 4 + (this.journey.x >= -16 ? 9 : 0) - 25 - d.elapsed;
     d.railwayOpening = null;
-    this.actors.dispose();
+    this.actors?.dispose();
     d.clearGroup(this.root);
   }
 }

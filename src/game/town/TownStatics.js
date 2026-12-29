@@ -30,16 +30,20 @@ export class TownStatics {
   }
   // Roots are immutable prepared models at fixed world transforms. A changed
   // plot/scenery root gets a new identity; retain every other GPU buffer.
-  sync(roots) {
-    finishWork(this.syncWork(roots));
+  // `ready` holds batches built ahead with `prepare`, by root; used ones are taken from it.
+  sync(roots, ready) {
+    finishWork(this.syncWork(roots, ready));
   }
   // Prepare missing batches one source mesh per step; commit them in one step, so an
   // interrupted frame never shows a root hidden from the cache without its batch.
-  *syncWork(roots) {
+  *syncWork(roots, ready) {
     const prepared = new Map();
     try {
-      for (const root of roots)
-        if (!this.batches.has(root)) prepared.set(root, yield* this.prepare([root]));
+      for (const root of roots) {
+        if (this.batches.has(root)) continue;
+        prepared.set(root, ready?.get(root) ?? (yield* this.prepare([root])));
+        ready?.delete(root);
+      }
       this.commit(roots, prepared);
     } finally {
       for (const batch of prepared.values()) disposeBatch(batch);
@@ -164,7 +168,13 @@ export class TownStatics {
       // Merged copies: each batch owns its sign geometry, pieces keep their own.
       const merged = new Map();
       for (const [key, parts] of signs) merged.set(key, mergeGeometries(parts, false));
-      const merge = (list) => (list.length ? mergeGeometries(list, false) : null);
+      // Measured here, in a preparation step, instead of during the first draw's culling.
+      const merge = (list) => {
+        if (!list.length) return null;
+        const geometry = mergeGeometries(list, false);
+        geometry.computeBoundingSphere();
+        return geometry;
+      };
       return {
         geometry: merge(geometries),
         shadowless: merge(shadowless),
@@ -259,7 +269,7 @@ function colored(geometry, color) {
   geometry.dispose();
   return indexed;
 }
-function disposeBatch(batch) {
+export function disposeBatch(batch) {
   batch?.geometry?.dispose();
   batch?.shadowless?.dispose();
   batch?.signs?.forEach((geometry) => geometry.dispose());
@@ -294,6 +304,10 @@ function hideSources(owner, sources) {
     hidden.visible = false;
     owner.add(hidden);
     hidden.updateMatrixWorld(true);
+    // Nothing under here moves or is drawn, yet three would visit every source on each
+    // frame's matrix update: thousands of nodes in a grown town (issue #54). Their world
+    // matrices are set as they move in (`attach`) and stay right with their frozen root.
+    hidden.updateMatrixWorld = () => {};
     owner.userData.batchedSources = hidden;
   }
   for (const object of sources) if (object.parent !== hidden) hidden.attach(object);

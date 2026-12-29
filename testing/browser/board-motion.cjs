@@ -97,7 +97,9 @@ async function playMoves({ moves, frame }) {
           .filter(([, sprite]) => sprite.visible)
           .map(([id, sprite]) => {
             const [x, y] = [sprite.x / animator.cellSize, sprite.y / animator.cellSize];
-            return [id, x, y, sprite.alpha, !!sprite.__float, held(x, y)];
+            // A gem crossing a starbridge flies above the board until it lands.
+            const above = !!sprite.__float || sprite.parentContainer === animator.fxLayer;
+            return [id, x, y, sprite.alpha, above, held(x, y)];
           }),
       );
     sample();
@@ -118,7 +120,8 @@ async function playMoves({ moves, frame }) {
 
 // Gems drawn on top of each other. The swapped pair crosses on purpose; a fading
 // gem is on its way out; gems sink past a rising floatstone, which is drawn in front;
-// gravity lets gems fall past a chained gem, so a moving gem may cross a held one.
+// a gem crossing a starbridge flies over the ones below; gravity lets gems fall past a
+// chained gem, so a moving gem may cross a held one.
 function overlaps({ swapped, frames }) {
   const found = [];
   frames.forEach((gems, frame) => {

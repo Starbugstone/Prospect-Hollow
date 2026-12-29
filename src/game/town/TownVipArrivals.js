@@ -1,5 +1,6 @@
 import { beginItinerary } from './TownItineraries';
 import { prepareActorWalk } from './TownNavigation';
+import { finishWork } from '../PresentationWork';
 import { villagerIdentity } from '../../data/villagers';
 import { guestVipIdentity } from '../../data/guestVip';
 import { PerspectiveCamera, Vector3, Vector4 } from 'three';
@@ -26,8 +27,15 @@ export class TownVipArrivals {
     this.focus = new Vector3();
   }
   attach(town) {
-    this.actors = [];
+    finishWork(this.attachSteps(town));
+  }
+  // One visitor per step: each plans a whole street walk. Between steps `actors` still holds
+  // everyone from before, so another rebuild keeps a visitor who is out walking.
+  *attachSteps(town) {
+    const arrivals = [];
+    this.actors = this.actors.filter(({ source }) => source !== GUEST);
     this.attachGuest(town);
+    yield;
     for (const id of visitorPopulation(town) > 0 ? VISITOR_TRANSPORTS : []) {
       if (!town.buildings[id]) continue;
       const retained = this.d.retainedVipActors?.get(id);
@@ -35,7 +43,8 @@ export class TownVipArrivals {
         this.d.retainedVipActors.delete(id);
         this.d.world.add(retained.root);
         prepareActorWalk(this.d, retained);
-        this.actors.push(retained);
+        arrivals.push(retained);
+        yield;
         continue;
       }
       const [x, z] = PLOTS[id];
@@ -64,9 +73,12 @@ export class TownVipArrivals {
       actor.root.name = 'Arriving VIP visitor';
       actor.root.visible = false;
       this.actors.push(actor);
+      arrivals.push(actor);
+      yield;
     }
     for (const actor of this.d.retainedVipActors?.values() ?? []) this.d.clearGroup(actor.root);
     this.d.retainedVipActors?.clear();
+    this.actors = [...(this.guest ? [this.guest.actor] : []), ...arrivals];
     if (this.active && !this.actors.includes(this.active.actor)) this.active = null;
   }
   // A guest already walking keeps touring through rebuilds, including the one caused by

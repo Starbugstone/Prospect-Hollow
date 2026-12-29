@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { createTownStorage } from '../src/services/townStorage';
+import { SAVE_SCHEMA_VERSION } from '../src/data/saveFormat';
 import { backgroundJson } from '../src/services/backgroundJson';
 afterEach(() => vi.restoreAllMocks());
 function setup() {
@@ -54,7 +55,7 @@ it('leaves a newer cloud-town save unchanged if it appears during a background w
     )
     .mockImplementation(stringify);
   const update = towns.mutateAsync(id, 'owner', (record) => {
-    record.profile = { schemaVersion: 5, town: { coins: 50 } };
+    record.profile = { schemaVersion: SAVE_SCHEMA_VERSION, town: { coins: 50 } };
   });
   await vi.waitFor(() => expect(resume).toBeTypeOf('function'));
   const newer = JSON.stringify({

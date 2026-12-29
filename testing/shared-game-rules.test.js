@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildSaveRules } from '../scripts/save-rules.js';
-import { CHAPTERS } from '../src/data/campaign';
+import { CHAPTERS, LEVEL_COUNT } from '../src/data/campaign';
 import { ERAS, ERA_BY_ID, FRONTIER_ERA, eraEvolution } from '../src/data/eras';
 import { defineEra } from '../src/data/eraDefinitions';
 import { isMajorCityBuilding } from '../src/data/city';
@@ -56,12 +56,23 @@ const settledTown = (era) => ({
 
 describe('save formats', () => {
   it('writes the newest supported format and exports the same list to the server', () => {
-    expect(SUPPORTED_SAVE_SCHEMAS).toEqual([2, 3, 4, 5]);
+    expect(SUPPORTED_SAVE_SCHEMAS).toEqual([2, 3, 4, 5, 6, 7]);
     expect(SUPPORTED_SAVE_SCHEMAS.at(-1)).toBe(SAVE_SCHEMA_VERSION);
     expect(freshProfile().schemaVersion).toBe(SAVE_SCHEMA_VERSION);
     const rules = buildSaveRules();
     expect(rules.supportedSchemaVersions).toEqual(SUPPORTED_SAVE_SCHEMAS);
     expect(rules.profileSchemaVersion).toBe(SAVE_SCHEMA_VERSION);
+  });
+
+  it('raises the format with content an older client would misread', () => {
+    // New levels or eras fail here. Raise SAVE_SCHEMA_VERSION (src/data/saveFormat.js) in the
+    // same release, then update this line: an older client opens the newer save read-only
+    // instead of paying its chests wrongly, dropping its board or folding its town back.
+    expect({ schema: SAVE_SCHEMA_VERSION, levels: LEVEL_COUNT, eras: ERAS.length }).toEqual({
+      schema: 7,
+      levels: 690,
+      eras: 19,
+    });
   });
 
   it('accepts only whole numbers JSON keeps exactly', () => {
@@ -95,6 +106,8 @@ describe('new building prices', () => {
     'twin-hollows': [31500, 35250, 39000],
     'hollow-rising': [33750, 37500, 41250],
     'quiet-signal': [36000, 39750, 43500],
+    'starward-passage': [38250, 42000, 45750],
+    'returning-spring': [40500, 44250, 48000],
   };
 
   it('prices every plot an era introduces from that era alone, landmarks with their premium', () => {

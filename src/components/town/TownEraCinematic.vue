@@ -171,7 +171,7 @@ watch(
   text-shadow: 0 2px 14px #15242c;
 }
 .era-working .era-caption {
-  bottom: 10vh;
+  bottom: max(10vh, env(safe-area-inset-bottom));
 }
 .era-working .era-caption h1 {
   font-size: clamp(28px, 3vw, 44px);

@@ -11,10 +11,12 @@ import { BonusActivator } from '../../game/engine/BonusActivator';
 import { HintEngine } from '../../game/engine/HintEngine';
 import { blastLog } from '../../game/engine/LensBeams';
 import { applyBonuses, detectBonusFromMatches } from '../../game/engine/MatchPatterns';
+import { bridged } from '../../game/engine/Starbridges';
 import {
   BOARD_BONUSES,
   canSwapCells,
   canSwapGem,
+  canTrade,
   isAnchored,
   isAdjacent,
 } from '../../game/engine/TileRules';
@@ -95,7 +97,7 @@ export function cancelHint(store, clearVisual = false) {
 }
 
 export function computeHintMove(store) {
-  if (!store.sessionActive || store.inputPaused || store.levelCleared || store.activeBonusMode)
+  if (!store.sessionActive || store.inputBlocked || store.levelCleared || store.activeBonusMode)
     return;
   if (store.animationInProgress) {
     store.scheduleHint();
@@ -114,7 +116,7 @@ export function computeHintMove(store) {
 export async function resolveBonusClick(store, index) {
   if (
     !store.sessionActive ||
-    store.inputPaused ||
+    store.inputBlocked ||
     !store.activeBonusMode ||
     store.levelCleared ||
     !isPlayableCell(tilesOf(store)[index])
@@ -136,7 +138,7 @@ export async function resolveBonusClick(store, index) {
 }
 
 export async function activatePower(store, bonusName, index, consume = false) {
-  if (!store.sessionActive || store.inputPaused || store.animationInProgress || store.levelCleared)
+  if (!store.sessionActive || store.inputBlocked || store.animationInProgress || store.levelCleared)
     return false;
   const rescue = bonusName === 'recovery_sweep';
   if (!rescue && !isPlayableCell(tilesOf(store)[index])) return false;
@@ -242,7 +244,7 @@ export function previewPowerEffect(store, index) {
 const recovering = new WeakMap();
 
 export function processQueuedInput(store) {
-  if (store.animationInProgress || store.inputPaused || !store.sessionActive || store.levelCleared)
+  if (store.animationInProgress || store.inputBlocked || !store.sessionActive || store.levelCleared)
     return;
   // Queued input waits for the recovery to finish, so it never plays on a dead board.
   if (recovering.has(toRaw(store.$state))) return;
@@ -267,7 +269,7 @@ export function processQueuedInput(store) {
 }
 
 export function activateOneTimeBonus(store, bonusName, { consume = false } = {}) {
-  if (!store.sessionActive || store.inputPaused || store.animationInProgress || store.levelCleared)
+  if (!store.sessionActive || store.inputBlocked || store.animationInProgress || store.levelCleared)
     return false;
   store.clearBonusPreview(true);
   const { boardCols: cols, boardRows: rows } = store;
@@ -302,7 +304,7 @@ function oneTimeOrigin(store, bonusName, cols, rows) {
 
 export async function resolveSwap(store, aIndex, bIndex, { activateInPlace = false } = {}) {
   const session = store.sessionVersion;
-  if (!store.sessionActive || store.inputPaused || store.levelCleared) return false;
+  if (!store.sessionActive || store.inputBlocked || store.levelCleared) return false;
   store.cancelHint(true);
   store.clearBonusPreview(true);
   if (store.animationInProgress) return store.queueSwap(aIndex, bIndex);
@@ -366,6 +368,8 @@ export async function settleMove(store, boardUpdated) {
 // A swap that makes no match bounces back; the board and move count stay unchanged.
 export async function rejectSwap(store, aIndex, bIndex, session) {
   const animator = store.renderer?.animator;
+  if (bridged(tilesOf(store), aIndex, bIndex))
+    animator?.bridges?.refuse(aIndex, bIndex, boardOf(store));
   if (animator && isAdjacent(aIndex, bIndex, store.boardCols)) {
     store.animationInProgress = true;
     try {
@@ -396,7 +400,7 @@ export function queueSwap(store, aIndex, bIndex) {
     bIndex < 0 ||
     aIndex >= snapshot.length ||
     bIndex >= snapshot.length ||
-    !isAdjacent(aIndex, bIndex, store.boardCols)
+    !canTrade(tilesOf(store), aIndex, bIndex, store.boardCols)
   )
     return false;
   // Bind input to visible pieces, never the not-yet-shown final cascade board.

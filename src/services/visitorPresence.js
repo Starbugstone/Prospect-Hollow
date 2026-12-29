@@ -65,7 +65,7 @@ export function createVisitorPresence({
       visit.failures++;
       changed(false);
       failed(error);
-      if ([401, 403, 404, 422].includes(error.status)) {
+      if ([401, 403, 404, 409, 422].includes(error.status)) {
         depart();
         return;
       }

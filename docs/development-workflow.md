@@ -61,8 +61,18 @@ and persisted state where the change affects saving. Use synthetic accounts and
 isolated test state. Record blocked journeys as blocked.
 
 Run all local checks in Docker using the commands in [AGENTS.md](../AGENTS.md).
+While iterating, run the changed test files and `npm run test:quick`, which leaves out
+the files listed as `HEAVY_TESTS` in `vite.config.js` (`npm run test:heavy` runs only
+those). Before handing over, run `npm test` or `npm run verify`: both run every file, as
+CI does.
+
+`Math.random` gets a new seed on every test run, and a failing test prints it. To repeat
+the failure, run that whole test file with `-e TEST_SEED=<seed>` added to `docker run`.
+
 For level, star-target, scoring or bonus changes, run `npm run test:levels` as
-required there; ordinary `npm test` and CI skip these slow simulations. The
+required there; ordinary `npm test` and CI skip these slow simulations. A hint, engine or scoring
+change that alters play also fails `testing/level-play.test.js`; renew its record with
+`npm run record:level-play`, which runs those simulations first. The
 [campaign simulator](../testing/helpers/campaignSimulation.js) already seeds its
 random source. Retain seeds and report completion, reshuffles, scoring and
 diagnostic-budget failures. A headless agent helps calibrate difficulty but does
@@ -116,6 +126,15 @@ collection is the problem, and it needs that evidence first.
 production build. It limits game chunks, gives libraries separate ceilings, checks their
 startup loading, rejects static mesh-catalog imports and limits the gzipped first
 download. Raise a ceiling on purpose, with the new baseline in the performance log.
+The chest opening and results download with the board instead, before play starts; the prize
+pictures follow, and the board does not wait for them. After a connection lost during that
+download the mine asks for a reload, or after two minutes when the connection only hangs.
+The gate also rejects a stylesheet that the board or the results share with another view
+loaded on demand: Vite counts a failed stylesheet as loaded the next time, so the second
+view would open without it.
+[testing/browser/results-with-board.cjs](../testing/browser/results-with-board.cjs) plays one
+puzzle (level 37) on a production build. For the tested puzzle, a win then fetches no script,
+style, font or picture; other levels were not measured.
 
 Report the result, relevant checks actually run, and any verification limits.
 Follow the existing branch and delivery rules in AGENTS.md.

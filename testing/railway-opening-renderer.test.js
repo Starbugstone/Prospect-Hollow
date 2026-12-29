@@ -81,7 +81,7 @@ it('stages the saved railway visually, then cleans up and restores the camera on
     d.setPresentation({ id: 'unsupported' });
     expect(d.presentation).toBeNull();
   } finally {
-    d.presentation?.dispose(false);
+    d.presentation?.dispose();
     d.actorRenderer.dispose();
     d.buildingRenderer.dispose();
     d.upgradeGlow.dispose();

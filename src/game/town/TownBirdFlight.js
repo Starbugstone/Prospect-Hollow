@@ -1,3 +1,5 @@
+import { finishWork } from '../PresentationWork';
+
 const mix = (a, b, t) => a.map((v, n) => v + (b[n] - v) * t);
 const length = (a, b) => Math.hypot(...a.map((v, n) => b[n] - v));
 
@@ -35,6 +37,10 @@ function approach(point, x, z, span, ceiling) {
 // Baked with the habitat, never in the animation loop. Each direction keeps
 // its widest safe arc; confined perches can use a tighter departure.
 export function prepareBirdApproaches(space, point, radius) {
+  return finishWork(birdApproachSteps(space, point, radius));
+}
+// The same arcs in resumable steps, one per direction.
+export function* birdApproachSteps(space, point, radius) {
   const curves = [];
   const reach = Math.max(5, Math.min(10, (space.ceiling - point[1]) * 0.75));
   for (let n = 0; n < 8; n++) {
@@ -45,6 +51,7 @@ export function prepareBirdApproaches(space, point, radius) {
       curves.push(curve);
       break;
     }
+    yield;
   }
   // An open-sky habitat always permits this last-resort escape from a narrow gap.
   return curves.length ? curves : [approach(point, 0, 0, 0, space.ceiling)];

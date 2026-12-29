@@ -282,7 +282,8 @@ It is presentation and history, not money. `normalizeHonours` bounds every value
 unknown future honour IDs without displaying them. `mergeHonours` unions earned entries (earliest
 date wins, `seen` and `announced` kept) and takes the larger of each count, never the sum, so
 retries, two tabs, restores and cloud pulls cannot double-count. The server adds a server-owned
-`verified` list to its stored copy and, for tracked towns, stores its own counters.
+`verified` list to its stored copy and, for tracked towns, stores its own counters. The game
+drops that list on load, so `progressKey` ignores it: opening a downloaded town is not progress.
 
 `honours` is a protected campaign field (`src/services/localIntegrity.js`): console edits are
 ignored, and it changes only through loading, `save()`, `recordVictory`, `collectForgeTNT`,
@@ -300,8 +301,10 @@ merge: the run tally travels in the puzzle snapshot.
 
 - **Collection** (`HonourCollection.vue` and its parts): Mine, Town and Friends tabs, earned
   families first. Every card shows its family's rank track with the metal names and a
-  "Silver · 2 of 3" label, the frame of the highest earned metal (grey while locked), progress to
+  "Silver · 2 of 3" label (ranks earned; a skipped one is not counted), the frame of the highest earned metal (grey while locked), progress to
   the next rank and a "New rank" marker when an update added a rank the player has not looked at.
+  Ranks that measure different things can be earned out of order (300 fusions before all six
+  kinds); once the top rank is held, the card names the one still open.
   The detail is a ladder of every rank with its requirement, earned date and evidence, plus links
   to the museum, supplies, blacksmith, sharing or town directory.
 - **Popup** (`HonourToast.vue`, `useHonourAnnouncements.js`): "{name} · {metal}" with the metal
@@ -310,7 +313,9 @@ merge: the run tally travels in the puzzle snapshot.
   own village. The device preference `honourNotices` is Full, Quiet or Off; honours unlock in
   every mode.
 - **Showcase and visitors**: three ordered slots of family IDs, so a later rank upgrades the slot;
-  visitors see each family's best published rank with its metal.
+  visitors see each family's best published rank with its metal. A device on an older version
+  cannot show a family added since; editing the showcase there keeps it in place while a slot is
+  free (`keepUnknownShowcase`).
 - **Museum**: the Replay mode's "For an honour" filter offers the next rank of each level-linked
   family (stars, score, mine elements), with tags such as "◆ Lamplighter · 2 lanterns".
 
@@ -344,12 +349,15 @@ Screenshots (a seeded mid-campaign town in the dev build, 2026-10-05):
 - Every hidden find (`src/data/hiddenFinds.js`) needs a `found` measure or a `NON_FIND_HONOURS`
   decision.
 - Every rank must match `testing/fixtures/shipped-honour-ranks.json`.
+- The game and the server must read the same value for every rank.
+  `testing/honour-measure-parity.test.js` writes the game's readings of a few saved states to
+  `backend/tests/fixtures/honour-measures.json` (refresh with `npm run export:all`) and
+  `backend/tests/honours.php` compares its own; a new measure kind needs a state there.
 
 To add a rank: append it to its family with the next metal, set `since` to a raised
 `HONOURS_VERSION` (existing saves then catch up once and show it as a new rank), add it to the
 shipped-ranks record, calibrate it with the simulator and record the evidence here. Then
-regenerate `node scripts/export-honour-levels.mjs` (after level changes), `npm run
-export:save-rules` and `node scripts/export-public-content.mjs`, all in Docker. Never edit,
+run `npm run export:all` in Docker, which renews every generated catalog and fixture. Never edit,
 remove or reorder a shipped rank; changing one needs a raised requirement version and the
 user's approval, and earned honours keep the version they were earned under.
 
@@ -439,7 +447,7 @@ remembered per account on the device (`prospect-distinctions-announced-v1`,
 
 Add an entry to `PLAYER_DISTINCTIONS` in `src/data/playerDistinctions.js` (ID `player-…`, kind,
 name, description, art and palette, with French text), record it in
-`testing/fixtures/shipped-player-distinctions.json`, then run `node scripts/export-public-content.mjs`
+`testing/fixtures/shipped-player-distinctions.json`, then run `npm run export:all`
 so the server knows it. Grant an event with the admin command. A shipped ID is never reused,
 renamed or removed. A new time unit is a server `STEPS` entry plus its labels and accepted unit
 in the game (`TENURE_UNITS`, `TENURE_TEXT`).
@@ -930,7 +938,8 @@ Moon's purchase) and verifies all four ranks from the server's own replay.
 every 1.3.0 commission. Bronze and silver keep their shipped two-site list, so two quirks follow,
 both accepted rather than changing shipped ranks: a player who sponsors only Moon commissions
 first earns no bronze until the Conservatory or the Commons, and a player with three commissions
-but not both shipped ones holds gold without silver. Silver arrives with the missing one.
+but not both shipped ones holds gold without silver. Silver arrives with the missing one. The text
+of both ranks therefore names the pair (requirement, popup and progress).
 
 Considered and rejected: a new Commissioner family for the later sites (one ladder is clearer,
 and Commissioner already reads "{goal} commissions sponsored"), and a rank per settlement
@@ -954,3 +963,68 @@ mining. The model buys every required Moon building first, so in it the Moon com
 with the last New Hollow Rising buildings and all five first stages fall in the endgame; a player
 who prefers a commission to the next building reaches gold sooner. Continuous visits change
 nothing, as before, because a stage is paid in mine coins.
+
+## Levels 607–690 (2026-12-26)
+
+`HONOURS_VERSION` rises from 9 to 10. Shipped goals are unchanged. Everything below has `since: 10`, so
+an existing save catches up once and shows the new ranks as new.
+
+- **Starway Prospector** (`level`): levels 618, 654 and 690, the finales of chapters 103, 109 and 115. Far Seam Prospector stays as shipped; a new family gives this pack three steps.
+- **Starlight, the metal after diamond.** The generation 8 record expected this pack to need it:
+  Ore Merchant and Gate Breaker already had diamonds. Its frame is an eight-pointed star in
+  violet, so shape as well as color tells it from the others. A later owner decision can rename it
+  or redraw it (`METAL_LABELS`, `PALETTES`) without touching a saved rank ID before release.
+- **Gem and mine families** are re-measured on the generated level element index. A family
+  whose top rank had fallen to 1.2 campaigns or less gains one at about 1.45:
+
+| Family                  | Pieces per campaign | Old top (campaigns) | New rank         |
+| ----------------------- | ------------------: | ------------------: | ---------------- |
+| Relic Keeper            |                 573 |          650 (1.13) | Starlight 840    |
+| Lamplighter             |                 247 |          275 (1.11) | Starlight 350    |
+| Ore Merchant            |                 367 |          340 (0.93) | Starlight 540    |
+| Core Engineer           |                 162 |          190 (1.17) | Starlight 235    |
+| Gate Breaker            |                 284 |          300 (1.06) | Starlight 410    |
+| Twin Tracer             |                  41 |           15 (0.37) | Diamond 60       |
+| Crossgrain Mender       |                  71 |           50 (0.70) | Diamond 105      |
+| Crystal Harmonist       |                  68 |           45 (0.66) | Diamond 100      |
+| Ruby, Sapphire, Emerald |     36,200 (common) |       40,000 (1.10) | Starlight 55,000 |
+| Peridot Laureate        |              12,000 |        9,000 (0.75) | Diamond 18,000   |
+| Starmetal Laureate      |              10,300 |        7,800 (0.76) | Diamond 15,500   |
+
+Starbridges get no family: like portals they are tools, charged but never consumed
+(`NON_MASTERY_ELEMENTS`). Trail Surveyor (75 of 57, 1.32), Topaz (1.20), Amethyst (1.37) and Moonstone (1.29) keep their tops.
+Gems per campaign add the 546-level figures above, six seeds of levels 547–606 and thirty of
+607–690. They are estimates from normal play; continuous play counts too and shortens them.
+
+## The Starward Passage and The Returning Spring: generation 11 (2026-12-26)
+
+`HONOURS_VERSION` rises from 10 to 11. Shipped goals are unchanged and everything below has
+`since: 11`, so an existing save catches up once.
+
+| Content                                      | Decision                                                                |
+| -------------------------------------------- | ----------------------------------------------------------------------- |
+| Departure Sound, seven buildings             | **Passage Builder**: 1 / 9 / 18 of 21 levels                            |
+| Glasswater Vale, eight buildings             | **Keeper of Spring**: 1 / 12 / 21 of 24 levels                          |
+| Mariners' Reach and the Garden of Departures | **Two Horizons**: sponsor one, then both                                |
+| Both eras as era milestones                  | `NON_MILESTONE_ERAS`: Through the Ages still ends on Two Towns, One Sky |
+| The three milestone scenes                   | No honour: they mark a building level the families already count        |
+
+Each family reads a fixed list, so a later building never changes it. Gold in both building
+families is what the required buildings alone earn: 18 without the Kite Observatory, 21 without
+the Firefly Walk. Two Horizons counts a site once its first stage is paid, as Landmark Patron
+does; that family's own list shipped fixed, so these sites never join it.
+
+**Calibration.** `measure-campaign.mjs` over 690 levels × seeds 1–3, normal and continuous, then
+`measure-honours.mjs` to 2,760 normal puzzles. Median run at which each rank is earned, with the
+range over the seeds; numbers above 690 are replays from level 1.
+
+| Family           | Goals B / S / G        | Normal only                                   | +1 or +3 continuous visits / level |
+| ---------------- | ---------------------- | --------------------------------------------- | ---------------------------------- |
+| Passage Builder  | 1 / 9 / 18             | 863 (825–866) / 881 (849–884) / 904 (871–906) | 862 / 880 / 903                    |
+| Keeper of Spring | 1 / 12 / 21            | 917 (888–917) / 937 (911–937) / 955 (927–957) | 916 / 936 / 955                    |
+| Two Horizons     | 1 / 2                  | 861 (822–863) / 916 (885–916)                 | 860 / 915                          |
+| Starway          | Levels 618 / 654 / 690 | 618 / 654 / 690                               | the same                           |
+
+Every new rank is reached in all three seeds and patterns, in the order the story tells it. This
+model replays the cheap first levels, so its dates are late: replaying the last chapter instead
+completes the whole town at run 723 ([economy balance](economy-balance.md#690-levels-and-19-eras-2026-12-26)).

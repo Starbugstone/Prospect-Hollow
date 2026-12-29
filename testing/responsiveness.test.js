@@ -39,7 +39,8 @@ it('generates settled chapter palettes with plenty of legal opening moves', () =
     }
     expect(moves).toBeGreaterThanOrEqual(level.id <= 12 ? 6 : 3);
   }
-});
+  // Every level of the campaign needs headroom on slower Docker workers.
+}, 30000);
 
 it('finds hints without random refills or board mutation and excludes frozen swaps', () => {
   const level = generateLevelConfigs()[0];
@@ -116,7 +117,7 @@ describe('responsive pointer input', () => {
     input.handlePointerDown({ id: 0, x: 30, y: 30 });
     input.handlePointerMove({ id: 1, x: 120, y: 30 });
     input.handlePointerMove({ id: 0, x: 35, y: 32 });
-    store.inputPaused = true;
+    store.inputBlocked = true;
     input.handlePointerMove({ id: 0, x: 120, y: 30 });
     expect(store.resolveSwap).not.toHaveBeenCalled();
   });

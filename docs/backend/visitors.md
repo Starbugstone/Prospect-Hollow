@@ -127,8 +127,8 @@ The API contract is in [openapi.yaml](openapi.yaml):
 
 - `GET /api/v1/account/profile`: public profile and owned town choices; signed
   out returns a null profile and no towns.
-- `PATCH /api/v1/account/profile`: save `displayName`, `visitingTownId` and optional
-  `anonymousVisits`. A private visit records neither the public name nor the home town's
+- `PATCH /api/v1/account/profile`: save `displayName`, `visitingTownId` or
+  `anonymousVisits`; a choice that is not sent keeps its value. A private visit records neither the public name nor the home town's
   name, so the guestbook shows a plain visitor without a return link; the home town is
   still stored so the visit counts for the visitor's `townsVisited`.
 - `POST /api/v1/villages/{publicId}/presence`: join or renew using `token`,

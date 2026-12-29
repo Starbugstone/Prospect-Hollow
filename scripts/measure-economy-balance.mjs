@@ -310,7 +310,7 @@ try {
         horizon: HORIZON,
       });
       process.stderr.write(
-        `seed ${seed} ${pattern.id}: Twin ${eras['twin-hollows']}, Rising ${eras['hollow-rising']}, Signal ${eras['quiet-signal']}, town ${townComplete}, monuments ${bothComplete}\n`,
+        `seed ${seed} ${pattern.id}: Twin ${eras['twin-hollows']}, Rising ${eras['hollow-rising']}, Signal ${eras['quiet-signal']}, Passage ${eras['starward-passage']}, Spring ${eras['returning-spring']}, town ${townComplete}, monuments ${bothComplete}\n`,
       );
     }
   }

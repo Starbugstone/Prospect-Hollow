@@ -56,13 +56,6 @@
           ></span>
           <b>{{ projectGoal.done }}/{{ projectGoal.total }}</b>
         </button>
-        <p
-          v-if="(campaign.saveWarning || campaign.inventoryNotice) && !playingRaid"
-          role="status"
-          class="town-map-notice"
-        >
-          {{ t(campaign.saveWarning || campaign.inventoryNotice) }}
-        </p>
         <div v-if="playingRaid" class="town-raid-banner" role="status" aria-live="polite">
           <span class="town-kicker"
             >{{ t(eventHeading(playingRaid))
@@ -71,7 +64,11 @@
             ></span
           >
           <strong>{{ t(raidPhase) }}</strong>
-          <TownDefenseStatus class="raid-visual-status" :town="town" @select="inspectBuilding" />
+          <TownDefenseStatus
+            class="raid-visual-status"
+            :town="eventTown"
+            @select="inspectBuilding"
+          />
           <p>
             {{
               t(
@@ -86,7 +83,10 @@
           <p v-if="playingRaid.bellRung" class="town-bell-feedback">
             {{ t('Bell rung · remaining loss: {coins} coins', { coins: playingRaid.loss }) }}
           </p>
-          <div v-if="readyRaidDefenses.length || canRingTownBell(town)" class="town-raid-defenses">
+          <div
+            v-if="readyRaidDefenses.length || canRingTownBell(eventTown)"
+            class="town-raid-defenses"
+          >
             <button
               v-for="id in readyRaidDefenses"
               :key="id"
@@ -95,7 +95,7 @@
             >
               {{ t('Finish {building}', { building: t(BUILDING_BY_ID[id].shortName) }) }}
             </button>
-            <button v-if="canRingTownBell(town)" class="town-secondary" @click="ringBell">
+            <button v-if="canRingTownBell(eventTown)" class="town-secondary" @click="ringBell">
               <TownIcon name="bell" />{{ t('Ring town bell · halve the loss') }}
             </button>
           </div>
@@ -113,9 +113,16 @@
             </button>
           </div>
         </div>
-        <!-- The foot of the map on a phone: the waiting-event notice above the commission pill,
-             stacked so neither covers the other. Elsewhere each keeps its own place. -->
+        <!-- The foot of the map on a phone: the save warning, the waiting-event notice and the
+             commission pill, stacked so none covers another. Elsewhere each keeps its own place. -->
         <div class="town-map-foot">
+          <p
+            v-if="(campaign.saveWarning || campaign.inventoryNotice) && !playingRaid"
+            role="status"
+            class="town-map-notice"
+          >
+            {{ t(campaign.saveWarning || campaign.inventoryNotice) }}
+          </p>
           <TownSettlementNotice
             v-if="active && waitingEvent"
             :key="waitingEvent.key"
@@ -151,6 +158,7 @@
           :builder-hammers="campaign.builderHammers"
           :selected="dialogMode === 'monument' ? monumentSite : selected"
           :coach-plot="coaching ? tutorial.target.plot : null"
+          :coach-bubble="coachBubble"
           :reduced-motion="settings.reducedMotion"
           :paused="
             !active ||
@@ -360,6 +368,26 @@
           </section>
         </div>
         <section
+          v-if="greatDays.length"
+          class="town-story-letters town-great-days"
+          aria-labelledby="town-great-days-heading"
+        >
+          <h2 id="town-great-days-heading">{{ t('Great days of New Hollow') }}</h2>
+          <ul>
+            <li v-for="scene in greatDays" :key="scene.id">
+              <p>{{ t(scene.title) }}</p>
+              <button
+                class="town-secondary"
+                :aria-label="t('Watch again: {scene}', { scene: t(scene.title) })"
+                :disabled="!!playingRaid"
+                @click="replayGreatDay(scene)"
+              >
+                {{ t('Watch again') }}
+              </button>
+            </li>
+          </ul>
+        </section>
+        <section
           v-if="valleyLetters.length"
           class="town-story-letters"
           aria-labelledby="town-valley-letters-heading"
@@ -392,7 +420,7 @@
         </p>
         <TownNextStep
           class="town-build-next"
-          :town="town"
+          :town="eventTown"
           :hammers="campaign.builderHammers"
           @select="selectBuilding"
           @inspect="inspectBuilding"
@@ -564,7 +592,7 @@
       />
       <TownMoreMenu
         v-else-if="dialogMode === 'more'"
-        :can-replay="campaign.canReplay"
+        :can-replay="campaign.hasMuseum"
         :shared-towns="!!cloudAccount?.signedIn.value"
         :muted="muted"
         :honours="honourMenu"
@@ -582,7 +610,7 @@
         v-else
         :key="selected"
         :id="selected"
-        :town="town"
+        :town="eventTown"
         :hammers="campaign.builderHammers"
         :bonus-limit="campaign.bonusLimit"
         :powers="campaign.powers"
@@ -611,6 +639,7 @@
     />
     <TownCoach
       v-if="coaching"
+      ref="coach"
       :step="tutorial"
       :card="dialogMode === 'building' ? selected : ''"
       :sheet-open="!!dialogMode"
@@ -692,6 +721,7 @@ import TownSettlementNotice from './TownSettlementNotice.vue';
 import {
   acknowledgementKey,
   eraSettlement,
+  eventSettlement,
   placeSettlement,
   presentedTown,
   townEventStage,
@@ -723,21 +753,15 @@ import TownGuestbook from './TownGuestbook.vue';
 import TownVisitorNotice from './TownVisitorNotice.vue';
 import { useTownVisitors } from '../../composables/useTownVisitors';
 import TownPresentationCinematic from './TownPresentationCinematic.vue';
-import { monumentPresentation, pendingPresentation } from '../../data/townPresentations';
+import {
+  monumentPresentation,
+  pendingPresentation,
+  replayablePresentations,
+} from '../../data/townPresentations';
 
 import { motorTraffic, modernTransport } from '../../game/town/TownEvolution';
 import { civicIncident } from '../../data/townEvents';
-import {
-  computed,
-  defineAsyncComponent,
-  inject,
-  nextTick,
-  onBeforeUnmount,
-  onMounted,
-  provide,
-  ref,
-  watch,
-} from 'vue';
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
 import { t, number } from '../../i18n';
 import { BUILDINGS, BUILDING_BY_ID, BANDIT_EVENT, INITIAL_STORY } from '../../data/town';
 import {
@@ -790,6 +814,7 @@ import TownMoonstoneBalance from './TownMoonstoneBalance.vue';
 import { commissionFor, commissionLetters, commissionStatus } from '../../data/commissions';
 import { moonLetters } from '../../data/moonSettlement';
 import { signalLetters } from '../../data/quietSignal';
+import { starwardLetters } from '../../data/starward';
 import TownCommissionGoal from './TownCommissionGoal.vue';
 import TownNextStep from './TownNextStep.vue';
 import TownBuildRow from './TownBuildRow.vue';
@@ -797,9 +822,13 @@ import TownTabBar from './TownTabBar.vue';
 import TownMoreMenu from './TownMoreMenu.vue';
 import TownDefenseStatus from './TownDefenseStatus.vue';
 import { useHonourNavigation } from '../../composables/useHonourNavigation';
+import { asyncGameDialog } from '../../services/asyncGameView';
 import { honourSummary } from '../honours/honourDisplay';
 import { usePlayerDistinctions } from '../../composables/usePlayerDistinctions';
-const HonourCollection = defineAsyncComponent(() => import('../honours/HonourCollection.vue'));
+const HonourCollection = asyncGameDialog(
+  () => import('../honours/HonourCollection.vue'),
+  'Town Honours',
+);
 
 const props = defineProps({
   mineEntryPending: Boolean,
@@ -860,7 +889,9 @@ const currentTab = computed(
     })[dialogMode.value] ?? 'village',
 );
 const mineLabel = computed(() =>
-  campaign.newLevelsLeft ? t('Mine · {level}', { level: campaign.nextLevel }) : t('Museum'),
+  campaign.newLevelsLeft
+    ? t('Mine · {level}', { level: campaign.nextLevel })
+    : t(campaign.hasMuseum ? 'Museum' : 'Play again'),
 );
 // A new town follows the tutorial; outside it, an empty town and finished constructions
 // are pointed to Build.
@@ -938,7 +969,7 @@ const needChips = computed(() => campaign.needChips.filter((chip) => chip.map));
 const incomeRate = computed(() => saloonIncomeRate(town.value));
 const activeProjects = computed(() => Object.values(town.value.projects));
 const goal = computed(() => campaign.townGoal);
-const gate = computed(() => eraGate(town.value));
+const gate = computed(() => eraGate(eventTown.value));
 const directoryPlots = computed(() =>
   availableParcels(town.value, campaign.builderHammers, campaign.openOffers),
 );
@@ -987,6 +1018,8 @@ const buildList = computed(() => {
   );
 });
 const townScene = ref(null);
+const coach = ref(null);
+const coachBubble = () => coach.value?.height() ?? 0;
 const settlement = ref(HOME_SETTLEMENT);
 const eraRevealed = ref(false);
 const eraReady = ref(false);
@@ -1052,6 +1085,14 @@ function replayUnveiling(id) {
   if (area && !monumentWork(town.value, area))
     showMonument(id, Math.min(areaStage(town.value, area), areaMaximum(town.value, area)));
 }
+// A milestone already seen plays again from the Story tab, on its own settlement's map. It
+// touches no receipt: like a replayed unveiling, it is only shown.
+const greatDays = computed(() => replayablePresentations(eventTown.value));
+function replayGreatDay(definition) {
+  closeDialog();
+  monumentShow.value = { definition: { ...definition }, serial: `replay-${++monumentShows}` };
+  nextTick(() => townScene.value?.showSettlement(eventSettlement(definition)));
+}
 const monumentSites = computed(() =>
   [
     ...PERSONAL_AREAS.filter((area) => commissionFor(area.id)),
@@ -1088,8 +1129,12 @@ const monumentSites = computed(() =>
     }),
 );
 // Each Moon building sends one letter home; the Story tab keeps them.
-// New Hollow's letters, then the Far Rim's story in the order it unfolds.
-const newHollowLetters = computed(() => [...moonLetters(town.value), ...signalLetters(town.value)]);
+// New Hollow's letters, then the Far Rim's, the harbour's and the Vale's story as it unfolds.
+const newHollowLetters = computed(() => [
+  ...moonLetters(town.value),
+  ...signalLetters(town.value),
+  ...starwardLetters(town.value),
+]);
 const valleyLetters = computed(() => commissionLetters(town.value, HOME_SETTLEMENT));
 // The Build tab names the locked site that opens soonest.
 const nextMonumentSite = computed(() => nextAreaToOpen(town.value));
@@ -1100,7 +1145,7 @@ const sceneTown = computed(() => {
   ];
   let preview = personalCommands.value.reduce(
     (value, command) => personaliseTown(value, command, CREST_EMBLEM_IDS, earned) ?? value,
-    town.value,
+    eventTown.value,
   );
   // A design being considered for an open monument site stands there before it is bought.
   const site = monumentPreview.value;
@@ -1442,9 +1487,13 @@ const { playRaidCue } = useTownAudio(() => ({
       const work = monumentWork(town.value, area);
       return work && !work.ready;
     }),
-  // A monument's unveiling replaces the village music with its own fanfare.
+  // An unveiling and the Moon's milestones replace the village music with the fanfare.
   fanfare:
-    openingPresentation.value?.id === 'monument-unveiling' ? monumentShow.value?.serial : null,
+    openingPresentation.value?.id === 'monument-unveiling'
+      ? monumentShow.value?.serial
+      : openingPresentation.value?.fanfare
+        ? openingPresentation.value.id
+        : null,
   // Builds from the build list swap silently.
   buildCue: construction.value?.instant ? null : construction.value?.serial,
   stable: town.value.buildings.stable > 0 && !motorTraffic(town.value),
@@ -1457,7 +1506,7 @@ const { playRaidCue } = useTownAudio(() => ({
   // Village panels pause the diorama, but its music and ambience keep playing.
   paused: !props.active || paused.value || eraPlaying.value || settlement.value !== HOME_SETTLEMENT,
 }));
-const event = computed(() => town.value.events[BANDIT_EVENT]);
+const event = computed(() => eventTown.value.events[BANDIT_EVENT]);
 const readyRaidDefenses = computed(() =>
   activeRaid.value && !event.value?.seen
     ? (civicIncident(eventKind(event.value)) ? ['fireStation'] : ['sheriff', 'bank']).filter((id) =>
@@ -1615,7 +1664,7 @@ async function selectBuilding(id, locate = true) {
     beginEra();
     return;
   }
-  if (id === 'square' && canRingTownBell(town.value)) {
+  if (id === 'square' && canRingTownBell(eventTown.value)) {
     ringBell();
     return;
   }
@@ -1679,8 +1728,7 @@ function goMining() {
   collection.value = null;
   closeDialog();
   if (campaign.newLevelsLeft) emit('mine');
-  else if (campaign.canReplay) museumOpen.value = true;
-  else selectBuilding('museum');
+  else museumOpen.value = true;
 }
 // The Build tab's wording of the shared building status.
 const plotStatus = (place) => buildingStatus(town.value, place.id, { context: 'list' }).text;
@@ -1783,7 +1831,8 @@ function useHammer(stage, keepDirectory = false) {
 function finishRaid() {
   if (!activeRaid.value) return;
   const id = activeRaid.value.id;
-  if (!event.value?.seen && !campaign.markRaidSeen(id)) return;
+  if (!event.value?.seen) campaign.markRaidSeen(id);
+  if (!event.value?.seen) return;
   const receipt = { ...event.value };
   if (receipt.outcome === 'protected' || receipt.loss > 0) raidNotice.value = receipt;
   if (receipt.bounty) game.audioManager?.playArcadeCue?.('jackpot');

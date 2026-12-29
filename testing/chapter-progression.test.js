@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
-import { CHAPTERS } from '../src/data/campaign';
+import { markRaw } from 'vue';
+import { PlayClock } from '../src/game/engine/PlayClock';
+import { CHAPTERS, LEVEL_COUNT } from '../src/data/campaign';
 import { chapterSlotOf } from '../src/data/chapters';
 import { generateLevelConfigs } from '../src/game/engine/LevelGenerator';
 import { useGameStore } from '../src/stores/gameStore';
@@ -15,27 +17,41 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it('allows players to keep matching beyond pacing targets and finish without score or speed rewards', async () => {
-  const game = useGameStore();
-  game.bootstrap();
-  game.startLevel(1);
-  game.moves = 100;
-  game.elapsedMs = game.speedTargetMs + 60000;
-  const hint = new HintEngine().findBestMove(
-    game.board,
-    game.tiles,
-    game.boardCols,
-    game.boardRows,
-  );
-  await game.resolveSwap(hint.swap.aIndex, hint.swap.bIndex);
-  expect(game.moves).toBe(101);
-  expect(game.sessionActive).toBe(true);
-  game.score = 0;
-  game.remainingLayers = 0;
-  game.completeLevel();
-  expect(game.levelCleared).toBe(true);
-  expect(useCampaignStore().nextLevel).toBe(2);
-});
+it.each(['first win', 'post-campaign replay'])(
+  'allows matching beyond pacing targets and a late %s',
+  async (kind) => {
+    const campaign = useCampaignStore();
+    if (kind === 'post-campaign replay') {
+      for (let id = 1; id <= LEVEL_COUNT; id++) campaign.records[id] = { stars: 1, score: 1 };
+    }
+    const game = useGameStore();
+    let now = 0;
+    game.playClock = markRaw(new PlayClock(() => now));
+    game.bootstrap();
+    expect(game.startLevel(1)).toBe(true);
+    game.moves = 100;
+    game.syncRunClock(true);
+    now = game.speedTargetMs + 60000;
+    game.syncRunClock(true);
+    const hint = new HintEngine().findBestMove(
+      game.board,
+      game.tiles,
+      game.boardCols,
+      game.boardRows,
+    );
+    await game.resolveSwap(hint.swap.aIndex, hint.swap.bIndex);
+    expect(game.moves).toBe(101);
+    expect(game.sessionActive).toBe(true);
+    game.score = 0;
+    game.remainingLayers = 0;
+    game.completeLevel();
+    expect(game.levelCleared).toBe(true);
+    expect(campaign.nextLevel).toBe(kind === 'first win' ? 2 : LEVEL_COUNT);
+    expect(campaign.town.completedRuns).toBe(1);
+    const victory = campaign.integrity.actions.find((action) => action.kind === 'victory').data;
+    expect(victory.elapsedMs).toBeGreaterThan(victory.speedTargetMs);
+  },
+);
 
 it('changes dimensions and color count only at chapter boundaries and rotates two-level seams', () => {
   const levels = generateLevelConfigs();

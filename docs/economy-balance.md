@@ -1,5 +1,66 @@
 # Economy balance
 
+## Replays after the last campaign level
+
+When every normal level has a record, **Play again** on the village bar opens the
+level picker even before the museum is bought or finished. A win pays the usual
+mining coins and chests once, advances construction and keeps the best score,
+stars and time. Finish a ready museum in Build as usual. Continuous play still
+requires a finished museum. When new levels arrive, the museum requirement for
+normal replays returns until those levels are complete.
+
+The save rules exporter remembers campaign lengths in the same history as level
+targets. An accepted replay can finish across an update. For offline starts, the
+server checks the build recorded at the start, falling back to the upload build.
+With current or unknown rules, every current level must be complete. A different
+rules digest allows a replay once every level through an earlier campaign end is
+complete, even if another device has played some newer levels. A false build
+claim could open ordinary replays as early as the first recorded campaign end.
+It cannot cover gaps before that end, change rewards or unlock continuous play.
+
+## 690 levels and 19 eras (2026-12-26)
+
+**Verdict: no reward or price needs to change.** A player who only mines finishes the required
+town about 33 replays after the last level, against 86–127 at 606 levels: the 84 new boards pay
+for more than the two eras they add.
+
+Same method and patterns as the 606-level run below, on the merge of #128: every level × seeds
+1–3 once to completion and once for a 20-move continuous visit (4,140 board samples, all
+complete), then the integrated probe to 2,760 normal puzzles. Replays cycle levels 685–690.
+
+**Mine coins.** Levels 1–606 pay **20.5M** and levels 607–690 add **6.33M**:
+
+| Levels  | Mean coins per board (3 seeds) |
+| ------- | -----------------------------: |
+| 547–606 |                         69,542 |
+| 607–612 |                         51,918 |
+| 607–690 |                         75,375 |
+| 648–690 |                         84,810 |
+| 685–690 |                        111,020 |
+
+The first starbridge boards teach the mechanic and pay less; the finale pays most.
+
+**Milestones**, normal puzzle counts, median [minimum–maximum]. Everything after 690 is replays.
+
+| Milestone                             | A                   | B                   | C                   |
+| ------------------------------------- | ------------------- | ------------------- | ------------------- |
+| Twin Hollows opens                    | 652 [647–655]       | 652 [647–655]       | 646 [641–649]       |
+| New Hollow Rising opens               | 675 [670–677]       | 674 [669–677]       | 667 [662–670]       |
+| The Quiet Signal opens                | 695 [691–696]       | 695 [691–696]       | 689 [685–690]       |
+| The Starward Passage opens            | 704 [698–706]       | 704 [698–706]       | 698 [694–699]       |
+| The Returning Spring opens            | 713 [707–716]       | 713 [706–716]       | 707 [702–711]       |
+| Required town complete (19 eras)      | 723 [716–728]       | 723 [716–727]       | 717 [711–720]       |
+| All five moonstone monuments complete | 1,526 [1,522–1,530] | 1,531 [1,521–1,531] | 2,461 [2,461–2,471] |
+
+Coins per normal puzzle during the late campaign (levels 403–690) are 67,107 in A and 68,507 in
+C. Saloon, VIP and moonstone sales together stay under 2.5% of that, so no side income overtakes
+mining.
+
+**Watch the moonstone tail.** Five monuments ask for 1,000 stones where three asked for 600. A
+collector completes them about 800 puzzles after the town, and a player who sells half their
+stones about 1,740 after. They are optional and gate nothing. If players find this too long, a
+faster workshop is the lever; the prices already paid should stay.
+
 ## Release 1.3.0 rerun: 606 levels and 17 eras (2026-11-20)
 
 **Verdict: the new content plays and completes in every measured pattern, and after the 60

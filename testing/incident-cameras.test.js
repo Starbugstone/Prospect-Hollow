@@ -122,6 +122,7 @@ describe('Two simultaneous views of every town incident', () => {
     renderEventInset(d);
     expect(d.camera.position.equals(position)).toBe(true);
     expect(d.eventInsetVisible).toBe(true);
+    d.raid = null;
     restoreEventCamera(d);
     expect(d.onEventInset).toHaveBeenLastCalledWith(null);
     expect(d.eventCamera).toBeNull();

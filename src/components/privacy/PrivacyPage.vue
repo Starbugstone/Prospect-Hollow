@@ -128,7 +128,8 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.9rem 1.5rem;
+  padding: 0.9rem max(1.5rem, env(safe-area-inset-right)) 0.9rem
+    max(1.5rem, env(safe-area-inset-left));
   background: #183832;
   color: #fff7df;
 }
@@ -152,7 +153,7 @@ onMounted(async () => {
   gap: 2rem;
   max-width: 54rem;
   margin: 0 auto;
-  padding: 2rem 1.5rem 4rem;
+  padding: 2rem max(1.5rem, env(safe-area-inset-right)) 4rem max(1.5rem, env(safe-area-inset-left));
 }
 .privacy-content h2 {
   margin: 0 0 0.6rem;
@@ -223,8 +224,12 @@ onMounted(async () => {
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
-/* On phones each row becomes a card with its column names as labels. */
+/* On phones the heading wraps, so linked sections stop lower, and each row becomes a card
+   with its column names as labels. */
 @media (max-width: 640px) {
+  .privacy-content section {
+    scroll-margin-top: 9rem;
+  }
   .privacy-table thead {
     display: none;
   }

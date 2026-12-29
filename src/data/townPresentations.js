@@ -32,7 +32,61 @@ export const TOWN_PRESENTATIONS = Object.freeze({
       { at: 14, text: 'Welcome to Prospect Hollow!' },
     ],
   },
+  // The story after The Quiet Signal has three milestones on the Moon, each once: the ship
+  // leaves, it comes home, and what it brought back grows. `level` is the building level
+  // that completes the milestone (the first by default); `replay` keeps it in the Story tab.
+  'wayfarer-departure': {
+    id: 'wayfarer-departure',
+    building: 'departureBerth',
+    level: 3,
+    duration: 18,
+    title: 'The Wayfarer sets sail',
+    fanfare: true,
+    replay: true,
+    chapters: [
+      { at: 0, text: 'The whole harbour has come to see it off.' },
+      { at: 3.4, text: 'The lines fall away, and the sails open without a sound.' },
+      { at: 8, text: 'Once around the Sound, for luck.' },
+      { at: 14, text: 'The cradle lamp stays lit, so it can find the door.' },
+    ],
+  },
+  'wayfarer-homecoming': {
+    id: 'wayfarer-homecoming',
+    building: 'receivingDock',
+    level: 1,
+    duration: 22,
+    title: 'The Wayfarer comes home',
+    fanfare: true,
+    replay: true,
+    chapters: [
+      { at: 0, text: 'A light crosses the face of the Earth.' },
+      { at: 5, text: 'The Wayfarer is back, and it is not alone.' },
+      {
+        at: 10.5,
+        text: 'It has towed a garden home: a ring of glass rooms, every one of them dark.',
+      },
+      { at: 17, text: 'Behind the frost, something is still warm.' },
+    ],
+  },
+  'first-spring': {
+    id: 'first-spring',
+    building: 'firstGrove',
+    level: 3,
+    duration: 20,
+    title: 'The Returning Spring',
+    fanfare: true,
+    replay: true,
+    chapters: [
+      { at: 0, text: 'A seed older than the valley, in ground that was never green.' },
+      { at: 4.5, text: 'The tree opens.' },
+      { at: 8, text: 'And all of Glasswater Vale wakes up with it.' },
+      { at: 15.5, text: 'Somebody is gardening again.' },
+    ],
+  },
 });
+// Whether a town's buildings have completed a building milestone.
+const milestoneReached = ({ building, level = 1 }, buildings) =>
+  (buildings[building] ?? 0) >= level;
 // Shared milestone receipts also recognize qualifying saves from before a feature
 // existed. Pending/seen receipts prevent repeats, including after reload or replay.
 export function queueCampaignPresentations(town, records, definitions = TOWN_PRESENTATIONS) {
@@ -48,7 +102,10 @@ export function queueBuildingPresentations(previous, next, definitions = TOWN_PR
   const presentations = { ...next.presentations };
   for (const definition of Object.values(definitions)) {
     if (!definition?.id || !definition.building) continue;
-    if (!previous.buildings[definition.building] && next.buildings[definition.building] > 0)
+    if (
+      !milestoneReached(definition, previous.buildings) &&
+      milestoneReached(definition, next.buildings)
+    )
       presentations[definition.id] = 'pending';
   }
   return { ...next, presentations };
@@ -59,7 +116,7 @@ export function normalizePresentations(saved, town, definitions = TOWN_PRESENTAT
       .filter(
         (d) =>
           d?.id &&
-          (d.building ? town.buildings[d.building] > 0 : typeof d.qualifies === 'function') &&
+          (d.building ? milestoneReached(d, town.buildings) : typeof d.qualifies === 'function') &&
           ['pending', 'seen'].includes(saved?.[d.id]),
       )
       .map((d) => [d.id, saved[d.id]]),
@@ -68,6 +125,11 @@ export function normalizePresentations(saved, town, definitions = TOWN_PRESENTAT
 export function pendingPresentation(town) {
   return Object.values(TOWN_PRESENTATIONS).find((d) => town.presentations?.[d.id] === 'pending');
 }
+/** The scenes a town has seen and can watch again, in the order they happened. */
+export const replayablePresentations = (town) =>
+  Object.values(TOWN_PRESENTATIONS).filter(
+    ({ id, replay }) => replay && town.presentations?.[id] === 'seen',
+  );
 export function acknowledgePresentation(town, id) {
   if (!TOWN_PRESENTATIONS[id] || town.presentations?.[id] !== 'pending') return null;
   return { ...town, presentations: { ...town.presentations, [id]: 'seen' } };

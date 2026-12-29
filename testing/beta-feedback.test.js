@@ -120,7 +120,7 @@ it('double-taps only the same current bonus and cancels the gesture across reset
   store.boardVersion++;
   input.activateCell(0);
   expect(store.activateBonusGem).toHaveBeenCalledTimes(1);
-  store.inputPaused = true;
+  store.inputBlocked = true;
   input.activateCell(0);
   expect(store.activateBonusGem).toHaveBeenCalledTimes(1);
 });

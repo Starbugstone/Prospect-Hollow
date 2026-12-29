@@ -1,5 +1,6 @@
 import { localWalk, walkPath, walkPose } from './TownNavigation';
 import { TownActors } from './TownActors';
+import { buildEffect } from './TownEffect';
 import { smooth01 } from './TownMath';
 
 // Reusable, deterministic construction staging. It owns temporary workers and
@@ -44,7 +45,9 @@ export class TownBuildSequence {
       return { worker, arrival, station, path, hammer, load, delay: i * 0.35 };
     });
     this.actors = new TownActors(d.scene);
-    this.actors.rebuild([building, ...this.crew.map(({ worker }) => worker.root)]);
+    buildEffect(this, () =>
+      this.actors.rebuild([building, ...this.crew.map(({ worker }) => worker.root)]),
+    );
   }
   frame(time, still = false) {
     for (const { part, y, phase } of this.sections) {

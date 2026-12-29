@@ -16,9 +16,22 @@
     <!-- While another settlement's map covers the valley, the valley's own controls are
          inert: Tab and Enter reach only the map on screen. -->
     <div v-if="unavailable" class="town-graphics-unavailable" role="alert" :inert="covered">
-      <p>{{ t('The village needs 3D graphics, which could not start on this device.') }}</p>
+      <strong v-if="needsReload">{{ t('This view could not load') }}</strong>
+      <p v-if="needsReload">
+        {{ t(notice || 'Your saved progress has been kept. Reload the page to try again.') }}
+      </p>
+      <p v-else>{{ t('The village needs 3D graphics, which could not start on this device.') }}</p>
       <span>
-        <button type="button" @click="retryGraphics">{{ t('Try again') }}</button>
+        <button
+          v-if="needsReload"
+          type="button"
+          class="page-reload"
+          :aria-disabled="checking"
+          @click="reload"
+        >
+          {{ t(reloadLabel) }}
+        </button>
+        <button v-else type="button" @click="retryGraphics">{{ t('Try again') }}</button>
         <button v-if="!readOnly" type="button" @click="$emit('mine')">
           {{ t('Enter the mine') }}
         </button>
@@ -97,9 +110,9 @@
         :size="anchor.collection.size ?? 1"
         :data-town-plot="anchor.id"
         :style="{ translate: labelTranslate(anchor.collection) }"
-        @focus="anchor.id === 'mine' && prefetchBoard()"
-        @pointerenter="anchor.id === 'mine' && prefetchBoard()"
-        @pointerdown="anchor.id === 'mine' && prefetchBoard()"
+        @focus="warmMine(anchor.id)"
+        @pointerenter="warmMine(anchor.id)"
+        @pointerdown="warmMine(anchor.id)"
         @click="chooseLabel(anchor.id, $event)"
       />
     </div>
@@ -135,9 +148,9 @@
         :aria-label="plotLabel(anchor.id)"
         :title="placeName(anchor.id)"
         :aria-pressed="anchor.id === 'mine' ? undefined : anchor.id === selected"
-        @focus="anchor.id === 'mine' && prefetchBoard()"
-        @pointerenter="anchor.id === 'mine' && prefetchBoard()"
-        @pointerdown="anchor.id === 'mine' && prefetchBoard()"
+        @focus="warmMine(anchor.id)"
+        @pointerenter="warmMine(anchor.id)"
+        @pointerdown="warmMine(anchor.id)"
         @click="chooseLabel(anchor.id, $event)"
       />
     </div>
@@ -199,6 +212,7 @@
       :indicators="indicators"
       :available-ids="availableIds"
       :upgrade-ids="cinematic ? [] : upgradeIds"
+      :hud="hud"
       :read-only="readOnly"
       @select="choose($event)"
       @inspect="emit('inspect', $event)"
@@ -258,6 +272,9 @@ import { dressSpaceHelmet } from '../../game/town/TownSpaceHelmet';
 import { createTapGesture, keyboardActivation } from '../../game/town/TownTapGesture';
 import { cameraKeyAction } from '../../game/town/TownCameraKeys';
 import { useGraphicsRecovery } from '../../composables/useGraphicsRecovery';
+import { useMapSides } from '../../composables/useMapSides';
+import { usePageReload } from '../../composables/usePageReload';
+import { useMapPresentation } from '../../composables/useMapPresentation';
 import {
   constructionVisual,
   availablePurchases,
@@ -265,7 +282,7 @@ import {
   nextGoal,
   buildingIndicators,
 } from '../../game/town/TownRules';
-import { t, locale } from '../../i18n';
+import { t, shownLanguage } from '../../i18n';
 const props = defineProps({
   readOnly: Boolean,
   // Buildings a read-only visitor may still tap, for example to collect the saloon.
@@ -282,6 +299,8 @@ const props = defineProps({
   selected: String,
   // The plot the village tutorial points at: framed on phones and always labelled.
   coachPlot: String,
+  // Measures the height of Ada's bubble, which the camera keeps that plot clear of.
+  coachBubble: Function,
   reducedMotion: Boolean,
   paused: Boolean,
   nextLevel: Number,
@@ -470,8 +489,9 @@ const canvas = ref(null),
   anchors = shallowRef([]),
   unavailable = ref(false),
   graphicsReady = ref(false);
+// While the tutorial points at a building, the map suggests that one and no other.
 const suggestedId = computed(
-  () => (props.guidance ? props.guidance.goal : nextGoal(props.town))?.id,
+  () => props.coachPlot ?? (props.guidance ? props.guidance.goal : nextGoal(props.town))?.id,
 );
 const quietPlot = (id) =>
   id !== 'mine' &&
@@ -548,7 +568,12 @@ function collectionOrigin(id) {
   const origin = anchor?.collection?.visible ? anchor.collection : anchor;
   return { x: origin?.x ?? 50, y: origin?.y ?? 50 };
 }
-let presentationTime = 0;
+const mapPresentation = useMapPresentation({
+  scene: () => scene,
+  definition: () => valleyPresentation.value,
+  reducedMotion: () => props.reducedMotion,
+  emit,
+});
 let cinematicProgress = 0;
 // The camera of the map on screen: another settlement's while open, else the valley's.
 const camera = () => (shown.value !== HOME_SETTLEMENT ? settlementView.value : scene);
@@ -585,9 +610,8 @@ defineExpose({
     scene?.eraFrame(progress, props.reducedMotion);
   },
   presentationFrame: (time) => {
-    presentationTime = time;
     if (awayPresentation.value) settlementView.value?.presentationFrame(time);
-    else scene?.presentationFrame(time, props.reducedMotion);
+    else mapPresentation.frame(time);
   },
 });
 let lastVisual = '';
@@ -701,10 +725,13 @@ async function update() {
       props.town.displayDistinctions,
     ]);
   const newConstruction = props.construction?.serial !== lastConstruction;
-  if (visual !== lastVisual || newConstruction) {
+  // A presentation films the town as it is now, so no rebuild may still be waiting.
+  const filmed = !!mapPresentation.drawn();
+  const waiting = scene.plotsPending();
+  if (visual !== lastVisual || newConstruction || (filmed && waiting)) {
     const constructionId = newConstruction ? props.construction?.id : null;
     // A build from the list swaps the building at once, without the hammer cue.
-    const instant = newConstruction && !!props.construction?.instant;
+    const instant = filmed || (newConstruction && !!props.construction?.instant);
     if (constructionId && !instant) {
       scene.beginConstructionCue(constructionId);
       await new Promise((resolve) => afterPaint(resolve));
@@ -727,7 +754,8 @@ async function update() {
       {
         reducedMotion: props.reducedMotion,
         instant,
-        keepCamera: newConstruction && !!props.construction?.keepCamera,
+        // A finish tapped on the map may still be waiting for its turn.
+        keepCamera: (newConstruction || waiting) && !!props.construction?.keepCamera,
       },
     );
     lastVisual = visual;
@@ -737,11 +765,10 @@ async function update() {
   // town only changes while they are in the mine.
   scene.animateCostumes = props.readOnly && !props.reducedMotion;
   dressSpaceHelmet(scene, props.town, { animate: scene.animateCostumes });
-  scene.setPresentation(valleyPresentation.value);
-  if (valleyPresentation.value) {
-    scene.presentationFrame(presentationTime, props.reducedMotion);
-    emit('presentation-ready');
-  }
+  // Before a scene takes the camera: the view it holds on to is the player's own.
+  recovery.restorePose(scene);
+  mapPresentation.show();
+  if (valleyPresentation.value) emit('presentation-ready');
   scene.setCinematic(props.cinematic, props.town.transition);
   if (props.cinematic) {
     scene.eraFrame(cinematicProgress, props.reducedMotion);
@@ -752,6 +779,7 @@ async function update() {
   scene.setAvailable([...availableIds.value, ...(props.town.income.stored > 0 ? ['saloon'] : [])]);
   scene.setUpgradeable(props.cinematic ? [] : upgradeIds.value);
   scene.select(props.selected);
+  scene.coachBubble = props.coachBubble;
   scene.setCoachPlot(props.coachPlot);
   scene.setMotion(motionEnabled());
   scene.setPaused(props.paused);
@@ -765,19 +793,23 @@ function resetSceneState() {
   lastConstruction = undefined;
   anchors.value = [];
   anchorLayout = '';
+  for (const drawn of [eventInset, villagerLabel, plaqueLabel]) drawn.value = null;
+  // An update still waiting for a frame or a download was for that scene.
+  updateGeneration++;
 }
 // A lost context rebuilds the valley on a fresh canvas, as every map does.
 const recovery = useGraphicsRecovery({
   scene: () => scene,
   release: () => {
-    scene?.dispose();
-    scene = null;
     resetSceneState();
+    const lost = scene;
+    scene = null;
+    return lost;
   },
   restart: () => initialize(),
   fail: (error) => showUnavailable(error),
 });
-const { canvasVersion } = recovery;
+const { canvasVersion, needsReload } = recovery;
 const recoverGraphics = (error, contextLost = false) =>
   disposed || unavailable.value || recovery.recover(error, contextLost);
 // Without 3D the village cannot be shown: say so and let the player retry. Cinematics
@@ -792,17 +824,27 @@ function showUnavailable(error) {
     emit('presentation-ready');
   }
   // Let an in-progress render finish unwinding before releasing its resources.
-  nextTick(() => {
-    scene?.dispose();
-    scene = null;
-  });
+  nextTick(recovery.drop);
   if (props.raid) emit('raid-phase', 'The raid has passed');
   console.warn('3D town unavailable.', error);
 }
+const {
+  reload,
+  checking,
+  notice,
+  label: reloadLabel,
+} = usePageReload({
+  // Another map, or a sheet or dialog of the village.
+  covered: () => [covered.value, props.paused],
+});
 function retryGraphics() {
   unavailable.value = false;
   resetSceneState();
   return recovery.retry();
+}
+// Visitors of a shared town never enter its mine.
+function warmMine(id = 'mine') {
+  if (id === 'mine' && !props.readOnly) prefetchBoard();
 }
 async function initialize() {
   if (
@@ -816,7 +858,7 @@ async function initialize() {
     return;
   initializing = true;
   try {
-    const { TownDiorama } = await import('../../game/town/TownDiorama');
+    const { TownDiorama } = await recovery.load(() => import('../../game/town/TownDiorama'));
     performanceMark('town-module-ready');
     await loadFamilies(requiredFamilies(props.town));
     await loadFootprints(props.town);
@@ -849,7 +891,7 @@ async function initialize() {
         scheduleWork(
           (function* () {
             yield;
-            prefetchBoard();
+            warmMine();
             const next = ERAS[ERAS.findIndex((era) => era.id === props.town.era) + 1];
             if (next?.enabled) loadFamilies(requiredFamilies({ ...props.town, era: next.id }));
             if (navigator.userActivation?.hasBeenActive) prepareAudio(settings);
@@ -863,22 +905,25 @@ async function initialize() {
     scene.setCovered(shown.value !== HOME_SETTLEMENT);
     scene.setLiveVisitors(props.liveVisitors, props.liveVisitorTownId);
     scene.showSkyMoon(moon.value.lights);
+    const opening = scene;
     await update();
+    if (scene !== opening) return;
     scene.vipArrivals?.reset(true);
-    recovery.restorePose(scene);
     startRaid();
     graphicsReady.value = true;
   } catch (error) {
     showUnavailable(error);
   } finally {
     initializing = false;
+    // The context was lost before the scene was ready: the rebuild waited for this.
+    if (!scene) initialize();
   }
 }
 const visibilityChanged = () => {
   scene?.setMotion(motionEnabled());
 };
 watch(
-  () => [props.liveVisitors, props.liveVisitorTownId, props.reducedMotion, locale.value],
+  () => [props.liveVisitors, props.liveVisitorTownId, props.reducedMotion, shownLanguage()],
   () => {
     // The app's reduced-motion setting, the one value both maps read (d.reducedMotion).
     scene?.setReducedMotion(props.reducedMotion);
@@ -886,6 +931,7 @@ watch(
   },
 );
 const sceneElement = ref(null);
+const sides = useMapSides(sceneElement);
 onMounted(() => {
   box.observe(sceneElement.value);
   document.addEventListener('visibilitychange', visibilityChanged);
@@ -935,9 +981,9 @@ watch(
   },
 );
 watch(
-  () => props.presentation?.id,
+  () => props.presentation,
   () => {
-    presentationTime = 0;
+    mapPresentation.restart();
     // Another settlement's presentation plays on its own map.
     if (awayPresentation.value && mapOf(presentationSettlement.value))
       shown.value = presentationSettlement.value;
@@ -957,11 +1003,12 @@ watch(
     scene?.setUpgradeable(value ? [] : upgradeIds.value);
   },
 );
-// The chrome over the valley's map: the needs row and the goal pills.
+// The chrome over the map: the needs row, the goal pills and how far from the sides they stand.
 const hud = computed(() => ({
   needs: props.needChips.length > 0 || !!moon.value.homesteads,
   project: !!props.goalPills.project,
   commission: !!props.goalPills.commission,
+  ...sides.value,
 }));
 watch(hud, (value) => scene?.setHud(value));
 function updateLabelActions() {
@@ -977,7 +1024,11 @@ watch(
   () => props.coachPlot,
   (id) => {
     if (props.active) scene?.setCoachPlot(id);
+    // Back from the mine Ada starts anew, and the overview frames her next building.
+    else if (scene) scene.coachPlot = null;
   },
+  // Once her bubble is on the page, so that it can be measured.
+  { flush: 'post' },
 );
 watch(
   () => props.raid,
@@ -1006,7 +1057,7 @@ watch(
     props.town.completedRuns,
     props.nextLevel,
     props.construction?.serial,
-    locale.value,
+    shownLanguage(),
   ],
   update,
 );
@@ -1030,8 +1081,7 @@ onBeforeUnmount(() => {
   updateGeneration++;
   document.removeEventListener('visibilitychange', visibilityChanged);
   document.removeEventListener('pointerdown', warmAudio);
-  scene?.dispose();
-  scene = null;
+  recovery.drop();
 });
 </script>
 <style scoped>

@@ -8,6 +8,7 @@ export default defineConfig({
   ...base,
   test: {
     ...base.test,
+    projects: undefined,
     include: ['testing/levels/**/*.test.js'],
     exclude: configDefaults.exclude,
   },

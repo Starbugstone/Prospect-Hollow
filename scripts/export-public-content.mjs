@@ -106,7 +106,7 @@ if (process.argv.includes('--check')) {
   }
   if (actual !== expected)
     throw new Error(
-      'Public content is stale. Run node scripts/export-public-content.mjs in the required Node 24 Docker container.',
+      'Public content is stale. Run npm run export:all in the required Node 24 Docker container.',
     );
   console.log(
     `Public content matches ${schema.buildings.length} buildings and ${schema.eras.length} eras.`,

@@ -93,6 +93,14 @@ final class Auth
         if (!$session) {
             throw new ApiError(401, 'Please sign in again.');
         }
+        // A page about one account names it: another tab may have signed in to a different
+        // one since. Requests that name none, as from older apps, act on the session.
+        $account = $r->headers->get('X-Account-Id');
+        if ($account !== null && !hash_equals($session['player_id'], $account)) {
+            throw new ApiError(409, 'The account changed. Sign in again.', [
+                'code' => 'account_changed',
+            ]);
+        }
         if (
             $mutation &&
             !hash_equals($session['csrf_hash'], $this->hash($r->headers->get('X-CSRF-Token', '')))
@@ -282,13 +290,7 @@ final class Auth
             throw new ApiError(401, 'This link has expired or was already used.');
         }
         $id = null;
-        $response = Database::retryOnDeadlock($db, function () use (
-            $db,
-            $body,
-            $hash,
-            $intent,
-            &$id,
-        ) {
+        $response = $db->transactional(function () use ($db, $body, $hash, $intent, &$id) {
             $this->lockIdentity($db, $intent['email']);
             $live = $db->fetchAssociative(
                 'SELECT * FROM login_intents WHERE token_hash=? FOR UPDATE',
@@ -329,7 +331,7 @@ final class Auth
     {
         $s = $this->session($r, true);
         $db = $this->database->get();
-        Database::retryOnDeadlock($db, function () use ($db, $s, $all) {
+        $db->transactional(function () use ($db, $s, $all) {
             $row = $db->fetchAssociative('SELECT * FROM players WHERE id=? FOR UPDATE', [
                 $s['player_id'],
             ]);

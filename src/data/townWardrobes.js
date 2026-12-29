@@ -350,6 +350,51 @@ const WARDROBES = {
       ['#56648a', '#2f3552', '#f3ecd9', '#e9e2d2', '#f0c45a'],
     ],
   },
+  // The Starward Passage: harbour clothes. Copper-brown coats over sailcloth, gold scarves
+  // and a satchel for the charts.
+  wayfarer: {
+    looks: {
+      male: [['ticketBag', 'longCoat'], ['longScarf'], ['popCollar', 'longCoat']],
+      female: [['ticketBag', 'longCoat'], ['longScarf', 'ponytail'], ['popCollar']],
+    },
+    skirtLength: 0.42,
+    crown: 'cap',
+    hat: 'cap',
+    trim: '#e8b84a',
+    trousers: '#2f3f6b',
+    boots: '#6d4a35',
+    coat: 0.46,
+    patrol: true,
+    resident: 'garden',
+    guest: ['#7a4630', '#2f3552', '#ecd6b6', '#f6f1ea', '#e8b84a'],
+    palettes: [
+      ['#b8734a', '#2f3f6b', '#f1e6cf', '#e9e2d2', '#e8b84a'],
+      ['#27365a', '#6d5a48', '#b8734a', '#f1eee6', '#e8b84a'],
+      ['#f1e6cf', '#3b4763', '#b8734a', '#e9e2d2', '#c98f5f'],
+    ],
+  },
+  // The Returning Spring: sage smocks and amber scarves, for people with soil on their hands.
+  gardener: {
+    looks: {
+      male: [['bandana'], ['longScarf'], ['bandana', 'ticketBag']],
+      female: [['bandana', 'ponytail'], ['longScarf'], ['ticketBag']],
+    },
+    skirtLength: 0.44,
+    crown: 'cap',
+    hat: 'cap',
+    trim: '#d99a3d',
+    trousers: '#6a7a5e',
+    boots: '#7d6148',
+    coat: 0.4,
+    patrol: true,
+    resident: 'garden',
+    guest: ['#8c5a2f', '#4f6350', '#f0dcb4', '#f6f1ea', '#d99a3d'],
+    palettes: [
+      ['#9dbb94', '#6a7a5e', '#f3ecd9', '#e9e2d2', '#d99a3d'],
+      ['#f1eee6', '#7d8f6f', '#d99a3d', '#f1eee6', '#9dbb94'],
+      ['#d9a75a', '#5d6e57', '#eef2e4', '#e9e2d2', '#c9d3dc'],
+    ],
+  },
   // Homestead flight suits: patched work jackets, gold visors and barn-red scarves.
   moonward: {
     looks: {

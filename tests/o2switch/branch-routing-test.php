@@ -48,7 +48,7 @@ class RoutingFixtureDeployer extends HostingDeployer
 $root = sys_get_temp_dir() . '/hosting-routing-' . bin2hex(random_bytes(6));
 mkdir($root);
 try {
-    foreach (['preprod' => 'preprod', 'production' => 'main'] as $target => $branch) {
+    foreach (['preprod' => 'develop', 'production' => 'main'] as $target => $branch) {
         $site = "$root/$target";
         mkdir($site);
         mkdir("$site/control");

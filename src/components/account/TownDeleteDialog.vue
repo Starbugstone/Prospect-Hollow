@@ -124,7 +124,7 @@ async function remove() {
   try {
     await deleteAccountTown(props.town, confirmation.value);
   } catch (e) {
-    if (e.status === 409) {
+    if (e.status === 409 && e.data?.code !== 'account_changed') {
       // The town being played deletes at its device's base revision: load the newer
       // cloud save (or raise the usual conflict choice) so a retry can match it.
       if (playing) await syncNow().catch(() => {});

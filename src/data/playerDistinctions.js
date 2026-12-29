@@ -44,6 +44,7 @@ const DISTINCTION_BY_ID = Object.freeze(
 );
 export const isPlayerDistinction = (id) =>
   typeof id === 'string' && id.startsWith(PLAYER_DISTINCTION_PREFIX);
+export const isKnownDistinction = (id) => Object.hasOwn(DISTINCTION_BY_ID, id);
 
 // The time steps the server reports (PlayerDistinctions::STEPS). A new server unit
 // needs its labels here (TENURE_TEXT in honourDisplay.js) before it can show.

@@ -81,6 +81,8 @@ describe('Era town square fountains', () => {
       'twin-globes',
       'ring-roads',
       'still-pool',
+      'compass-orrery',
+      'branching-spring',
     ]);
   });
 

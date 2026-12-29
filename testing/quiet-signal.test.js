@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { Box3, Group } from 'three';
 import { createSSRApp, h } from 'vue';
 import { renderToString } from 'vue/server-renderer';
@@ -81,7 +81,8 @@ const FAR_RIM = MOON_DISTRICTS.farRim;
 const KINDS = Object.keys(SIGNAL_FORMS);
 const SIGNAL_BUILDINGS = BUILDINGS.filter((building) => building.introducedEra === ERA);
 const REQUIRED = SIGNAL_BUILDINGS.filter((building) => building.requiredForEraCompletion);
-const farLots = Object.entries(MOON_LOTS).filter(([id]) => moonLotDistrict(id));
+const onFarRim = (id) => moonLotDistrict(id) === FAR_RIM;
+const farLots = Object.entries(MOON_LOTS).filter(([id]) => onFarRim(id));
 const craterLots = Object.keys(MOON_LOTS).filter((id) => !moonLotDistrict(id));
 // A town that has reached the era, whether or not the era is open to players yet.
 const signalTown = (levels = {}) => ({
@@ -165,7 +166,6 @@ describe('The Quiet Signal: opening after New Hollow Rising', () => {
 
   it('is playable, and its cinematic hands over to the Moon', () => {
     expect(ERA_BY_ID[ERA].enabled).toBe(true);
-    expect(ERAS.findLast((era) => era.enabled).id).toBe(ERA);
     expect(eraSettlement(ERA)).toBe('moon');
   });
 
@@ -194,7 +194,7 @@ describe('The Quiet Signal: opening after New Hollow Rising', () => {
       // The commission is carried over exactly as it stood.
       expect(next.personalisation).toEqual(town.personalisation);
       expect(moonDistrictsShown(next)).toEqual([FAR_RIM]);
-      expect(moonLotsShown(next).filter(moonLotDistrict)).toEqual(farLots.map(([id]) => id));
+      expect(moonLotsShown(next).filter(onFarRim)).toEqual(farLots.map(([id]) => id));
       expect(signalStage(next)).toBe('arrival');
       expect(areaUnlocked(next, AREA_BY_ID['voyagers-court'])).toBe(true);
     }
@@ -240,8 +240,7 @@ describe('The Far Rim: new ground, opened by the era', () => {
     // Recorded from the Moon as it stood before the district was added (New Hollow
     // Rising). Set WRITE_MOON_SNAPSHOT only for a deliberate change to the crater itself.
     const file = new URL('./fixtures/moon-crater-snapshot.json', import.meta.url);
-    if (process.env.WRITE_MOON_SNAPSHOT || !existsSync(file))
-      writeFileSync(file, `${JSON.stringify(snapshot)}\n`);
+    if (process.env.WRITE_MOON_SNAPSHOT) writeFileSync(file, `${JSON.stringify(snapshot)}\n`);
     expect(snapshot).toEqual(JSON.parse(readFileSync(file, 'utf8')));
   });
 
@@ -256,7 +255,7 @@ describe('The Far Rim: new ground, opened by the era', () => {
     // In the era, once it is open to players.
     const open = ERA_BY_ID[ERA].enabled;
     expect(moonDistrictsShown(signalTown())).toEqual(open ? [FAR_RIM] : []);
-    expect(moonLotsShown(signalTown()).filter(moonLotDistrict)).toEqual(
+    expect(moonLotsShown(signalTown()).filter(onFarRim)).toEqual(
       open ? farLots.map(([id]) => id) : [],
     );
   });
@@ -371,7 +370,7 @@ describe('The Far Rim: new ground, opened by the era', () => {
 });
 
 describe('The Far Rim: paths and residents', () => {
-  const routes = () => moonApproaches().filter(({ district }) => district);
+  const routes = () => moonApproaches().filter(({ id }) => onFarRim(id));
 
   it('joins every lot to the district ring by a clear path', () => {
     expect(routes().map(({ id }) => id)).toEqual(farLots.map(([id]) => id));

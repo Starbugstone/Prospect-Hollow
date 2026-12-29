@@ -45,7 +45,9 @@
               ? 'Support updated {town} in the cloud, so we loaded that save. Your previous progress is kept as a backup.'
               : activeMeta.desyncNotice === 'correction'
                 ? 'Some recent progress in {town} could not be verified, so we loaded the corrected cloud save. Your previous copy is kept as a backup.'
-                : 'You played {town} on another device, so we loaded that save.',
+                : activeMeta.winsKept
+                  ? 'You played {town} on another device, so we loaded that save. What you won on this device was added to it.'
+                  : 'You played {town} on another device, so we loaded that save.',
           { town: townName },
         )
       }}
@@ -132,6 +134,7 @@
     v-if="ready"
     :key="viewVersion"
     :suspended="handingOver || accountOpen || communityOpen || recoveryOpen"
+    :resume-puzzle="resumePuzzle"
   />
   <SaveRecoveryDialog
     v-if="recoveryOpen && ready"
@@ -150,6 +153,7 @@
     @close="accountOpen = false"
     @changed="reload"
     @signed-in="signedIn"
+    @login-link-dropped="openedLink = null"
     @email-link-used="emailLink = ''"
     @recovery="
       accountOpen = false;
@@ -162,30 +166,24 @@
   />
   <CommunityPanel
     v-if="communityOpen && cloud.account"
+    :key="cloud.account.id"
     @close="communityOpen = false"
     @share="openSharing"
   />
 </template>
 <script setup>
-import {
-  computed,
-  ref,
-  nextTick,
-  onMounted,
-  onBeforeUnmount,
-  defineAsyncComponent,
-  provide,
-  reactive,
-  watch,
-} from 'vue';
+import { computed, ref, nextTick, onMounted, onBeforeUnmount, provide, reactive, watch } from 'vue';
 import App from '../App.vue';
 import { useCampaignStore } from '../stores/campaignStore';
 import { useGameStore } from '../stores/gameStore';
 import {
   cloud,
   configureSync,
+  missedSession,
   refreshAccount,
+  recheckMissingTown,
   freshSync,
+  rescueWins,
   syncNow,
   cacheTown,
   updateSaveStatus,
@@ -195,17 +193,37 @@ import { t } from '../i18n';
 import { localProfile } from '../services/localProfile';
 import { townCoordinator } from '../services/townCoordinator';
 import { createTownHandoff } from '../services/townHandoff';
+import { createPuzzleKeeper, restorePuzzle } from '../services/puzzleKeeper';
 import { createSyncScheduler } from '../services/syncScheduler';
 import { deferSync } from '../services/syncIdle';
 import { describeSaveState } from '../services/saveStatus';
-import { UNCHOSEN_LOADS, storedInFull, uploadBlocked } from '../services/syncService';
-import { syncTownParam } from '../services/appRoute';
+import {
+  UNCHOSEN_LOADS,
+  checksCloudOnReturn,
+  storedInFull,
+  uploadBlocked,
+} from '../services/syncService';
+import { isPlayRoute, navigate, syncTownParam } from '../services/appRoute';
 import { receivedDistinctions } from '../data/playerDistinctions';
 import { SAVE_SCHEMA_VERSION } from '../data/saveFormat';
 import GameIcon from './GameIcon.vue';
-const AccountPanel = defineAsyncComponent(() => import('./account/AccountPanel.vue'));
-const CommunityPanel = defineAsyncComponent(() => import('./community/CommunityPanel.vue'));
-const SaveRecoveryDialog = defineAsyncComponent(() => import('./account/SaveRecoveryDialog.vue'));
+import { asyncGameDialog } from '../services/asyncGameView';
+import {
+  BEFORE_RELOAD,
+  KEEP_PROGRESS,
+  UNSAVED,
+  UNSAVED_SESSION,
+  reloadForUpdate,
+} from '../composables/usePageReload';
+const AccountPanel = asyncGameDialog(() => import('./account/AccountPanel.vue'), 'Mayor’s Office');
+const CommunityPanel = asyncGameDialog(
+  () => import('./community/CommunityPanel.vue'),
+  'Shared towns',
+);
+const SaveRecoveryDialog = asyncGameDialog(
+  () => import('./account/SaveRecoveryDialog.vue'),
+  'Save history',
+);
 townStorage.setWriteGuard(townCoordinator.owns);
 const campaign = useCampaignStore(),
   game = useGameStore();
@@ -215,7 +233,7 @@ const accountOpen = ref(false),
   recoveryOpen = ref(false),
   communityOpen = ref(false),
   viewVersion = ref(0),
-  loginLink = ref(''),
+  openedLink = ref(null),
   emailLink = ref(''),
   ready = ref(false),
   opening = ref(true),
@@ -225,6 +243,10 @@ const accountOpen = ref(false),
   handingOver = ref(false),
   transferError = ref(''),
   notice = ref('This town is open in another tab.');
+// Whoever signs in or out next must not be offered the link of the player before.
+const loginLink = computed(() =>
+  openedLink.value?.session === cloud.session ? openedLink.value.login : '',
+);
 // Metadata only, parsed once per stored save (see townStorage.activeMeta).
 const activeMeta = computed(() => {
   void cloud.storageVersion;
@@ -250,7 +272,6 @@ function openCommunity() {
   } else communityOpen.value = true;
 }
 function signedIn() {
-  loginLink.value = '';
   if (accountSection.value === 'community') {
     communityOpen.value = true;
     accountOpen.value = false;
@@ -273,6 +294,22 @@ const recoveryToast = computed(
     (activeMeta.value.conflict || activeMeta.value.desyncNotice) &&
     !recoveryOpen.value,
 );
+// Before a reload: stores the open town and its unfinished puzzle, and says what would still be
+// lost. A town from a newer version, or one that could not be read, never stores what is played.
+provide(KEEP_PROGRESS, () => {
+  if (!ready.value) return '';
+  if (campaign.readOnly) return UNSAVED_SESSION;
+  const stored = !campaign.saveWarning || campaign.save();
+  return stored && puzzleKeeper.keptForReload() ? '' : UNSAVED;
+});
+// The address gives up an emailed link at once, for it signs in whoever has it. A reload that
+// fetches the missing panel gets it back, and takes it out again.
+provide(BEFORE_RELOAD, () => {
+  const link = new URLSearchParams();
+  if (loginLink.value) link.set('login', loginLink.value);
+  if (emailLink.value) link.set('email', emailLink.value);
+  if (`${link}`) setAddress(`#${link}`);
+});
 // Account controls live in the village save pill and the settings drawer.
 provide('cloudAccount', {
   townName,
@@ -322,6 +359,24 @@ let stopMetadataObserver,
   loadedKey,
   activation = Promise.resolve(),
   lastResume = 0;
+// A kept puzzle waits on the home page until the player enters the game or starts another.
+let puzzleWaiting = false;
+watch(
+  () => game.sessionActive,
+  (active) => active && (puzzleWaiting = false),
+  { flush: 'sync' },
+);
+const puzzleKeeper = createPuzzleKeeper({
+  game,
+  playing: () => ready.value && !handingOver.value && !campaign.readOnly && !puzzleWaiting,
+});
+function resumePuzzle() {
+  if (!puzzleWaiting) return false;
+  puzzleWaiting = false;
+  restorePuzzle(game);
+  puzzleKeeper.sync();
+  return game.sessionActive;
+}
 const canSync = () => ready.value && !handingOver.value && !campaign.readOnly;
 const scheduler = createSyncScheduler({
   pending: () => {
@@ -342,6 +397,11 @@ const scheduler = createSyncScheduler({
   },
   sync: syncNow,
 });
+const RESCUE_WAIT = 4000;
+let rescuing = false;
+// Whether the campaign holds the selected town. Until it does, a sync result must not reach the
+// town that was open before: its progress would be stored as the next town's.
+let townOpen = false;
 function activate({ takeOver = false } = {}) {
   activation = activation
     .catch(() => {})
@@ -352,6 +412,8 @@ function activate({ takeOver = false } = {}) {
       transferError.value = '';
       blocked.value = false;
       ready.value = false;
+      townOpen = false;
+      puzzleWaiting = false;
       const release = localProfile.suspendWrites();
       try {
         // Dispose renderers before releasing ownership. Cleanup cannot write a stale save.
@@ -369,27 +431,33 @@ function activate({ takeOver = false } = {}) {
               'This browser cannot transfer between windows. Close the other window, then try again.';
           return;
         }
+        // Before anything is played or bought here, which a changed cloud save would replace.
+        rescuing = true;
+        await rescueWins(RESCUE_WAIT);
+        rescuing = false;
         if (loadedKey !== townStorage.selectedKey()) {
           activate();
           return;
         }
         release();
         openTown();
-        if (updateGame()) return;
+        if (await updateGame()) return;
         if (!campaign.readOnly) {
           townStorage.ensure(campaign.profile());
-          const puzzle = townStorage.handoff();
-          if (puzzle) {
-            game.restoreHandoff(puzzle);
-            townStorage.handoff(null);
-          }
+          puzzleWaiting = !restorePuzzle(game, { inGame: isPlayRoute() });
+          // A puzzle is played at the game's address, where a reload finds it again.
+          if (game.sessionActive) navigate(true);
         }
         moved.value = false;
         ready.value = true;
+        puzzleKeeper.sync();
         syncTownParam();
         // The renderer gets the first boot/switch frames before cloud work starts.
         deferSync();
-        if (cloud.account && canSync()) void syncNow();
+        if (cloud.account && canSync()) {
+          void syncNow();
+          recheckMissingTown().catch(() => {});
+        }
       } catch (error) {
         notice.value = error.message;
         if (takeOver) {
@@ -404,6 +472,29 @@ function activate({ takeOver = false } = {}) {
       }
     });
   return activation;
+}
+// What a player earns, spends or builds; income that grows by itself is not theirs to lose yet.
+const playedHere = () => {
+  const { records, powers, builderHammers, pendingChests, settledRun, town } = campaign.profile();
+  const { coins, moonstones, completedRuns, buildings, buildingEras, landmarks } = town;
+  return JSON.stringify([
+    [records, powers, builderHammers, pendingChests, settledRun],
+    [coins, moonstones, completedRuns, buildings, buildingEras, landmarks, town.era],
+  ]);
+};
+// How a read-only town looked when it was opened, or when a newer cloud copy replaced it here.
+let openedWith = '';
+function openTown() {
+  campaign.reloadLocal();
+  townOpen = true;
+  noteNewerSave();
+  openedWith = campaign.readOnly ? playedHere() : '';
+}
+function noteNewerSave() {
+  // Another tab may have found the cloud town deleted.
+  if (loadedKey === townStorage.selectedKey() && townStorage.activeMeta()?.missing)
+    cloudCopies.delete(loadedKey);
+  campaign.newerInCloud = !!cloudCopies.get(loadedKey)?.newer;
 }
 async function prepareHandoff(key, checkDeadline) {
   const check = () => {
@@ -440,15 +531,27 @@ async function prepareHandoff(key, checkDeadline) {
     }
     await townCoordinator.drain(key);
     check();
-    game.syncContinuous();
-    campaign.accrueSaloonIncome();
-    const puzzle = game.captureHandoff();
-    if (!campaign.save())
-      throw new Error('Your progress could not be saved. Keep playing in the original window.');
-    townStorage.handoff(puzzle);
+    // A read-only town is given up untouched, so the window that can save it gets it. Anything
+    // played here lives in this window only: then the player closes it when they are done.
+    if (campaign.readOnly) {
+      if (game.sessionActive || playedHere() !== openedWith)
+        throw new Error(
+          'The other window has progress that cannot be saved. Finish there and close it, then try again.',
+        );
+    } else {
+      game.syncContinuous();
+      campaign.accrueSaloonIncome();
+      const puzzle = game.captureHandoff();
+      if (!campaign.save())
+        throw new Error('Your progress could not be saved. Keep playing in the original window.');
+      // One still waiting is stored already, with the rules it was made by.
+      if (!puzzleWaiting) townStorage.handoff(puzzle);
+    }
     const resumeWrites = localProfile.suspendWrites();
     try {
       ready.value = false;
+      townOpen = false;
+      puzzleWaiting = false;
       blocked.value = true;
       moved.value = true;
       transferError.value = '';
@@ -461,30 +564,22 @@ async function prepareHandoff(key, checkDeadline) {
     schedule();
   }
 }
-function openTown() {
-  campaign.reloadLocal();
-  noteNewerSave();
-}
-function noteNewerSave() {
-  // Another tab may have found the cloud town deleted.
-  if (loadedKey === townStorage.selectedKey() && townStorage.activeMeta()?.missing)
-    cloudCopies.delete(loadedKey);
-  campaign.newerInCloud = !!cloudCopies.get(loadedKey)?.newer;
-}
 // A town saved by a newer version: reload the page once, which loads that version. When this
 // same version comes back (the host still serves it, or was rolled back), a second try would
 // change nothing, so the town stays open to look at.
 const UPDATE_TRIED = 'prospect-update-tried';
-function updateGame() {
+async function updateGame() {
   try {
     if (!campaign.needsUpdate) sessionStorage.removeItem(UPDATE_TRIED);
-    else if (!game.sessionActive && !sessionStorage.getItem(UPDATE_TRIED)) {
-      sessionStorage.setItem(UPDATE_TRIED, '1');
-      // The reload opens the town its address names.
-      syncTownParam();
-      location.reload();
-      return true;
-    }
+    else if (!sessionStorage.getItem(UPDATE_TRIED))
+      return await reloadForUpdate(() => {
+        if (!campaign.needsUpdate || game.sessionActive || sessionStorage.getItem(UPDATE_TRIED))
+          return false;
+        sessionStorage.setItem(UPDATE_TRIED, '1');
+        // The reload opens the town its address names.
+        syncTownParam();
+        return true;
+      });
   } catch {
     // Without session storage a reload could repeat for ever, so there is none.
   }
@@ -540,7 +635,7 @@ function reload() {
   try {
     game.exitLevel();
     openTown();
-    updateGame();
+    void updateGame();
     viewVersion.value++;
   } finally {
     // Vue unmounts the old view and mounts the replacement on its next flush.
@@ -566,9 +661,11 @@ function configureTownSync() {
       const meta = townStorage.activeMeta();
       return meta?.owner === owner ? [{ meta }] : [];
     },
-    eligible: (id, owner) => canSync() && townStorage.selectedKey() === townKey(id, owner),
+    eligible: (id, owner) =>
+      (rescuing || canSync()) && townStorage.selectedKey() === townKey(id, owner),
     run: (id, owner, operation) => townCoordinator.run(townKey(id, owner), operation),
-    canApply: (id) => townStorage.activeMeta().id !== id || storedInFull(game, campaign),
+    canApply: (id) =>
+      !townOpen || townStorage.activeMeta().id !== id || storedInFull(game, campaign),
     cloudRead: (id, owner, profile, revision) => {
       const key = townKey(id, owner);
       if (!profile) cloudCopies.delete(key);
@@ -578,7 +675,8 @@ function configureTownSync() {
       if (key === loadedKey) noteNewerSave();
     },
     integrityApplied: (id) => {
-      if (townStorage.activeMeta()?.id === id) campaign.reloadLocal({ integrityOnly: true });
+      if (townOpen && townStorage.activeMeta()?.id === id)
+        campaign.reloadLocal({ integrityOnly: true });
     },
     applied: (id) => {
       if (townStorage.activeMeta().id === id) reload();
@@ -599,29 +697,35 @@ function schedule() {
   }
   scheduler.schedule();
 }
+// Follow the account stored for every tab.
+function followStoredAccount() {
+  configureTownSync();
+  if (loadedKey !== townStorage.selectedKey()) activate();
+  scheduler.schedule();
+  if (cloud.account)
+    refreshAccount().catch((error) => {
+      cloud.error = error.message;
+    });
+}
 function resume() {
-  if (document.hidden || !cloud.account || cloud.sessionExpired || !canSync()) return;
+  if (document.hidden) return;
+  // A frozen or suspended tab may have missed the storage event of another tab's sign-in.
+  if (missedSession()) followStoredAccount();
+  if (!cloud.account || cloud.sessionExpired || !canSync()) return;
   retrySave();
   scheduler.resume();
-  // A clean town may have changed on another device, and a blocked one may have been
-  // reset by support. Check only on return, at most once per minute, never on every
-  // local checkpoint or storage event.
+  // Check only on return, at most once per minute, never on every local checkpoint or
+  // storage event.
   const meta = townStorage.activeMeta();
-  if ((!meta?.dirty || uploadBlocked(meta)) && !meta?.pending && Date.now() - lastResume > 60000) {
+  if (checksCloudOnReturn(meta) && Date.now() - lastResume > 60000) {
     lastResume = Date.now();
     syncNow();
   }
 }
 function fromOtherTab(event) {
-  if (event.key === ACCOUNT_KEY || event.key === null) {
-    configureTownSync();
-    if (loadedKey !== townStorage.selectedKey()) activate();
-    scheduler.schedule();
-    if (cloud.account)
-      refreshAccount().catch((error) => {
-        cloud.error = error.message;
-      });
-  }
+  // A tab that left the stored account only follows another sign-in.
+  if ((event.key === ACCOUNT_KEY || event.key === null) && (cloud.account || missedSession()))
+    followStoredAccount();
   if (loadedKey === townStorage.selectedKey()) noteNewerSave();
   // Another town's writes never reload this renderer or schedule its uploads.
   cloud.storageVersion++;
@@ -660,10 +764,13 @@ function readLink() {
   const login = hash.get('login'),
     email = hash.get('email');
   if (!login && !email) return;
-  if (login) loginLink.value = login;
+  if (login) openedLink.value = { login, session: cloud.session };
   if (email) emailLink.value = email;
   accountOpen.value = true;
-  history.replaceState(null, '', location.pathname + location.search);
+  setAddress('');
+}
+function setAddress(hash) {
+  history.replaceState(null, '', location.pathname + location.search + hash);
 }
 watch(
   () => cloud.account?.id,
@@ -701,6 +808,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   stopMetadataObserver?.();
+  puzzleKeeper.dispose();
   handoff?.dispose();
   scheduler.dispose();
   townCoordinator.release();
@@ -723,7 +831,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 0.75rem;
   width: max-content;
-  max-width: calc(100vw - 24px);
+  max-width: calc(100vw - max(24px, 2 * env(safe-area-inset-left), 2 * env(safe-area-inset-right)));
   box-sizing: border-box;
   padding: 0.55rem 0.6rem 0.55rem 1rem;
   color: #fff7df;

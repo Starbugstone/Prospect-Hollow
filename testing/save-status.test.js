@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { describeSaveState, timeAgo } from '../src/services/saveStatus';
 import { setLocale } from '../src/i18n';
-import fr from '../src/i18n/fr.json';
+import { frenchText as fr } from '../scripts/eslint-french-text.js';
 
 afterEach(() => setLocale('en'));
 const account = (status, meta = {}) =>

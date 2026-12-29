@@ -25,7 +25,9 @@ campaign store. A fixed 30-second prop disables the workshop's collection button
 
 Inspect the serialized `crystal-cascade-profile-v3` device save, independently of
 the reactive store: all final counters must match. The fixture reseeds on navigation,
-so a page reload is not a persistence check here. The valley journey covers reload.
+so a page reload is not a persistence check here. The valley journey covers reloading a
+device save, not Moonstone counters. Balances are store values; the displayed balance is
+not asserted.
 Cancelled confirmation must not sell anything; selling must not increase lifetime
 earned. Uncaught page errors fail the check; this existing fixture does not assert
 console-error silence.

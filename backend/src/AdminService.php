@@ -386,7 +386,7 @@ final class AdminService
     // Ends every device session and unused sign-in link; the player's saves are untouched.
     public function signOutPlayer(string $actor, string $id): array
     {
-        return Database::retryOnDeadlock($this->database->get(), function ($db) use ($actor, $id) {
+        return $this->database->get()->transactional(function ($db) use ($actor, $id) {
             $player = $db->fetchAssociative('SELECT * FROM players WHERE id=? FOR UPDATE', [$id]);
             if (!$player) {
                 throw new ApiError(404, 'No player has that ID.');
@@ -400,11 +400,7 @@ final class AdminService
     public function deletePlayer(string $actor, string $id, array $body): array
     {
         SaveService::keys($body, ['confirmation']);
-        return Database::retryOnDeadlock($this->database->get(), function ($db) use (
-            $actor,
-            $id,
-            $body,
-        ) {
+        return $this->database->get()->transactional(function ($db) use ($actor, $id, $body) {
             $player = $db->fetchAssociative('SELECT * FROM players WHERE id=? FOR UPDATE', [$id]);
             if (!$player) {
                 throw new ApiError(404, 'No player has that ID.');
@@ -672,7 +668,7 @@ final class AdminService
                     'This town saved again since this sync event. Compare its latest one.',
                 );
             }
-            $integrity = new SaveIntegrity();
+            $integrity = SaveService::integrity($row);
             $base = self::decode(
                 $body['base'] === 'cloud' ? $rejected['cloud'] : $rejected['upload'],
             );
@@ -720,7 +716,7 @@ final class AdminService
             if ((int) $row['revision'] !== $body['revision']) {
                 throw new ApiError(409, 'This town saved again. Reload it and check the values.');
             }
-            $integrity = new SaveIntegrity();
+            $integrity = SaveService::integrity($row);
             $save = self::decode($row['profile']);
             $state = $save instanceof \stdClass ? $integrity->comparable($save) : null;
             if ($state === null) {
@@ -827,6 +823,7 @@ final class AdminService
         $changes += [
             'profile' => $profile,
             'revision' => (int) $row['revision'] + 1,
+            'wins_revision' => (int) $row['revision'] + 1,
             'saved_at' => intdiv($now, 1000),
             'upload_id' => $upload . bin2hex(random_bytes(12)),
             'upload_hash' => hash('sha256', $profile),
@@ -872,7 +869,7 @@ final class AdminService
             $now = (int) floor(microtime(true) * 1000);
             $latest = json_decode($row['profile'], false, 64, JSON_THROW_ON_ERROR);
             // An older snapshot never revokes the honours earned or verified since.
-            $integrity = new SaveIntegrity();
+            $integrity = SaveService::integrity($row);
             $restored = Honours::load(fn() => $integrity)->keep(
                 $integrity->restoreKnownCheckpoint(
                     json_decode($old['profile'], false, 64, JSON_THROW_ON_ERROR),

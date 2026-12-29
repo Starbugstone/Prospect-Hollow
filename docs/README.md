@@ -1,6 +1,6 @@
 # Documentation
 
-Current content: **606 puzzles, 101 six-level chapters and 17 playable eras**
+Current content: **690 puzzles, 115 six-level chapters and 17 playable eras**
 (reviewed 17 November 2026). The runtime definitions in `src/data/campaign.js` and
 `src/data/eras.js` own those catalogs. Mine progression and town-era advancement
 are independent; puzzle moves remain unlimited.
@@ -16,6 +16,8 @@ are independent; puzzle moves remain unlimited.
   gravity and floatstones, including the latest mechanic videos.
 - [Crystal seams, 547–606](crystal-seam-levels.md): trace twins, crossgrain and chord crystals,
   two new shapes and ten chapters of new pairings.
+- [The way to First light, 607–690](starway-levels.md): fourteen chapters with starbridges and new pairings, their
+  calibration and what returning players keep.
 - [Town Honours](honours.md): permanent ranks, extension rules and measured goals.
 - [Combined economy balance](economy-balance.md): mining, town income, moonstones and honours pacing.
 - [Moonstones](moonstones.md): the saved Moon resource, workshop production, sales and monuments.
@@ -41,6 +43,8 @@ are independent; puzzle moves remain unlimited.
   and [production](backend/production.md).
 - [Browser saves](backend/browser-saving.md), [save durability](backend/save-durability.md),
   [integrity](backend/save-integrity.md) and [validation](backend/validation.md).
+- [Ad breaks](ad-breaks.md): the default-off design, the preprod preview and what real ads need first,
+  with the drafted [privacy text](ad-privacy.md).
 - [Security](backend/security.md), [privacy](backend/privacy.md), [administration](backend/admin.md)
   and [shared-town visits](backend/visitors.md).
 - [API contract](backend/openapi.yaml).
@@ -50,7 +54,7 @@ are independent; puzzle moves remain unlimited.
 - [Development workflow](development-workflow.md): acceptance checks, replaying puzzle failures,
   prevention of recurring bugs, state models and performance budgets.
 - [Gameplay verification map](../.agents/skills/verify-prospect-hollow/SKILL.md):
-  isolated Docker startup, doctor, four browser journeys and retained evidence.
+  isolated Docker startup, doctor, browser journeys and retained evidence.
 - [Contributor rules](../AGENTS.md) and [developer scripts](../scripts/README.md).
 - [Workspace maintenance](workspace-maintenance.md): disposable files, worktrees and image retention.
 - [Historical records](history/README.md): completed plans, retired prototypes and earlier reviews.

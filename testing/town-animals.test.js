@@ -754,10 +754,10 @@ it('casts every long-standing wearer in the latest era town and the newcomers li
   addTownAnimals(d, d.town);
   const cast = castOf(d);
   const passing = SPACE_HELMET.wearers.filter((species) => TOWN_ANIMALS[species].seed >= 371);
-  expect(passing).toHaveLength(8);
+  expect(passing).toHaveLength(9);
   for (const species of SPACE_HELMET.wearers.filter((s) => !passing.includes(s)))
     expect(cast.has(species), species).toBe(true);
-  expect(passing.filter((species) => cast.has(species)).sort()).toEqual(['goat', 'lynx', 'swan']);
+  expect(passing.filter((species) => cast.has(species)).sort()).toEqual(['goat', 'lynx', 'sheep']);
   for (const animal of d.animals)
     if (!animal.companion && !animal.townsfolk && !flyingAnimal(animal.species))
       expect(SPACE_HELMET.wearers, animal.species).toContain(animal.species);
@@ -1065,6 +1065,39 @@ it('keeps the helmeted animal when the town re-settles', async () => {
     await new Promise((resolve) => setTimeout(resolve, 5));
   expect(d.animals).not.toBe(before);
   expect(helmeted(d)).toEqual([settled]);
+});
+
+it('swaps the cast, its feeder and their instances in one step', async () => {
+  const d = fixture();
+  addTownAnimals(d, d.town);
+  const drawn = [];
+  Object.assign(d, {
+    deferLife: true,
+    generation: 1,
+    rebuildActors: () => drawn.push(d.animals),
+    render() {},
+  });
+  const before = d.animals;
+  const feeder = d.animalFeeder?.root;
+  expect(feeder?.parent).toBe(d.world);
+  // Every step ends its slice, so each pause can be looked at.
+  let now = 0;
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => (now += 1000));
+  const step = () => new Promise((resolve) => setTimeout(resolve, 0));
+  try {
+    addTownAnimals(d, d.town);
+    for (let n = 0; n < 20000 && d.animals === before; n++) {
+      expect(feeder.parent).toBe(d.world);
+      expect(drawn).toEqual([]);
+      await step();
+    }
+    expect(d.animals).not.toBe(before);
+    expect(drawn).toEqual([d.animals]);
+    expect(feeder.parent).toBeNull();
+  } finally {
+    clock.mockRestore();
+    d.cancelAnimalWork?.();
+  }
 });
 
 it('plans again only the animal route that a new building now blocks', () => {

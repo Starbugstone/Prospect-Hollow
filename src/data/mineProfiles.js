@@ -142,6 +142,10 @@ export const MINE_PROFILES = {
   // The Quiet Signal changes only the Moon too. The mine keeps its gable and shows the
   // order its crystal seams branch in: the pattern the Quiet Stone repeats.
   'quiet-signal': { inherits: 'hollow-rising', portal: 'signal-arch' },
+  // Both later Moon eras keep the gable too: a brass compass for the way out, then a pair of
+  // leaves for what came back.
+  'starward-passage': { inherits: 'quiet-signal', portal: 'compass-arch' },
+  'returning-spring': { inherits: 'starward-passage', portal: 'leaf-arch' },
 };
 const portals = new Set(Object.values(MINE_PROFILES).map((p) => p.portal));
 const works = new Set(Object.values(MINE_PROFILES).map((p) => p.works));

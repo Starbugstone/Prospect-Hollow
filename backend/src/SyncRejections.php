@@ -89,7 +89,7 @@ final class SyncRejections
         ?array $expected,
         array $event,
     ): void {
-        Database::retryOnDeadlock($db, function () use ($db, $row, $upload, $expected, $event) {
+        $db->transactional(function () use ($db, $row, $upload, $expected, $event) {
             // Recording happens after the failed save released its locks. Serialize
             // captures on the town so concurrent retries cannot each store a copy.
             if (

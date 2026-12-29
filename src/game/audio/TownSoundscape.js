@@ -109,10 +109,12 @@ export class TownSoundscape {
     }
   }
 
-  update(state) {
+  update({ raid, ...given }) {
+    // Once it has passed, the village sounds as usual while its last page waits.
+    const state = { ...given, raid: String(raid).includes('The raid has passed') ? null : raid };
     const raidChanged = state.raid !== this.state.raid;
     const newBuild = state.buildCue && state.buildCue !== this.state.buildCue;
-    this.state = { ...state };
+    this.state = state;
     if (!this.ctx || this.disposed) return;
     if (state.paused || this.ctx.state !== 'running') {
       this.stop();
@@ -246,11 +248,7 @@ export class TownSoundscape {
 
   canPlay(kind) {
     if (!this.running || this.disposed || clamp(this.state.sfxVolume) === 0) return false;
-    if (INCIDENT_CUES.has(kind))
-      return (
-        incidentCues(this.state).includes(kind) &&
-        !String(this.state.raid).includes('The raid has passed')
-      );
+    if (INCIDENT_CUES.has(kind)) return incidentCues(this.state).includes(kind);
     if (kind === 'warning') return String(this.state.raid).includes('Warning shots');
     if (kind === 'building' && this.state.buildCue && !this.state.raid) return true;
     return villageSounds(this.state).includes(kind);

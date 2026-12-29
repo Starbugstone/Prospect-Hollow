@@ -41,4 +41,20 @@ $probe = file_get_contents($origin . '/api/health?check=packaged');
 if (json_decode($probe, true) !== ['status' => 'ok']) {
     throw new RuntimeException('Release readiness routing failed.');
 }
+// A hashed asset is kept for good; the page a missing one falls back to must not be.
+function cacheRule(string $path): string
+{
+    global $origin;
+    $headers = get_headers($origin . $path, true);
+    return implode(',', (array) ($headers['Cache-Control'] ?? []));
+}
+preg_match('~/assets/[^"]+\.js~', (string) file_get_contents($origin . '/'), $asset);
+if (!str_contains(cacheRule($asset[0]), 'immutable')) {
+    throw new RuntimeException($asset[0] . ' is not cached (backend/public/assets/.htaccess).');
+}
+foreach (['/', '/assets/replaced-00000000.js'] as $path) {
+    if (cacheRule($path) !== 'no-store') {
+        throw new RuntimeException($path . ' could be kept after a release.');
+    }
+}
 echo "Packaged HTTP routing, authentication and body limits passed.\n";

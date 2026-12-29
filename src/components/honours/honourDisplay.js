@@ -8,13 +8,14 @@ import { HONOURS, MINE_ELEMENTS, SHOWCASE_SLOTS } from '../../data/honours';
 import { elementLevels } from '../../data/honourLevels';
 import { distinctionBadge, isPlayerDistinction } from '../../data/playerDistinctions';
 
-// Each metal is named and shaped (round, hexagon, rosette, octagon), never told apart
+// Each metal is named and shaped (round, hexagon, rosette, octagon, star), never told apart
 // by colour alone. A metal added to RANK_METALS without a label shows its ID.
 const METAL_LABELS = {
   bronze: 'Bronze',
   silver: 'Silver',
   gold: 'Gold',
   diamond: 'Diamond',
+  starlight: 'Starlight',
 };
 const DIFFICULTIES = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 export const TAB_LABELS = { mine: 'Mine', town: 'Town', friends: 'Friends', player: 'Player' };
@@ -25,9 +26,9 @@ const BONUS_NAMES = { bomb: 'Bomb', cross: 'Cross', rainbow: 'Rainbow' };
 const LINKS = {
   blacksmith: { label: 'Blacksmith details', building: 'blacksmith' },
   supplies: { label: 'Open supplies', building: 'armory' },
-  'museum-score': { label: 'Show score levels in the museum', museum: true },
+  'museum-score': { label: 'Show score levels', museum: true },
   'museum-stars': { label: 'Show levels below three stars', museum: true },
-  'museum-element': { label: 'Show these levels in the museum', museum: true },
+  'museum-element': { label: 'Show these levels', museum: true },
   directory: { label: 'Find villages to visit', directory: true },
   sharing: { label: 'Share my town', sharing: true },
 };
@@ -39,6 +40,15 @@ export const outline = (count, outer, inner = outer, turn = -90) =>
     const angle = ((turn + (i * 360) / count) * Math.PI) / 180;
     return `${(50 + radius * Math.cos(angle)).toFixed(1)},${(50 + radius * Math.sin(angle)).toFixed(1)}`;
   }).join(' ');
+
+// Outlines of the small rank icon, drawn as small as 9 px. Starlight's badge frame has eight
+// points; at this size it would read as gold's rosette, so its icon keeps four long ones.
+export const METAL_ICON_SHAPES = {
+  silver: outline(6, 46),
+  gold: outline(16, 49, 26),
+  diamond: outline(8, 46, 46, -67.5),
+  starlight: outline(8, 54, 17),
+};
 
 export const metalLabel = (metal) => t(METAL_LABELS[metal] ?? metal);
 export const difficultyLabel = (definition) =>
@@ -78,7 +88,8 @@ export const evidenceText = (evidence) =>
 
 /**
  * Every rank of a family as a track (filled once earned) with a summary such as
- * "Silver · 2 of 3", for any number of ranks. A single-rank family is just its metal.
+ * "Silver · 2 of 3": the finest metal held and how many ranks are earned, so a rank skipped
+ * on the way up is not counted. A single-rank family is just its metal.
  * `earned(definition)` says whether the player or visited owner holds that rank.
  */
 export function rankTrack(ranks, earned) {
@@ -88,13 +99,14 @@ export function rankTrack(ranks, earned) {
     label: metalLabel(definition.metal),
     earned: !!earned(definition),
   }));
-  const top = ranks.filter(earned).at(-1);
+  const held = ranks.filter(earned);
+  const top = held.at(-1);
   let text = metalLabel(ranks[0]?.metal);
   if (ranks.length > 1)
     text = top
       ? t('{metal} · {rank} of {total}', {
           metal: metalLabel(top.metal),
-          rank: top.rank,
+          rank: held.length,
           total: ranks.length,
         })
       : t('No rank yet · 0 of {total}', { total: ranks.length });
@@ -282,19 +294,27 @@ export function describeFamily(
       evidence: evidenceText(earned.evidence),
       dated: !!earned.at,
     },
-    // A family keeps its highest rank on show and names the next one.
+    // A family keeps its highest rank on show and names the next one, or the rank still
+    // open below it (HonourDetail words that one "Not yet earned").
     nextRank:
       earned && next
-        ? t('Next rank · {metal} · {name} — {popup}', {
-            metal: metalLabel(next.definition.metal),
-            name: t(next.definition.name),
-            popup: popupText(next.definition),
-          })
+        ? t(
+            next.definition.rank < definition.rank
+              ? 'Still open · {metal} · {name} — {popup}'
+              : 'Next rank · {metal} · {name} — {popup}',
+            {
+              metal: metalLabel(next.definition.metal),
+              name: t(next.definition.name),
+              popup: popupText(next.definition),
+            },
+          )
         : '',
     progress:
       next && next.progress.goal > 0
         ? {
             ...next.progress,
+            // The bar measures the next rank, not the highest one held.
+            name: rankName(next.definition),
             percent: Math.min(100, Math.max(0, (100 * next.progress.value) / next.progress.goal)),
             text: progressText(next.definition, next.progress, state),
           }

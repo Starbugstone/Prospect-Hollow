@@ -213,7 +213,7 @@ it('leaves the channel under the bridge free of ground-level roads and porch boa
     material: () => material,
     box: (parent, width, height, depth, x, y, z) => boards.push({ x, z }),
     rod() {},
-    batch() {},
+    *batchWork() {},
   };
   addTownRoads(d, town, PLOTS);
   d.world.updateMatrixWorld(true);

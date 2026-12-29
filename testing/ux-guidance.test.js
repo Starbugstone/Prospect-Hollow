@@ -4,7 +4,7 @@ import { useCampaignStore, SAVE_KEY } from '../src/stores/campaignStore';
 import { useGameStore } from '../src/stores/gameStore';
 import { generateLevelConfigs } from '../src/game/engine/LevelGenerator';
 import { mineTip, townTip } from '../src/data/guidance';
-import fr from '../src/i18n/fr.json';
+import { frenchText as fr } from '../scripts/eslint-french-text.js';
 
 let saved;
 beforeEach(() => {

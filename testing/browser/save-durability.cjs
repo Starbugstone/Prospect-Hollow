@@ -244,7 +244,9 @@ const {
     await b.page.evaluate(
       async ({ id, profile }) => {
         const m = await window.cloudModule();
-        await m.restoreSave(id, profile);
+        const { townStorage } = document.querySelector('#app').__vue_app__._instance.setupState;
+        const { sequence, baseRevision } = townStorage.active().meta;
+        await m.restoreSave(id, profile, { sequence, baseRevision });
       },
       { id, profile: history.find((h) => h.profile.town.coins === 68).profile },
     );

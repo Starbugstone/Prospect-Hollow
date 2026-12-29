@@ -585,3 +585,72 @@ The two builds overlap round by round, so the fixes add no measurable town cost.
 397 and 583 read 12–19 ms in the same session against the 12 ms ceiling, about the 2–3 times the
 load explains. The release still needs this check on a quiet machine. Raw output stays in the
 session scratchpad, not the repository.
+
+## Construction stutter, second pass, 25 December 2026 (issue #54)
+
+`testing/browser/town-construction-frames.cjs` can now also report the main thread's processor time
+(`PH_TOWN_CPU=1`). On a shared machine a frame or long task also counts the time other programs
+took; processor time counts only what the page's main thread did (game, browser and the measuring itself),
+so it compares two builds better.
+
+What changed:
+
+- Models already drawn by a batch leave the per-frame matrix walk.
+- A street leg is checked against the cells it crosses, not the whole town, and a layout change
+  keeps the detours it cannot reach.
+- The road and wire batches of a layout change are merged ahead of its rebuild.
+- A plot kept through a change is measured once.
+- Villagers, visitors, animals and bird arcs come in one step at a time.
+
+Industrial town, 412 × 732, 4x slowdown, software WebGL, one fresh page per run, alternating builds,
+in milliseconds. "After" is `f634e996`, before the review fixes; see the pull request for a repeat on
+the final code. "Blocking" is the processor time of main-thread tasks beyond their first 50 ms.
+
+| Scenario                                  | Before                      | After                       |
+| ----------------------------------------- | --------------------------- | --------------------------- |
+| New building opens (layout), blocking     | 2025 / 1669 / 1962 / 2960   | 1336 / 1254 / 1445 / 1985   |
+| New building opens (layout), longest task | 496 / 446 / 459 / 618       | 382 / 312 / 391 / 464       |
+| Building replaced in place, blocking      | 255 / 510 / 354 / 326 / 451 | 894 / 469 / 447 / 193 / 342 |
+| Building replaced in place, longest task  | 181 / 305 / 184 / 259 / 245 | 663 / 299 / 278 / 159 / 218 |
+| Construction starts, blocking             | 532 / 526 / 693             | 611 / 312 / 488             |
+
+- Opening a building that changes the layout has 25 to 34% less blocking time in every pair.
+- Replacing a building and starting construction show no clear difference. One replacement run had a
+  single 663 ms task outside every measured stage; four more pairs did not repeat it.
+- Frame times and total long-task time swing too much between runs on this machine (load average
+  9 to 27) to show a gain. No phone was measured: see "On-device checks for preprod".
+- One layout pair is left out, because another project's browser ran at the same time. It showed the
+  same gain: blocking 3534 to 2459, longest task 808 to 438.
+- Total processor time does not show a clear change. It was kept for three of the four layout pairs:
+  59.1 / 55.8 / 40.2 s before, 45.0 / 50.8 / 47.7 s after. The gain is shorter tasks, not less work.
+
+## French text for the settlements loads after the first screen, 26 December 2026
+
+Chapters 102–115 took the French text chunk to 513,649 bytes and the French first download to
+632,541 bytes gzipped, both over their ceilings. Text that only a settlement shows (the town and
+Moon views, monuments, town events, commissions and letters) moved to `src/i18n/town.fr.json`.
+It downloads with the failure messages once the first screen shows, and `loadTown()` waits up to
+three seconds for it, so the town does not open in English. The ceilings stay where they were.
+
+New text that only a settlement shows belongs in that file; ESLint accepts either one, and
+`testing/i18n.test.js` keeps each text in a single catalog.
+
+## Moon residents share their draws, 26 December 2026
+
+The valley draws matching parts of all its villagers together (`TownActors`). The Moon did not: a
+settler took about 13 draws and a Willowkin about 40, once in view and once in the shadow pass. The
+two newest eras bring a full settlement to some forty residents. `MoonScene.populate` now hands its
+settlers, rovers and tram to `TownActors`, with `castShadow` so their shadows stay.
+
+Draw calls on the settled overview, every Moon building at level 3 (Docker Chromium):
+
+| View     | Before the two eras | With them | Shared draws |
+| -------- | ------------------: | --------: | -----------: |
+| 1280×720 |                 602 |       887 |          133 |
+| 390×844  |                 602 |       795 |          114 |
+
+Residents outside the view are now drawn too, so that their shadows do not pop at the edges: a
+close-up went from 218k to 250k triangles and from 354 to 79 draws. Screenshots before and after
+match. Glass helmets keep their own draws (`sortGlass`), because a batch is sorted as one and
+overlapping helmets would blend in the wrong order. Settlers with a stretched build get slightly
+different light on a bent limb (up to 9° off): instancing does not support shear. No phone was measured. To revert, remove `this.residents` from `MoonScene.js`.

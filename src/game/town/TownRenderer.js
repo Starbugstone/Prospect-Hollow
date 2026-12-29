@@ -1,5 +1,6 @@
 import { ACESFilmicToneMapping, PCFShadowMap, SRGBColorSpace, Vector2, WebGLRenderer } from 'three';
 import { TownRenderQuality } from './TownRenderQuality';
+import { fitShadowBias } from './TownShadows';
 
 // Renderer plumbing shared by every settlement map: the valley's TownDiorama and the
 // Moon's MoonScene.
@@ -34,6 +35,7 @@ export function adaptRenderQuality(d, frameTime) {
     d.sun.shadow.map?.dispose();
     d.sun.shadow.map = null;
     d.sun.shadow.mapSize.set(size, size);
+    fitShadowBias(d.sun);
     d.renderer.shadowMap.needsUpdate = true;
   }
   if (d.frameCache) {
@@ -41,6 +43,15 @@ export function adaptRenderQuality(d, frameTime) {
     d.frameCache.valid = false;
   }
   return true;
+}
+
+/**
+ * Draws the scene on the next frame, together with any camera movement waiting for it.
+ * Without frames (headless callers) it draws at once.
+ */
+export function renderSoon(d) {
+  if (typeof requestAnimationFrame === 'undefined') d.render();
+  else requestTownFrame(d);
 }
 
 /**

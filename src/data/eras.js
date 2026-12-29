@@ -498,6 +498,71 @@ export const ERAS = continueSupplyTiers(
       finale:
         'We sent our answer, and a thin ribbon of light crossed the dust with a map of stars in it. We do not know who made the stone. We know they listened.',
     },
+    {
+      id: 'starward-passage',
+      evolution: {
+        ...FUTURE_CITY_EVOLUTION,
+        wildlife: 'passage-town',
+        // The valley keeps its Twin Hollows buildings. Its small touches dress for a
+        // departure: warm brass, sailcloth and a compass set into the road.
+        architecture: 'twin',
+        wardrobe: 'wayfarer',
+        fountain: 'compass-orrery',
+        roadStyle: 'compass-lane',
+        moonSettlement: true,
+        prices: [23200, 25800, 28400],
+        newBuildingPrices: [38250, 42000, 45750],
+        // In the valley only the town square changes, for its star compass.
+        modernizes: ['square'],
+        upgradeTitle: 'Passage level {level}: {name}',
+        upgradeDescriptions: [
+          'Set a brass star compass turning over the basin, its needle on the Moon.',
+          'Send a little brass ship round the compass, and light its harbour lamps.',
+        ],
+        cityDescription:
+          'East of the crater a harbour of copper ribs and gold sails builds a ship for the stars.',
+      },
+      label: 'The Starward Passage',
+      yearLabel: '2405',
+      enabled: true,
+      story:
+        'Every star in the stone’s map has a name now, except the last. The path ends in a patch of sky where nothing shines, and once a year something small and dark passes in front of it. New Hollow has cleared the highlands east of the crater. It is going to build a ship and look.',
+      horizon: 'The stars in the dust are a road, and somebody has to be first to follow it.',
+      finale:
+        'The Wayfarer left without a sound, gold sails open. We kept the cradle lit. Whatever is out there, it will find a light on when it comes home.',
+    },
+    {
+      id: 'returning-spring',
+      evolution: {
+        ...FUTURE_CITY_EVOLUTION,
+        wildlife: 'spring-town',
+        // The valley keeps its Twin Hollows buildings and turns green round them: leaf
+        // inlays in the road, sage coats and a young tree over the town square's water.
+        architecture: 'twin',
+        wardrobe: 'gardener',
+        fountain: 'branching-spring',
+        roadStyle: 'leaf-lane',
+        moonSettlement: true,
+        prices: [24800, 27400, 30000],
+        newBuildingPrices: [40500, 44250, 48000],
+        modernizes: ['square'],
+        upgradeTitle: 'Spring level {level}: {name}',
+        upgradeDescriptions: [
+          'Lead the water through silver branches and plant saplings at its corners.',
+          'Plant a seedling of the First Grove beside the water. It leans toward the Moon.',
+        ],
+        cityDescription:
+          'In a green vale beyond the rim, seeds older than the valley are growing under glass.',
+      },
+      label: 'The Returning Spring',
+      yearLabel: '2440',
+      enabled: true,
+      story:
+        'The Wayfarer came home towing a ring of glass chambers, dark for longer than anyone can measure. In the last one, behind the frost, a seed was still warm. New Hollow has opened a sheltered vale beyond the rim and is bringing water to it.',
+      horizon: 'The Wayfarer is on its way back, and it is not empty.',
+      finale:
+        'The first tree of the new grove has opened its leaves over the Moon. We sent its seeds, and a few of ours, further along the path. Somebody will find them.',
+    },
   ].map(defineEra),
 );
 export const ERA_BY_ID = Object.fromEntries(ERAS.map((era) => [era.id, era]));

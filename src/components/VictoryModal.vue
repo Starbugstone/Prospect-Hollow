@@ -4,7 +4,7 @@
     class="arcade-victory"
     :class="{ 'showing-chest': showingChest }"
     :aria-label="t(showingChest ? 'Bonus chest reward' : 'Level results')"
-    @cancel.prevent="showingChest ? showResults() : $emit('menu')"
+    @cancel.prevent="cancelDialog"
   >
     <RewardChest
       v-if="showingChest"
@@ -21,19 +21,21 @@
         {{ t('RUN COMPLETE ·') }}
         {{
           t(
-            rewards.length
-              ? t('{value0} {value1} EARNED', {
-                  value0: rewards.length,
-                  value1: t(rewards.length === 1 ? 'CHEST' : 'CHESTS'),
-                })
-              : 'KEEP THE CASCADE GOING',
+            rewards.length === 0
+              ? 'KEEP THE CASCADE GOING'
+              : rewards.length === 1
+                ? '1 CHEST EARNED'
+                : '{count} CHESTS EARNED',
+            { count: rewards.length },
           )
         }}</span
       >
       <div
         class="victory-stars"
         role="img"
-        :aria-label="t('{count} stars earned', { count: earnedStars })"
+        :aria-label="
+          t(earnedStars === 1 ? '1 star earned' : '{count} stars earned', { count: earnedStars })
+        "
       >
         <span
           v-for="i in 3"
@@ -166,15 +168,7 @@
           <div v-for="reward in rewards" :key="reward.id" class="earned">
             <b>✦</b
             ><span
-              ><strong>{{
-                t(
-                  reward.source === 'completion'
-                    ? 'Completion chest'
-                    : reward.source === 'score'
-                      ? 'SCORE CHEST'
-                      : 'SPEED CHEST',
-                )
-              }}</strong
+              ><strong>{{ t((CHEST_TEXTS[reward.source] ?? CHEST_TEXTS.score).result) }}</strong
               ><small>{{ goalText(reward.source) }}</small></span
             ><span class="goal-check">✓</span>
           </div>
@@ -186,13 +180,19 @@
           t(
             rewards.length
               ? 'Your rewards are saved. Return to the village to see what’s new.'
-              : 'Visit the museum to replay completed levels and improve your score.',
+              : 'Replay completed puzzles for better scores, stars, and chests. Each completion advances your construction.',
           )
         }}
       </p>
       <div class="victory-actions">
         <button v-if="canReplay" @click="$emit('replay')">{{ t('Play again') }}</button>
       </div>
+      <component
+        :is="breakViews.PuzzleBreak"
+        v-if="breakViews && wonHere"
+        ref="puzzleBreak"
+        :suspended="suspended"
+      />
     </section>
   </dialog>
 </template>
@@ -211,6 +211,7 @@ import RewardChest from './RewardChest.vue';
 import CoinReward from './CoinReward.vue';
 import { chestCoinsEarned, rewardArt } from '../data/rewards';
 import { getStars, formatTime } from '../data/campaign';
+import { CHEST_TEXTS } from '../data/chestTexts';
 import StarRatingGuide from './StarRatingGuide.vue';
 const props = defineProps({
   levelId: { type: Number, default: 1 },
@@ -229,10 +230,17 @@ const props = defineProps({
   construction: { type: Array, default: () => [] },
   canReplay: Boolean,
   canContinue: Boolean,
+  // A new puzzle won in this window: not a replay, nor one finished in another window.
+  wonHere: Boolean,
+  suspended: Boolean,
   rewards: { type: Array, default: () => [] },
 });
 const emit = defineEmits(['menu', 'replay', 'next', 'town', 'claimed']);
 import { useCampaignStore } from '../stores/campaignStore';
+import { breakViews as loadedBreakViews } from '../services/puzzleBreaks';
+// Taken once, so a break never joins results that are already on screen.
+const breakViews = loadedBreakViews.value;
+const puzzleBreak = ref(null);
 const campaign = useCampaignStore();
 const readyBuildings = computed(() =>
   Object.values(campaign.town.projects).filter(constructionReady),
@@ -252,8 +260,12 @@ const villageFirst = computed(() =>
 );
 const claimReward = (index, reward) => emit('claimed', { index, reward });
 const dialog = ref(null),
-  chestIndex = ref(0),
-  showingChest = ref(props.rewards.length > 0);
+  // A puzzle won in another window arrives with its chests opened or already claimed.
+  unopened = props.rewards.findIndex(({ id }) =>
+    campaign.pendingChests.some((chest) => chest.id === id),
+  ),
+  chestIndex = ref(Math.max(0, unopened)),
+  showingChest = ref(unopened >= 0);
 onMounted(() => {
   dialog.value.showModal();
   focusAction();
@@ -274,6 +286,13 @@ const showResults = () => {
   }
   showingChest.value = false;
   focusAction();
+};
+// Escape and the phone's back gesture leave the results, or first skip an ad break. A
+// browser may insist on closing the dialog, with an event that cannot be cancelled, when
+// the player did nothing since the last Escape: the results must then really be left.
+const cancelDialog = (event) => {
+  if (showingChest.value) showResults();
+  else if (!event.cancelable || !puzzleBreak.value?.dismiss()) emit('menu');
 };
 const nextChest = () => {
   if (chestIndex.value + 1 < props.rewards.length) {
@@ -430,7 +449,10 @@ const goalText = (source) => {
   width: min(540px, 100%);
   min-height: 100%;
   margin: auto;
-  padding: max(30px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
+  padding-block: max(30px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-bottom));
+  /* The margin beside the centred column already keeps part of a notch free. */
+  padding-inline: max(24px, env(safe-area-inset-left) - max(0px, (100% - 540px) / 2))
+    max(24px, env(safe-area-inset-right) - max(0px, (100% - 540px) / 2));
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -655,7 +677,7 @@ const goalText = (source) => {
 }
 @media (max-height: 700px) {
   .arcade-results {
-    padding-block: 20px;
+    padding-block: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-bottom));
   }
   .victory-stars {
     margin: 6px 0 2px;

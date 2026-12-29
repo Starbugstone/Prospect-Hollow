@@ -4,6 +4,7 @@ import { createSyncService, storedInFull, uploadBlocked } from '../src/services/
 import { backgroundJson } from '../src/services/backgroundJson';
 import { recoveryStore } from '../src/services/recoveryStore';
 import { createPinia, setActivePinia } from 'pinia';
+import { ref } from 'vue';
 import { useCampaignStore } from '../src/stores/campaignStore';
 const { backups, outbox } = vi.hoisted(() => ({ backups: new Map(), outbox: new Map() }));
 vi.mock('../src/services/recoveryStore', () => ({
@@ -52,6 +53,11 @@ function setupAccount() {
   owner = { id: 'owner-a' };
   townStorage.account(owner);
   townStorage.attach(remote(1), owner.id, townStorage.active().meta.sequence);
+}
+// The history screen's restore, confirmed with this town on screen.
+function restore(save) {
+  const { id, sequence, baseRevision } = townStorage.active().meta;
+  return sync.restore(id, save, { sequence, baseRevision });
 }
 beforeEach(() => {
   backups.clear();
@@ -409,9 +415,7 @@ it('does not permit a recovery overwrite review if a mine starts while it waits'
 it('persists history restoration for retry after a lost response', async () => {
   setupAccount();
   api.mockRejectedValue(new Error('lost response'));
-  await expect(sync.restore(townStorage.active().meta.id, profile(40))).rejects.toThrow(
-    'lost response',
-  );
+  await expect(restore(profile(40))).rejects.toThrow('lost response');
   const pending = townStorage.active().meta.pending;
   api.mockResolvedValue(remote(2, 40));
   await sync.sync();
@@ -598,7 +602,7 @@ it('archives consecutive conflicts and history replacements without erasing any 
   await sync.sync();
   const second = townStorage.active().meta.recovery.id;
   api.mockResolvedValue(remote(4, 5));
-  await sync.restore(townStorage.active().meta.id, profile(5));
+  await restore(profile(5));
   expect(backups.get(first).profile.town.coins).toBe(10);
   expect(backups.get(second).profile.town.coins).toBe(21);
   expect(backups.get(townStorage.active().meta.recovery.id).profile.town.coins).toBe(30);
@@ -610,6 +614,96 @@ it('archives consecutive conflicts and history replacements without erasing any 
   await sync.overwriteRecovery(townStorage.active().meta.id, review);
   expect(townStorage.active().profile.town.coins).toBe(10);
   expect(backups.get(second).profile.town.coins).toBe(21);
+});
+it('restores a save a screen kept in reactive state, which IndexedDB cannot clone', async () => {
+  setupAccount();
+  townStorage.save(profile(10));
+  api.mockResolvedValue(remote(2, 10));
+  await sync.sync();
+  const choice = ref({ revision: 1, profile: profile(5) });
+  api.mockResolvedValue(remote(3, 5));
+  await restore(choice.value.profile);
+  const [path, body] = api.mock.calls.at(-1);
+  expect(path).toMatch(/\/resolve$/);
+  expect(body.profile.town.coins).toBe(5);
+  const { profile: restored, meta } = townStorage.active();
+  expect(restored.town.coins).toBe(5);
+  expect(meta).toMatchObject({ baseRevision: 3, pending: null });
+  expect(backups.get(meta.recovery.id).profile.town.coins).toBe(10);
+});
+it('does not restore over a cloud save that loaded after the player confirmed', async () => {
+  setupAccount();
+  const pull = deferred();
+  api.mockReturnValue(pull.promise);
+  const pulling = sync.sync();
+  await vi.waitFor(() => expect(api).toHaveBeenCalledOnce());
+  const restoring = restore(profile(5));
+  pull.resolve(remote(2, 30));
+  await pulling;
+  await expect(restoring).rejects.toThrow('Your save changed. Review it');
+  expect(api.mock.calls.filter(([, body]) => body)).toEqual([]);
+  expect(townStorage.active().profile.town.coins).toBe(30);
+  // Confirming again, with the new save on screen, restores.
+  api.mockResolvedValue(remote(3, 5));
+  await restore(profile(5));
+  expect(townStorage.active().profile.town.coins).toBe(5);
+});
+it('restores after a pull that changed nothing', async () => {
+  setupAccount();
+  const pull = deferred();
+  api.mockReturnValue(pull.promise);
+  const pulling = sync.sync();
+  await vi.waitFor(() => expect(api).toHaveBeenCalledOnce());
+  const restoring = restore(profile(5));
+  api.mockResolvedValue(remote(2, 5));
+  pull.resolve(remote(1));
+  await Promise.all([pulling, restoring]);
+  expect(townStorage.active().profile.town.coins).toBe(5);
+});
+it('refuses a journal that is not the one of the receipt', async () => {
+  setupAccount();
+  const integrity = { version: 1, epoch: 'another-epoch', baseSequence: 4, actions: [] };
+  api.mockResolvedValue({
+    ...remote(2, 5),
+    profile: { ...profile(5), integrity },
+    integrity: { version: 1, epoch: 'server-epoch', ackSequence: 4 },
+  });
+  await expect(restore(profile(5))).rejects.toThrow('invalid save receipt');
+});
+it('restores a save from before the journal, which the server gives one', async () => {
+  setupAccount();
+  const integrity = { version: 1, epoch: 'server-epoch', baseSequence: 4, actions: [] };
+  api.mockResolvedValue({
+    ...remote(2, 5),
+    profile: { ...profile(5), integrity },
+    integrity: { version: 1, epoch: 'server-epoch', ackSequence: 4 },
+  });
+  await restore(profile(5));
+  const { profile: restored, meta } = townStorage.active();
+  expect(restored).toMatchObject({ town: { coins: 5 }, integrity });
+  expect(meta).toMatchObject({ baseRevision: 2, pending: null, dirty: false });
+});
+it('does not restore over progress made after the player confirmed', async () => {
+  setupAccount();
+  const { id, sequence, baseRevision } = townStorage.active().meta;
+  townStorage.save(profile(9));
+  // Uploaded already, so only the sequence tells that the town moved on.
+  townStorage.mutate(id, owner.id, (r) => {
+    r.meta.dirty = false;
+  });
+  await expect(sync.restore(id, profile(5), { sequence, baseRevision })).rejects.toThrow(
+    'Your save changed. Review it',
+  );
+  expect(api).not.toHaveBeenCalled();
+});
+it('says that the chosen save was not restored when another device saved first', async () => {
+  setupAccount();
+  api.mockRejectedValue(
+    Object.assign(new Error('Conflict'), { status: 409, data: { cloud: remote(2, 30) } }),
+  );
+  await expect(restore(profile(5))).rejects.toThrow('the save you chose was not restored');
+  expect(townStorage.active().profile.town.coins).toBe(30);
+  expect(townStorage.active().meta).toMatchObject({ pending: null, conflict: null });
 });
 it('preserves gameplay accepted while an archive transaction is still committing', async () => {
   const { recoveryStore } = await import('../src/services/recoveryStore');
@@ -825,8 +919,7 @@ it('backs up a clean town before a newer save replaces a restore whose backup fa
   setupAccount();
   api.mockResolvedValue(remote(2, 20));
   recoveryStore.put.mockRejectedValueOnce(new Error('quota'));
-  const { id } = townStorage.active().meta;
-  await expect(sync.restore(id, profile(20))).rejects.toThrow('quota');
+  await expect(restore(profile(20))).rejects.toThrow('quota');
   // The device is still full: the town stays as it was.
   recoveryStore.put.mockRejectedValueOnce(new Error('quota'));
   await expect(sync.sync()).rejects.toThrow('quota');
@@ -851,7 +944,7 @@ it('does not repeat the notice of a comparison the player already closed', async
   // A restore that could not back up leaves a newer save waiting for a town without changes.
   recoveryStore.put.mockRejectedValueOnce(new Error('quota'));
   api.mockResolvedValue(remote(3, 30));
-  await expect(sync.restore(id, profile(30))).rejects.toThrow('quota');
+  await expect(restore(profile(30))).rejects.toThrow('quota');
   await sync.sync();
   expect(townStorage.active().profile.town.coins).toBe(30);
   expect(townStorage.active().meta).toMatchObject({ recovery, desyncNotice: false });

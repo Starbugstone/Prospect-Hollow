@@ -13,7 +13,21 @@ const CELL = 4,
   SIDES = 12,
   EPS = 1e-6,
   BOUNDS_SLACK = 1e-9;
+// Kept plots hand the same footprint objects to every new index: measure each once.
+const measuredBounds = new WeakMap();
 function obstacleBounds(o) {
+  let bounds = measuredBounds.get(o);
+  if (!bounds) {
+    bounds = measureBounds(o);
+    // The circle around those bounds, to clear a slanted line their box still touches.
+    bounds.x = (bounds.minX + bounds.maxX) / 2;
+    bounds.z = (bounds.minZ + bounds.maxZ) / 2;
+    bounds.reach = Math.hypot(bounds.maxX - bounds.x, bounds.maxZ - bounds.z);
+    measuredBounds.set(o, bounds);
+  }
+  return bounds;
+}
+function measureBounds(o) {
   return o.polygon
     ? {
         minX: Math.min(...o.polygon.map((p) => p[0])),
@@ -52,16 +66,43 @@ function sameShape(a, b) {
 export function walkObstacle(root, x, z, radius, height = 3) {
   (root.userData.walkObstacles ??= []).push({ x, z, radius, height });
 }
-export function townNavigation(world) {
+// `previous` is the index this one replaces: what it already searched away from every
+// changed footprint is kept (see `TownNavigation.inherit`).
+export function townNavigation(world, previous = null) {
   world.updateMatrixWorld(true);
   const obstacles = [];
-  world.traverse((root) => {
-    for (let node = root; node; node = node.parent)
-      if (node.userData.activation === 'removed' || node.userData.activation === 'pending') return;
-    obstacles.push(...(root.userData.footprints ?? []).filter((o) => o.activation !== 'removed'));
-    obstacles.push(...walkObstacleEntries(root));
-  });
-  return new TownNavigation(obstacles);
+  // A removed or pending root takes everything beneath it out of the index.
+  const collect = (root) => {
+    if (root.userData.activation === 'removed' || root.userData.activation === 'pending') return;
+    for (const o of root.userData.footprints ?? [])
+      if (o.activation !== 'removed') obstacles.push(o);
+    if (root.userData.walkObstacles) obstacles.push(...walkObstacleEntries(root));
+    root.children.forEach(collect);
+  };
+  collect(world);
+  const navigation = new TownNavigation(obstacles);
+  if (previous) navigation.inherit(previous);
+  return navigation;
+}
+// Footprints only one of the two lists holds, compared by shape and owner. Kept plots
+// hand over the same objects, so most matches never compare their outlines.
+function changedFootprints(before, after) {
+  const known = new Map();
+  for (const o of before) {
+    const key = o.x * 8191 + o.z;
+    if (!known.has(key)) known.set(key, []);
+    known.get(key).push(o);
+  }
+  const changed = [];
+  for (const o of after) {
+    const candidates = known.get(o.x * 8191 + o.z);
+    const at =
+      candidates?.findIndex((p) => p === o || (p.owner === o.owner && sameShape(p, o))) ?? -1;
+    if (at < 0) changed.push(o);
+    else candidates.splice(at, 1);
+  }
+  for (const rest of known.values()) changed.push(...rest);
+  return changed;
 }
 function sceneryOwner(root) {
   for (let node = root; node; node = node.parent)
@@ -143,9 +184,35 @@ export class TownNavigation {
     this.revision = (this.revision ?? 0) + 1;
     this.detours = new Map();
     this.detourBounds = new Map();
+    this.inherited = null;
     this.cells.clear();
     this.bounds = new WeakMap();
     for (const o of this.obstacles) this.index(o);
+  }
+  // A layout change builds a new index, but most streets around the town are untouched.
+  // Detours the previous index searched stay available where no changed footprint reaches
+  // the area they examined: the same rule `replaceOwner` applies to one plot. Each is
+  // adopted when first asked for again, so detours no route uses end with this index.
+  inherit(previous) {
+    // Replaced before its own routes were planned again: carry over what it had not adopted.
+    if (!previous.settled)
+      for (const key of previous.inherited?.bounds.keys() ?? []) previous.inheritedDetour(key);
+    const changed = changedFootprints(previous.obstacles, this.obstacles).map(obstacleBounds);
+    this.inherited = { detours: previous.detours, bounds: previous.detourBounds, changed };
+  }
+  // The village has planned its routes on this index: whatever it left behind is unused.
+  settle() {
+    this.settled = true;
+    this.inherited = null;
+  }
+  inheritedDetour(key) {
+    const { detours, bounds, changed } = this.inherited ?? {};
+    const area = bounds?.get(key);
+    if (!area || this.detours.has(key) || changed.some((b) => overlaps(area, b))) return undefined;
+    const path = detours.get(key);
+    this.detours.set(key, path);
+    this.detourBounds.set(key, area);
+    return path;
   }
   index(o) {
     const bounds = obstacleBounds(o);
@@ -217,6 +284,7 @@ export class TownNavigation {
     }
   }
   forgetDetours(changed) {
+    this.inherited?.changed.push(...changed);
     for (const [key, bounds] of this.detourBounds)
       if (changed.some((b) => overlaps(bounds, b))) {
         this.detourBounds.delete(key);
@@ -252,27 +320,47 @@ export class TownNavigation {
   }
   // Visits footprints near the swept segment at the walker's height until `visit`
   // returns false. A footprint spanning several cells may be visited more than once.
+  // Only the cells along the segment are read, not its whole bounding box: a street leg
+  // crossing the town diagonally would otherwise scan every building in it.
   eachNearSegment(a, b, margin, visit) {
     const minX = Math.min(a[0], b[0]) - margin - EPS,
       maxX = Math.max(a[0], b[0]) + margin + EPS,
       minZ = Math.min(a[2], b[2]) - margin - EPS,
       maxZ = Math.max(a[2], b[2]) + margin + EPS;
-    for (
-      let x = Math.floor((Math.min(a[0], b[0]) - margin) / CELL);
-      x <= Math.floor((Math.max(a[0], b[0]) + margin) / CELL);
-      x++
-    )
-      for (
-        let z = Math.floor((Math.min(a[2], b[2]) - margin) / CELL);
-        z <= Math.floor((Math.max(a[2], b[2]) + margin) / CELL);
-        z++
-      )
-        for (const o of this.cells.get(cellKey(x, z)) ?? []) {
+    const dx = b[0] - a[0],
+      dz = b[2] - a[2],
+      lengthSquared = dx * dx + dz * dz;
+    for (let x = Math.floor(minX / CELL); x <= Math.floor(maxX / CELL); x++) {
+      // The stretch of the segment within reach of this column of cells.
+      let from = 0,
+        to = 1;
+      if (Math.abs(dx) > EPS) {
+        const enter = (x * CELL - margin - EPS - a[0]) / dx,
+          leave = ((x + 1) * CELL + margin + EPS - a[0]) / dx;
+        from = Math.min(1, Math.max(0, Math.min(enter, leave)));
+        to = Math.max(0, Math.min(1, Math.max(enter, leave)));
+      }
+      const z1 = a[2] + dz * from,
+        z2 = a[2] + dz * to;
+      const last = Math.floor((Math.max(z1, z2) + margin + EPS) / CELL);
+      for (let z = Math.floor((Math.min(z1, z2) - margin - EPS) / CELL); z <= last; z++) {
+        const cell = this.cells.get(cellKey(x, z));
+        if (!cell) continue;
+        for (const o of cell) {
           const bounds = this.bounds.get(o);
           if (bounds.maxX < minX || bounds.minX > maxX || bounds.maxZ < minZ || bounds.minZ > maxZ)
             continue;
+          // Farther from the line than the circle around the footprint: clear.
+          const t = Math.max(
+            0,
+            Math.min(1, ((bounds.x - a[0]) * dx + (bounds.z - a[2]) * dz) / (lengthSquared || 1)),
+          );
+          const gap = Math.hypot(bounds.x - a[0] - t * dx, bounds.z - a[2] - t * dz);
+          if (gap > bounds.reach + margin + BOUNDS_SLACK) continue;
           if ((sameHeight(o, a) || sameHeight(o, b)) && !visit(o)) return false;
         }
+      }
+    }
     return true;
   }
   clear(p, margin = NPC_MARGIN) {
@@ -310,6 +398,8 @@ export class TownNavigation {
   *detourSteps(a, b, margin) {
     const key = JSON.stringify([a, b, margin]);
     if (this.detours.has(key)) return this.detours.get(key);
+    const inherited = this.inheritedDetour(key);
+    if (inherited) return inherited;
     const revision = this.revision;
     const remember = (path) => {
       // Footprints changed while this search was paused: use it once, never cache it.

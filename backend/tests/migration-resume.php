@@ -58,7 +58,11 @@ $rewrite = static function (string $sql) use ($names, $prefix): string {
     }
     return $sql;
 };
-$source = str_replace('namespace App;', 'namespace MigrationResumeTest;', $rewrite($source));
+$source = str_replace(
+    'namespace App;',
+    "namespace MigrationResumeTest;\nuse App\\RetryingConnection;",
+    $rewrite($source),
+);
 file_put_contents($directory . '/src/Database.php', $source);
 require $directory . '/src/Database.php';
 $migration = new MigrationResumeTest\Database();

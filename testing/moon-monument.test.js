@@ -371,6 +371,11 @@ it.each([
     expect(scene.presentation.effect.pieces.every(({ part }) => !part.visible)).toBe(true);
     // The Moon has no companion animals among its visitors.
     expect(scene.presentation.effect.crowd.some(({ willowkin }) => willowkin)).toBe(false);
+    // The next unveiling has the same id: it flies on from here, and home to the same view.
+    const left = scene.camera.position.clone();
+    scene.setPresentation(monumentPresentation(area.id, area.choices[1], 1));
+    expect(scene.eventCamera.fromPosition.distanceTo(left)).toBe(0);
+    scene.presentationFrame(8);
     scene.setPresentation(null);
     // A paused Moon restores its camera at once; a moving one flies home on the valley's
     // event camera, as its tick runs it.
@@ -379,8 +384,26 @@ it.each([
       scene.elapsed += 1.3;
       updateEventCamera(scene);
     }
-    expect(scene.camera.position.distanceTo(pose)).toBeLessThan(1e-9);
-    expect(scene.controls.enabled).toBe(true);
+    const returned = () => {
+      expect(scene.camera.position.distanceTo(pose)).toBeLessThan(1e-9);
+      expect(scene.controls.enabled).toBe(true);
+    };
+    returned();
+    // Also when the unveiling cannot be taken off the map in full.
+    scene.setPresentation(definition);
+    scene.presentationFrame(8);
+    const { effect } = scene.presentation;
+    vi.spyOn(effect, 'dispose').mockImplementationOnce(() => {
+      throw new Error('No scaffold');
+    });
+    expect(() => scene.setPresentation(null)).toThrow('No scaffold');
+    expect(scene.presentation).toBeNull();
+    if (moving) {
+      scene.elapsed += 1.3;
+      updateEventCamera(scene);
+    }
+    returned();
+    effect.dispose();
   },
 );
 

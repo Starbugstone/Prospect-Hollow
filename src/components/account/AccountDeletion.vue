@@ -41,7 +41,7 @@
         }}
       </p>
       <div class="account-row">
-        <button :disabled="busy" @click="act(downloadAccountData)">
+        <button :disabled="busy" @click="act(() => downloadAccountData(account))">
           {{ t('Download my data') }}
         </button>
         <button type="button" class="account-link" @click="$emit('towns')">
@@ -62,19 +62,25 @@
 </template>
 <script setup>
 import { ref } from 'vue';
-import { deleteAccount } from '../../services/cloudProfile';
+import { cloud, deleteAccount } from '../../services/cloudProfile';
 import { downloadAccountData } from '../../services/playerData';
 import { useAccountContext } from './accountContext';
 import { t, number } from '../../i18n';
 import GameIcon from '../GameIcon.vue';
-defineProps({ summary: { type: Object, default: null } });
+const props = defineProps({
+  account: { type: String, required: true },
+  summary: { type: Object, default: null },
+});
 defineEmits(['towns']);
 // The server checks the same phrase in every language.
 const PHRASE = 'DELETE MY ACCOUNT';
 const { busy, message, act, changed } = useAccountContext();
 const confirmation = ref('');
 async function remove() {
-  await deleteAccount(confirmation.value);
+  await deleteAccount(props.account, confirmation.value);
+  // Another player may have signed in while this device's copies were cleaned up: their game
+  // goes on, and the message is not for them.
+  if (cloud.account && cloud.account.id !== props.account) return;
   changed();
   message.value = 'Your account was deleted. We sent a last email to confirm.';
 }

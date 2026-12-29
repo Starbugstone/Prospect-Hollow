@@ -12,8 +12,14 @@ import { frameEnd, frameStart } from './TownProfiler';
 
 // Keep articulated joints in the scene graph, but draw matching parts together.
 // This lets a busy town share one draw call for all matching boots, hats or limbs.
+// With `castShadow`, parts that cast a shadow keep it: the Moon draws one live shadow pass,
+// where the valley's villagers stand on contact shadows. With `sortGlass`, see-through parts
+// stay meshes of their own: a batch is sorted as one, so overlapping helmets would blend in the
+// wrong order.
 export class TownActors {
-  constructor(scene) {
+  constructor(scene, { castShadow = false, sortGlass = false } = {}) {
+    this.castShadow = castShadow;
+    this.sortGlass = sortGlass;
     this.group = new Group();
     this.group.name = 'Instanced townspeople';
     scene.add(this.group);
@@ -36,9 +42,10 @@ export class TownActors {
       this.radius.set(root, localRadius(root));
       root.traverse((object) => {
         if (!object.isMesh || object.isInstancedMesh) return;
+        if (this.sortGlass && object.material.transparent) return;
         object.layers.set(1); // The camera draws their instances on layer two.
         this.rootOf.set(object, root);
-        const key = `${object.geometry.uuid}:${object.material.isMeshStandardMaterial && !object.material.transparent ? 'colored' : object.material.uuid}`;
+        const key = `${object.geometry.uuid}:${object.material.isMeshStandardMaterial && !object.material.transparent ? 'colored' : object.material.uuid}:${this.castShadow && object.castShadow}`;
         if (!lists.has(key)) lists.set(key, []);
         lists.get(key).push(object);
       });
@@ -77,6 +84,7 @@ export class TownActors {
     mesh.layers.set(2); // Animated foreground, over the cached town color/depth.
     mesh.frustumCulled = false;
     mesh.receiveShadow = true;
+    mesh.castShadow = this.castShadow && first.castShadow;
     this.group.add(mesh);
     return {
       key,
@@ -129,6 +137,10 @@ export class TownActors {
         }
       }
       mesh.count = count;
+      // A batch with nobody in view is skipped whole. Three would otherwise set up a draw
+      // of nothing, and WebGL reads an update range of 0 as the entire buffer.
+      mesh.visible = count > 0;
+      if (!count) continue;
       mesh.instanceMatrix.clearUpdateRanges();
       mesh.instanceMatrix.addUpdateRange(0, count * 16);
       mesh.instanceMatrix.needsUpdate = true;

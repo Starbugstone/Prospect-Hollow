@@ -1,5 +1,5 @@
 import { createApp, watch } from 'vue';
-import { locale, browserLocale, t } from './i18n';
+import { locale, browserLocale, problemFrench, problemFrenchSoon, t } from './i18n';
 import { createPinia } from 'pinia';
 import { createLocalIntegrityPlugin } from './services/localIntegrity';
 import { createDebugTools, debugToolsAllowed } from './services/debugTools';
@@ -8,6 +8,7 @@ import CloudRoot from './components/CloudRoot.vue';
 import { useCampaignStore } from './stores/campaignStore';
 import { isPlayRoute, upgradeLegacyLink } from './services/appRoute';
 import { publicPage } from './services/publicPages';
+import { loadTown } from './services/loadTown';
 import './styles/base.css';
 import './styles/theme.css';
 import './styles/arcade.css';
@@ -46,6 +47,7 @@ async function start() {
   // version), so they mount before the save migration.
   if (page) {
     app.mount('#app');
+    problemFrench();
     return;
   }
   try {
@@ -58,11 +60,14 @@ async function start() {
       throw new Error('Safe saving requires a browser with Web Locks support.');
     }
     app.mount('#app');
+    problemFrench();
     if (isPlayRoute() || useCampaignStore(pinia).hasVisitedVillage) {
-      import('./components/town/TownView.vue');
+      // Entering the village asks again and shows what went wrong.
+      loadTown().catch(() => {});
       import('./game/town/TownDiorama');
     }
   } catch (error) {
+    await problemFrenchSoon();
     showStartupError(error);
   }
 }

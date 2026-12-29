@@ -368,6 +368,13 @@ terms or old prices under a new version. SVG previews use six separate silhouett
 share the same screen-space layout as the 3D Moon. Lunar labels reserve separation
 for all lots, Earthrise Plaza and Moonrock Court at desktop and phone sizes.
 
+## Two more sites: Mariners' Reach and the Garden of Departures (2026-12-26)
+
+The Starward Passage and The Returning Spring each add one moonstone site with three designs and
+the same **20 / 30 / 40 / 50 / 60** schedule. All five sites together ask for **1,000 stones**.
+Production, the sale rate and the first three sites are unchanged. The sites are optional and
+gate nothing.
+
 ## Phase 3: Hollowborn Square (2026-11-17)
 
 New Hollow Rising adds a third moonstone site, Hollowborn Square, on the Moon's outer ring. It

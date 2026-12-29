@@ -505,6 +505,27 @@ it('adopts layout scenery prepared ahead, the same as building it in the rebuild
   expect(build.mock.calls.some(([group]) => group.name === roads.name)).toBe(false);
 });
 
+it('closes a road merge that a cancelled preparation leaves halfway', () => {
+  const { view, town, labels } = fixture();
+  view.update(town, labels);
+  const next = built(town, { home: 3, farm: 3, well: 3, saloon: 3, shop: 2 });
+  const { batchWork } = view;
+  let open = 0;
+  view.batchWork = function* (group) {
+    open++;
+    try {
+      yield* batchWork.call(this, group);
+    } finally {
+      open--;
+    }
+  };
+  const work = view.staticScenery.prepare(view, next, new Map());
+  while (!open) expect(work.next().done).toBe(false);
+  work.return();
+  expect(open).toBe(0);
+  expect(view.town).toBe(town);
+});
+
 // In a browser the preparation runs in idle slices (here the scheduler's fallback).
 const browserFrames = () =>
   vi.stubGlobal('requestAnimationFrame', (callback) => setTimeout(() => callback(0), 0));
@@ -521,7 +542,18 @@ it('waits for prepared scenery before a layout-changing reveal rebuilds the town
   expect(view.tryActivatePlot()).toBe(false);
   await vi.waitFor(() => expect(pending.preparing).toBe(false));
   const prepared = [...pending.prepared.scenery.values()].map(({ group }) => group);
+  // Their draw batches are merged ahead too: the rebuild's own frame only places them.
+  const { batches } = pending.prepared;
+  expect([...batches.keys()]).toEqual(prepared.filter((group) => group?.userData.static));
+  expect(batches.size).toBeGreaterThan(0);
+  const merged = [...batches].map(([root, batch]) => [root, batch.geometry]);
+  const merges = vi.spyOn(view.buildingRenderer, 'prepare');
   expect(view.tryActivatePlot()).toBe(true);
+  for (const [root, geometry] of merged) {
+    expect(view.buildingRenderer.batches.get(root).geometry).toBe(geometry);
+    expect(merges.mock.calls.some(([[first]]) => first === root)).toBe(false);
+  }
+  expect(batches.size).toBe(0);
   for (const group of prepared.filter(Boolean)) expect(group.parent).toBe(view.world);
   expect(view.plotCache.get('home').group).toBe(pending.prepared.group);
   view.finishConstruction();
@@ -537,7 +569,13 @@ it('releases scenery prepared for a superseded layout change', async () => {
   const pending = view.plotWork.active;
   await vi.waitFor(() => expect(pending.preparing).toBe(false));
   const groups = [...pending.prepared.scenery.values()].map(({ group }) => group).filter(Boolean);
+  const released = [...pending.prepared.batches.values()].map(({ geometry }) =>
+    vi.spyOn(geometry, 'dispose'),
+  );
+  expect(released.length).toBeGreaterThan(0);
   view.update(town, labels);
+  expect(pending.prepared.batches.size).toBe(0);
+  for (const dispose of released) expect(dispose).toHaveBeenCalledOnce();
   expect(pending.prepared.scenery.size).toBe(0);
   for (const group of groups) expect(group.parent).toBeNull();
 });

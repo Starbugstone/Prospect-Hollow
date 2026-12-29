@@ -1,6 +1,5 @@
 // Writes the mine elements each level consumes, for the museum's honour icons and
 // filters, so the game never generates all level configs to draw them.
-// node scripts/export-honour-levels.mjs [--check]
 import { build } from 'esbuild';
 import { readFileSync, writeFileSync } from 'node:fs';
 const result = await build({
@@ -34,7 +33,9 @@ if (process.argv.includes('--check')) {
     /* missing counts as stale */
   }
   if (actual !== text) {
-    console.error(`${target} is stale. Run: node scripts/export-honour-levels.mjs`);
+    console.error(
+      `${target} is stale. Run npm run export:all in the required Node 24 Docker container.`,
+    );
     process.exit(1);
   }
 } else writeFileSync(target, text);

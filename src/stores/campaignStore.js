@@ -41,6 +41,7 @@ import {
   creditRun,
   creditContinuous,
   evaluateHonours,
+  keepUnknownShowcase,
   mergeHonours,
   normalizeHonours,
   protectedIncident,
@@ -62,7 +63,7 @@ import { finishedRewardProjects } from '../game/town/TownProjects';
 
 import { activeTownId, townStorage } from '../services/townStorage';
 import { localProfile, SAVE_KEY } from '../services/localProfile';
-import { createIntegrity, appendIntegrityAction } from '../services/saveIntegrity';
+import { CLIENT_BUILD, createIntegrity, appendIntegrityAction } from '../services/saveIntegrity';
 import { createSaveFile, parseSaveFile } from '../services/saveTransfer';
 import {
   bonusCapacity,
@@ -122,6 +123,8 @@ const defaults = () => ({
   townProjectFocus: '',
   records: {},
   continuousRecords: {},
+  // Records of levels a later release added (see newerLevels).
+  newerLevels: { records: {}, continuousRecords: {} },
   continuousRun: null,
   activeRun: null,
   town: createTown(),
@@ -148,6 +151,10 @@ const defaults = () => ({
   builderHammers: 0,
   chestsWithoutBuilderHammer: 0,
   pendingChests: [],
+  // Session only, never saved: what the chests claimed by the latest load of this town gave, by
+  // chest id. A puzzle won in another window shows it (restoreHandoff). A window that does not
+  // own the town keeps none: its owner may still open them for another prize.
+  recoveredChests: {},
   shopStock: [],
   shopVisit: 0,
   seenObstacles: [],
@@ -174,6 +181,58 @@ const townIdentity = () => {
   }
 };
 const chestId = (chest) => chest.id ?? `${chest.runId}-${chest.source}`;
+// A saved record this game can use, or null.
+const continuousRecord = (saved) =>
+  saved &&
+  Number.isSafeInteger(saved.coins) &&
+  saved.coins >= 0 &&
+  Number.isFinite(saved.score) &&
+  saved.score >= 0
+    ? {
+        coins: Math.min(CONTINUOUS_COIN_CAP, saved.coins),
+        score: saved.score,
+        ...(Number.isSafeInteger(saved.moonstoneGems) && saved.moonstoneGems > 0
+          ? {
+              moonstoneGems: Math.min(
+                MOONSTONE_ECONOMY.continuousGemsPerPuzzle *
+                  MOONSTONE_ECONOMY.continuousPuzzlesPerLevel,
+                saved.moonstoneGems,
+              ),
+            }
+          : {}),
+      }
+    : null;
+const levelRecord = (saved) =>
+  saved &&
+  Number.isFinite(saved.score) &&
+  Number.isInteger(saved.stars) &&
+  saved.stars >= 1 &&
+  saved.stars <= 3
+    ? {
+        score: Math.max(0, saved.score),
+        stars: saved.stars,
+        ...(Number.isFinite(saved.bestTimeMs) && saved.bestTimeMs > 0
+          ? { bestTimeMs: saved.bestTimeMs }
+          : {}),
+      }
+    : null;
+// Another device may have played levels of a later release. This game cannot play or count
+// them, so they stay apart from its own records, and profileData() writes them back. Levels
+// open one after another: a record behind a gap, in these or in this game's own (`records`),
+// is not such progress.
+function newerLevels(saved, records) {
+  const newer = { records: {}, continuousRecords: {} };
+  if (Object.keys(records).length < LEVEL_COUNT) return newer;
+  let id = LEVEL_COUNT + 1;
+  for (let record; (record = levelRecord(saved?.records?.[id])); id++) newer.records[id] = record;
+  // Continuous play also reaches the first level without a record.
+  for (let open = LEVEL_COUNT + 1; open <= id; open++) {
+    const record = continuousRecord(saved?.continuousRecords?.[open]);
+    if (record) newer.continuousRecords[open] = record;
+  }
+  return newer;
+}
+const withNewer = (own, newer) => (Object.keys(newer).length ? { ...own, ...newer } : own);
 // `opening` names the chests the live game still shows unopened: the player claims those.
 const load = (loaded = localProfile.load(), persistRecovered = true, opening = []) => {
   const state = defaults();
@@ -229,41 +288,12 @@ const load = (loaded = localProfile.load(), persistRecovered = true, opening = [
     )
       state.settledRun = saved.settledRun;
     for (let id = 1; id <= LEVEL_COUNT; id++) {
-      const continuous = saved?.continuousRecords?.[id];
-      if (
-        continuous &&
-        Number.isSafeInteger(continuous.coins) &&
-        continuous.coins >= 0 &&
-        Number.isFinite(continuous.score) &&
-        continuous.score >= 0
-      )
-        state.continuousRecords[id] = {
-          coins: Math.min(CONTINUOUS_COIN_CAP, continuous.coins),
-          score: continuous.score,
-          ...(Number.isSafeInteger(continuous.moonstoneGems) && continuous.moonstoneGems > 0
-            ? {
-                moonstoneGems: Math.min(
-                  MOONSTONE_ECONOMY.continuousGemsPerPuzzle *
-                    MOONSTONE_ECONOMY.continuousPuzzlesPerLevel,
-                  continuous.moonstoneGems,
-                ),
-              }
-            : {}),
-        };
-      const record = saved?.records?.[id];
-      if (
-        record &&
-        Number.isFinite(record.score) &&
-        Number.isInteger(record.stars) &&
-        record.stars >= 1 &&
-        record.stars <= 3
-      ) {
-        state.records[id] = { score: Math.max(0, record.score), stars: record.stars };
-        if (Number.isFinite(record.bestTimeMs) && record.bestTimeMs > 0) {
-          state.records[id].bestTimeMs = record.bestTimeMs;
-        }
-      }
+      const continuous = continuousRecord(saved?.continuousRecords?.[id]);
+      if (continuous) state.continuousRecords[id] = continuous;
+      const record = levelRecord(saved?.records?.[id]);
+      if (record) state.records[id] = record;
     }
+    state.newerLevels = newerLevels(saved, state.records);
     state.town = queueCampaignPresentations(state.town, state.records);
     // The hammer cap limits what play earns, not what a save holds: support can grant more.
     if (Number.isSafeInteger(saved?.builderHammers) && saved.builderHammers >= 0)
@@ -297,7 +327,8 @@ const load = (loaded = localProfile.load(), persistRecovered = true, opening = [
       const savedId = chest.items?.[0]?.id;
       const drop = pendingChestReward(savedId === 'hammer' ? 'tnt' : savedId, chest);
       if (drop) {
-        grantReward(state, drop);
+        const granted = grantReward(state, drop);
+        if (townStorage.canWrite()) state.recoveredChests[chestId(chest)] = granted;
         state.integrity = plainIntegrity(
           appendIntegrityAction(state.integrity, 'chest-claim', {
             chestId: chestId(chest),
@@ -350,8 +381,8 @@ const load = (loaded = localProfile.load(), persistRecovered = true, opening = [
 const profileData = (state) => ({
   schemaVersion: SAVE_SCHEMA_VERSION,
   integrity: state.integrity,
-  records: state.records,
-  continuousRecords: state.continuousRecords,
+  records: withNewer(state.records, state.newerLevels.records),
+  continuousRecords: withNewer(state.continuousRecords, state.newerLevels.continuousRecords),
   powers: state.powers,
   builderHammers: state.builderHammers,
   chestsWithoutBuilderHammer: state.chestsWithoutBuilderHammer,
@@ -388,12 +419,15 @@ export const useCampaignStore = defineStore('campaign', {
         state.town.forge.charge >= 1 &&
         state.powers.find((power) => power.id === 'tnt').quantity < bonusCapacity(state.town) &&
         !collectionCooldownRemaining(state.town, 'blacksmith', now),
-    canReplay: (state) => state.town.buildings.museum > 0,
+    hasMuseum: (state) => state.town.buildings.museum > 0,
+    canReplay() {
+      return this.hasMuseum || !this.newLevelsLeft;
+    },
     unfinishedContinuousLevels() {
       const gemCap =
         MOONSTONE_ECONOMY.continuousGemsPerPuzzle * MOONSTONE_ECONOMY.continuousPuzzlesPerLevel;
       return Array.from({ length: LEVEL_COUNT }, (_, index) => index + 1).filter((id) => {
-        if (!this.canReplay || !this.isUnlocked(id)) return false;
+        if (!this.hasMuseum || !this.isUnlocked(id)) return false;
         const record = this.continuousRecords[id];
         return (
           (record?.coins ?? 0) < CONTINUOUS_COIN_CAP ||
@@ -411,17 +445,14 @@ export const useCampaignStore = defineStore('campaign', {
       for (let id = 1; id <= LEVEL_COUNT; id++) if (!state.records[id]) return id;
       return LEVEL_COUNT;
     },
-    nextMiningLevel(state) {
-      if (!state.records[this.nextLevel]) return this.nextLevel;
-      if (this.canReplay) {
-        for (let id = 1; id <= LEVEL_COUNT; id++) if (state.records[id].stars < 3) return id;
-      }
-      return null;
+    nextMiningLevel() {
+      if (this.newLevelsLeft) return this.nextLevel;
+      return this.completion.replayIds[0] ?? null;
     },
     completedCount: (state) => Object.keys(state.records).length,
     // False once every level is done: the mine then sends players to replays.
     newLevelsLeft() {
-      return this.completedCount < LEVEL_COUNT;
+      return this.completion.unplayed > 0;
     },
     completion: (state) => campaignCompletion(state.records),
     // What the village derives from the town's offers, computed once per town state and
@@ -498,6 +529,7 @@ export const useCampaignStore = defineStore('campaign', {
     },
     advanceEra(expectedEra) {
       if (this.activeRun) return false;
+      if (!this.settleHeld()) return false;
       const at = Date.now();
       const next = advanceEra(this.town, expectedEra);
       return (
@@ -513,7 +545,8 @@ export const useCampaignStore = defineStore('campaign', {
     },
     // `received`: the player distinctions this town may show (usePlayerDistinctions).
     setHonourShowcase(ids, received = {}) {
-      const showcase = validShowcase(Array.isArray(ids) ? ids : [], this.honours, { received });
+      const chosen = validShowcase(Array.isArray(ids) ? ids : [], this.honours, { received });
+      const showcase = keepUnknownShowcase(chosen, this.honours);
       return this.commit({ honours: { ...this.honours, showcase } });
     },
     // Looking at the collection also acknowledges ranks added by a later update.
@@ -555,18 +588,28 @@ export const useCampaignStore = defineStore('campaign', {
     // Saves a saved event's acknowledgement. One that cannot be saved is held for the
     // session, so its cinematic or dialog closes while the receipt stays pending until the
     // next save that works stores it (save).
-    acknowledge(key, changes) {
-      if (this.commit(changes)) return true;
+    acknowledge(key, changes, receipt = null) {
+      if (this.commit(changes, receipt)) return true;
       if (!this.heldAcknowledgements.includes(key)) this.heldAcknowledgements.push(key);
       this.heldTown = this.loadedTown;
       return false;
     },
+    // What the player already dismissed is settled before a change that would read or alter
+    // it, such as a sheriff's office finished after its raid was closed. False while saving
+    // still fails: that change must wait too.
+    settleHeld() {
+      if (this.heldAcknowledgements.length) this.save();
+      return !this.heldAcknowledgements.length;
+    },
     canPlay(id, mode = 'normal') {
+      return !this.newerInCloud && this.mayRun(id, mode);
+    },
+    // A puzzle that runs goes on, and keeps what it earns, when a newer save turns up.
+    mayRun(id, mode) {
       return (
         !this.needsUpdate &&
-        !this.newerInCloud &&
         this.isUnlocked(id) &&
-        (mode === 'continuous' ? this.canReplay : !this.records[id] || this.canReplay)
+        (mode === 'continuous' ? this.hasMuseum : !this.records[id] || this.canReplay)
       );
     },
     isUnlocked(id) {
@@ -584,19 +627,22 @@ export const useCampaignStore = defineStore('campaign', {
       const profile = this.profile();
       if (added.length) profile.honours = honours;
       // Acknowledgements held after a failed save are stored with the next save that works.
-      const held = this.heldAcknowledgements;
+      // A held raid also pays, so it is settled by its own transaction once saving works.
+      const incident = this.town.events[BANDIT_EVENT];
+      const raid = acknowledgementKey.raid(incident);
+      const raidHeld = this.heldAcknowledgements.includes(raid);
+      const held = this.heldAcknowledgements.filter((key) => key !== raid);
       if (held.length) profile.town = presentedTown(profile.town, held);
       const saved = localProfile.save(profile, (integrity) => {
         this.integrity = plainIntegrity(integrity);
       });
       if (saved && added.length) this.honours = honours;
-      if (saved && held.length) {
-        this.town = presentedTown(this.town, held);
-        this.heldAcknowledgements = [];
-      }
+      if (saved && held.length) this.town = presentedTown(this.town, held);
+      if (saved && this.heldAcknowledgements.length) this.heldAcknowledgements = [];
       this.saveWarning = saved
         ? ''
         : 'Your progress is not saving. Keep this page open to continue.';
+      if (saved && raidHeld) this.markRaidSeen(incident.id);
       return saved;
     },
     exportSave() {
@@ -650,6 +696,7 @@ export const useCampaignStore = defineStore('campaign', {
         townStorage.import(profileData(next), parsed._backupTown);
       } catch (error) {
         throw new Error(
+          // eslint-disable-next-line hollow/french-text -- useSaveImport picks the sentence it shows
           `${error.message || 'The save could not be stored.'} Your current progress has not changed.`,
           { cause: error },
         );
@@ -682,6 +729,7 @@ export const useCampaignStore = defineStore('campaign', {
       );
     },
     beginRun(mode = 'normal', id = null) {
+      if (mode === 'continuous' && !this.canPlay(id, mode)) return false;
       this.settlePendingChests();
       const at = Date.now();
       this.lastChapterReward = null;
@@ -690,6 +738,10 @@ export const useCampaignStore = defineStore('campaign', {
       this.continuousRun =
         mode === 'continuous' ? { runId: this.issuedRun, id, credited: 0 } : null;
       this.recordAction('run-start', {
+        // An offline replay can be uploaded by a later build with more levels.
+        ...(CLIENT_BUILD && mode === 'normal' && this.records[id] && !this.hasMuseum
+          ? { clientBuild: CLIENT_BUILD }
+          : {}),
         runId: this.issuedRun,
         mode,
         levelId: id,
@@ -705,8 +757,7 @@ export const useCampaignStore = defineStore('campaign', {
       const at = Date.now();
       const run = this.continuousRun;
       if (
-        !this.canReplay ||
-        !this.isUnlocked(id) ||
+        !this.mayRun(id, 'continuous') ||
         !run ||
         run.runId !== runId ||
         run.id !== id ||
@@ -1021,6 +1072,7 @@ export const useCampaignStore = defineStore('campaign', {
       return true;
     },
     finishConstruction(id, expectedStage) {
+      if (!this.settleHeld()) return false;
       const at = Date.now();
       const next = finishConstruction(this.town, id, expectedStage);
       return (
@@ -1043,6 +1095,7 @@ export const useCampaignStore = defineStore('campaign', {
     },
     useBuilderHammer(id, expectedStage) {
       if (this.builderHammers < 1) return false;
+      if (!this.settleHeld()) return false;
       const at = Date.now();
       const next = buildWithHammer(this.town, id, expectedStage);
       return (
@@ -1101,6 +1154,7 @@ export const useCampaignStore = defineStore('campaign', {
       return hammers;
     },
     resolveBandits() {
+      if (!this.settleHeld()) return false;
       const at = Date.now();
       this.accrueSaloonIncome(at);
       const previous = this.town;
@@ -1122,6 +1176,7 @@ export const useCampaignStore = defineStore('campaign', {
       );
     },
     ringTownBell(raidId) {
+      if (!this.settleHeld()) return false;
       const at = Date.now();
       const next = ringTownBell(this.town, raidId);
       return !!next && this.commit({ town: next }, { kind: 'raid-bell', data: { raidId, at } });
@@ -1133,7 +1188,8 @@ export const useCampaignStore = defineStore('campaign', {
       const town = this.town;
       const bounty = Math.min(raidBounty(event), Number.MAX_SAFE_INTEGER - town.coins);
       // Town Guardian counts each incident the town came through completely, in any era.
-      return this.commit(
+      return this.acknowledge(
+        acknowledgementKey.raid(event),
         {
           town: {
             ...town,

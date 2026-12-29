@@ -18,12 +18,15 @@ import {
 } from '../src/data/honours';
 import { elementLevels } from '../src/data/honourLevels';
 import { POWERS } from '../src/data/campaign';
+import { GEM_TYPES } from '../src/game/engine/GemFactory';
+import { PERSONAL_AREAS } from '../src/data/townLandmarks';
 import { villageHonours } from '../src/services/publicVillage';
 import { cardHonours } from '../src/services/townDirectory';
-import { setLocale } from '../src/i18n';
-import fr from '../src/i18n/fr.json';
+import { problemFrench, setLocale } from '../src/i18n';
+import { frenchText as fr } from '../scripts/eslint-french-text.js';
 import { useCampaignStore } from '../src/stores/campaignStore';
 import { useSettingsStore } from '../src/stores/settingsStore';
+import { METAL_ICON_SHAPES } from '../src/components/honours/honourDisplay';
 import HonourBadge from '../src/components/honours/HonourBadge.vue';
 import HonourCardRow from '../src/components/honours/HonourCardRow.vue';
 import HonourCollectionList from '../src/components/honours/HonourCollectionList.vue';
@@ -57,6 +60,9 @@ const card = (html, id) =>
   html.match(new RegExp(`<article[^>]*data-honour="${id}"[\\s\\S]*?</article>`))?.[0];
 const ids = (html) => [...html.matchAll(/data-honour="([\w-]+)"/g)].map((match) => match[1]);
 const firstLevel = (element) => elementLevels(element).levels[0];
+// How many of a family's ranks are earned. Families gain ranks as the game grows.
+const rankCount = (familyId, earned, of = 'of', catalog = HONOURS) =>
+  `${earned} ${of} ${catalog.familyById[familyId].ranks.length}`;
 // Earned entries as the store saves them: unseen and unannounced unless stated.
 function earn(honours, list, { at = OCT_2, ...flags } = {}) {
   const next = normalizeHonours(honours);
@@ -142,7 +148,7 @@ describe('The honours collection', () => {
 
   it('names the sites Landmark Patron counts on its card', async () => {
     const patron = card(await collection(townState(), { tab: 'town' }), 'landmark-patron');
-    expect(patron).toContain('Sponsor monuments at 1 of the listed sites.');
+    expect(patron).toContain('Sponsor a monument at any of the listed sites.');
     expect(patron).toContain('Founders’ Meadow');
     expect(patron).toContain('Moonrock Court');
   });
@@ -152,7 +158,7 @@ describe('The honours collection', () => {
     const score = card(html, 'score');
     expect(score).toContain('honour-card-silver');
     expect(score).not.toContain('honour-badge-locked');
-    expect(score).toContain('Silver · 2 of 3');
+    expect(score).toContain(`Silver · ${rankCount('score', 2)}`);
     // Every rank on the track, named by metal and filled once earned.
     expect(score.match(/<li class="honour-track-\w+[^"]*"/g)).toEqual([
       '<li class="honour-track-bronze is-earned"',
@@ -187,7 +193,9 @@ describe('The honours collection', () => {
     // Screen readers hear each rank's state, not just a filled shape.
     expect(card(html, 'score')).toContain('Silver</span><span class="town-sr-only"> · Earned');
     expect(card(html, 'score')).toMatch(/Gold<\/span><span class="town-sr-only"> · Not yet earned/);
-    expect(card(html, 'score')).toMatch(/Score Ace<span class="town-sr-only"> · Silver · 2 of 3/);
+    expect(card(html, 'score')).toContain(
+      `Score Ace<span class="town-sr-only"> · Silver · ${rankCount('score', 2)}`,
+    );
   });
 
   it('keeps unearned honours locked but readable, with requirement and progress', async () => {
@@ -200,7 +208,7 @@ describe('The honours collection', () => {
     const sapphire = card(html, 'gem-sapphire');
     expect(sapphire).toContain('is-locked');
     expect(sapphire).toContain('honour-badge-locked');
-    expect(sapphire).toContain('No rank yet · 0 of 4');
+    expect(sapphire).toContain(`No rank yet · ${rankCount('gem-sapphire', 0)}`);
     expect(sapphire).toContain('330 / 500 sapphires collected');
     expect(sapphire).toMatch(/Sapphire Laureate<span class="town-sr-only"> · Not yet earned/);
   });
@@ -208,7 +216,7 @@ describe('The honours collection', () => {
   it('shows the town tab: eras, single-rank supplies and building links', async () => {
     const html = await collection(townState(), { tab: 'town' });
     const ages = card(html, 'ages');
-    expect(ages).toContain('Silver · 2 of 4');
+    expect(ages).toContain(`Silver · ${rankCount('ages', 2)}`);
     expect(ages).toContain('On the Air');
     expect(ages).toContain('Now in Connected City · next milestone: complete Riverlight Age');
     const quartermaster = card(html, 'quartermaster');
@@ -244,21 +252,23 @@ describe('The honours collection', () => {
     const html = await collection(state, { tab: 'mine' });
     const lanterns = elementLevels('lanterns');
     const lamplighter = card(html, 'mine-lanterns');
-    expect(lamplighter).toContain('Bronze · 1 of 4');
+    expect(lamplighter).toContain(`Bronze · ${rankCount('mine-lanterns', 1)}`);
     expect(lamplighter).toContain('42 / 50 lanterns lit');
     expect(lamplighter).toContain(
       `${lanterns.levels.length} levels · chapters ${lanterns.chapters[0]}–${lanterns.chapters[1]}`,
     );
     expect(lamplighter).not.toContain('not reached yet');
-    expect(lamplighter).toContain('Show these levels in the museum');
+    expect(lamplighter).toContain('Show these levels');
+    expect(card(html, 'score')).toContain('Show score levels');
+    expect(html).not.toContain('in the museum');
     const gates = card(html, 'mine-gates');
     expect(firstLevel('gates')).toBeGreaterThan(state.nextLevel);
     expect(gates).toContain('not reached yet');
-    expect(gates).not.toContain('Show these levels in the museum');
-    // Without a museum there is nowhere to replay.
+    expect(gates).not.toContain('Show these levels');
+    // No early replay before the museum opens.
     expect(
       card(await collection(state, { tab: 'mine', canReplay: false }), 'mine-lanterns'),
-    ).not.toContain('Show these levels in the museum');
+    ).not.toContain('Show these levels');
   });
 
   it('lists Mine, Town and Friends tabs with counts and hides New when notices are off', async () => {
@@ -304,7 +314,7 @@ describe('The honours collection', () => {
       showNew: true,
     });
     const view = card(html, 'stars');
-    expect(view).toContain('Gold · 3 of 4');
+    expect(view).toContain(`Gold · ${rankCount('stars', 3, 'of', catalog)}`);
     expect(view).toContain('honour-card-gold');
     expect(view).toContain('<li class="honour-track-diamond"');
     expect(view).toContain('>Diamond</span>');
@@ -320,11 +330,26 @@ describe('The honours collection', () => {
       'stars',
     );
     expect(earned).toContain('honour-card-diamond');
-    expect(earned).toContain('Diamond · 4 of 4');
+    expect(earned).toContain(`Diamond · ${rankCount('stars', 4, 'of', catalog)}`);
     expect(earned).not.toContain('New rank');
     expect(rankTrack(catalog.familyById.stars.ranks, (rank) => rank.metal === 'bronze').text).toBe(
-      'Bronze · 1 of 4',
+      `Bronze · ${rankCount('stars', 1, 'of', catalog)}`,
     );
+  });
+
+  it('leaves out a family still waiting for its goals', async () => {
+    const opal = buildHonourCatalog(honourFamilies({ gemTypes: [...GEM_TYPES, 'opal'] }));
+    const state = townState();
+    const html = await render(HonourCollectionList, {
+      tabs: honourCollection(state, opal),
+      state,
+      showcase: [],
+      fresh: [],
+      showNew: true,
+    });
+    expect(html).toContain('data-honour="gem-ruby"');
+    expect(html).not.toContain('opal');
+    expect(honourSummary(state.honours, opal).total).toBe(HONOURS.families.length);
   });
 
   it('filters to earned or not yet earned honours', async () => {
@@ -352,16 +377,21 @@ describe('The honours collection', () => {
     );
     expect([...new Set(missing)]).toEqual([]);
     setLocale('fr');
+    await problemFrench();
     const html = await collection(townState());
-    expect(html).toContain('Argent · 2 sur 3');
+    expect(card(html, 'mine-lanterns')).toContain('Voir ces niveaux');
+    expect(card(html, 'score')).toContain('Voir les niveaux de score');
+    expect(html).toContain(`Argent · ${rankCount('score', 2, 'sur')}`);
     expect(html).toContain(fr['Friends']);
     expect(card(html, 'score')).toContain(
       'Rang suivant · Or · Légende du score — Trois fois l’objectif des étoiles',
     );
-    expect(card(html, 'gem-sapphire')).toContain('Aucun rang · 0 sur 4');
+    expect(card(html, 'gem-sapphire')).toContain(
+      `Aucun rang · ${rankCount('gem-sapphire', 0, 'sur')}`,
+    );
     const town = await collection(townState(), { tab: 'town' });
     expect(card(town, 'ages')).toContain(
-      'Ère actuelle : Ville connectée · prochaine étape : terminer « L’ère des lumières douces »',
+      'Ère actuelle : Ville connectée · prochaine étape : terminer « L’ère des lumières douces »',
     );
     expect(card(town, 'quartermaster')).toContain(`${fr['Clear Row']} à 26`);
   });
@@ -419,8 +449,8 @@ describe('The honour detail', () => {
   it('lays out every rank as a ladder with its metal, date and progress on the next', async () => {
     const html = await detail('mine-lanterns');
     const [bronze, silver, gold, diamond] = rungs(html);
-    // Lamplighter gained a diamond rank with levels 403–546.
-    expect(rungs(html)).toHaveLength(4);
+    // Lamplighter gained a diamond rank with levels 403–546 and starlight with 607–690.
+    expect(rungs(html)).toHaveLength(5);
     expect(bronze).toContain('is-earned');
     expect(bronze).toContain('Bronze · Easy');
     expect(bronze).toContain('Light 10 lanterns in normal or continuous play.');
@@ -435,8 +465,10 @@ describe('The honour detail', () => {
     expect(gold).toContain('Not yet earned');
     expect(gold).not.toContain('progressbar');
     expect(diamond).toContain('Light 275 lanterns in normal or continuous play.');
-    expect(html).toContain('Bronze · 1 of 4');
+    expect(html).toContain(`Bronze · ${rankCount('mine-lanterns', 1)}`);
     expect(html).toContain('Where to make progress');
+    // Continuous visits credit consumed pieces too, as the ranks above say.
+    expect(html).toContain('Completed puzzles, replays and continuous play all count.');
     expect(html).toMatch(/<button[^>]*>\s*Add to showcase/);
     expect(html).not.toMatch(/<button[^>]*disabled[^>]*>\s*Add to showcase/);
   });
@@ -469,6 +501,96 @@ describe('The honour detail', () => {
     expect(rungs(ages)[0]).toContain('Reach River &amp; Rail Boom.');
   });
 
+  it('calls the first rank the next one while nothing is earned', async () => {
+    const [bronze, silver] = rungs(await detail('outer-ring'));
+    expect(bronze).toContain('Next rank');
+    expect(bronze).not.toContain('Not yet earned');
+    expect(silver).toContain('Not yet earned');
+  });
+
+  it('names the progress bar after the rank it measures, not the one held', async () => {
+    expect(rungs(await detail('score'))[2]).toContain('aria-label="Progress: Score Legend · Gold"');
+    const shown = card(await collection(campaign), 'score');
+    expect(shown).toContain('aria-label="Progress: Score Legend · Gold"');
+    setLocale('fr');
+    expect(rungs(await detail('score'))[2]).toMatch(
+      /aria-label="Progression[ \u00a0]: [^"]+ · Or"/,
+    );
+  });
+
+  it.each([
+    ['en', 'Gold', 'of'],
+    ['fr', 'Or', 'sur'],
+  ])('counts the ranks earned, never a skipped one, in %s', async (locale, gold, of) => {
+    setLocale(locale);
+    campaign.honours = earn(campaign.honours, ['fusion-gold']);
+    campaign.honours.showcase = ['fusion'];
+    const { earned, showcase } = campaign.honours;
+    for (const html of [
+      await detail('fusion'),
+      card(await collection(campaign), 'fusion'),
+      await render(HonourShowcaseSlots, { ids: showcase, earned }),
+      await render(HonourGallery, { honours: { earned, showcase, received: {} } }),
+    ]) {
+      expect(html).toContain(`${gold} · ${rankCount('fusion', 2, of)}`);
+      expect(html).not.toContain(rankCount('fusion', 3, of));
+    }
+  });
+
+  it('never calls a rank skipped below the metal held the next rank', async () => {
+    campaign.honours = earn(campaign.honours, ['fusion-gold']);
+    const silver = rungs(await detail('fusion'))[1];
+    expect(silver).toContain('Not yet earned');
+    expect(silver).toContain('aria-label="Bonus fusions"');
+    expect(silver).not.toContain('Next rank');
+    expect(silver).not.toContain('honour-detail-next');
+    const shown = card(await collection(campaign), 'fusion');
+    expect(shown).toContain('Still open · Silver · Fusion Master — 6 different fusions performed');
+    expect(shown).not.toContain('Next rank');
+  });
+
+  it.each([
+    [
+      'en',
+      ['Earthlight Conservatory or the Homecoming Commons', 'both the Earthlight Conservatory'],
+      ['Next rank · Silver', 'Earthlight Conservatory and Homecoming Commons sponsored'],
+      ['Conservatory or Commons: 0 / 1', 'Conservatory and Commons: 1 / 2'],
+    ],
+    [
+      'fr',
+      ['Lumière de Terre ou le Parc des Retrouvailles', 'Lumière de Terre et le Parc'],
+      ['Rang suivant · Argent', 'Lumière de Terre et Parc des Retrouvailles financés'],
+      ['Conservatoire ou Parc\u00a0: 0 / 1', 'Conservatoire et Parc\u00a0: 1 / 2'],
+    ],
+  ])(
+    'names the two commissions the open ranks count beside a gold one, in %s',
+    async (locale, requirements, next, progress) => {
+      setLocale(locale);
+      const sponsor = (...sites) => {
+        const design = (site) => PERSONAL_AREAS.find((area) => area.id === site).choices[0];
+        const areas = Object.fromEntries(sites.map((site) => [site, [design(site)]]));
+        campaign.town = { ...campaign.town, personalisation: { areas } };
+      };
+      // Three commissions hold gold, but only one of them is in the pair silver counts.
+      sponsor('earthlight-conservatory', 'schoolyard-court', 'crew-yard');
+      campaign.honours = earn(campaign.honours, ['commissioner-bronze', 'commissioner-gold']);
+      const [bronze, silver] = rungs(await detail('commissioner'));
+      expect(bronze).toContain(requirements[0]);
+      expect(silver).toContain(requirements[1]);
+      expect(silver).not.toContain('is-earned');
+      // Toward silver, the card and the bar name the pair too.
+      sponsor('earthlight-conservatory', 'crew-yard');
+      campaign.honours = earn(createHonours(), ['commissioner-bronze']);
+      expect(rungs(await detail('commissioner'))[1]).toContain(progress[1]);
+      const shown = card(await collection(campaign, { tab: 'town' }), 'commissioner');
+      for (const text of next) expect(shown).toContain(text);
+      // A commission outside the pair leaves bronze open.
+      sponsor('crew-yard');
+      campaign.honours = createHonours();
+      expect(rungs(await detail('commissioner'))[0]).toContain(progress[0]);
+    },
+  );
+
   it('summarises explored seams in the detail instead of listing every eligible level', async () => {
     campaign.honours.counts.continuousLevels = { 'level-1': 1, 'level-2': 1 };
     const html = await detail('seam-explorer');
@@ -492,7 +614,7 @@ describe('The honour detail', () => {
   it('keeps a locked honour off the showcase', async () => {
     const html = await detail('gem-sapphire');
     expect(html).toContain('honour-badge-locked');
-    expect(html).toContain('No rank yet · 0 of 4');
+    expect(html).toContain(`No rank yet · ${rankCount('gem-sapphire', 0)}`);
     expect(html).toMatch(/<button[^>]*disabled[^>]*>\s*Add to showcase/);
     expect(html).toContain('Earn this honour to show it to visitors.');
   });
@@ -514,7 +636,7 @@ describe('Honour badge artwork', () => {
   const corners = (html) => html.match(/<polygon points="([^"]+)"/)?.[1].split(' ').length;
 
   it('draws every catalog rank with artwork in the frame of its metal', async () => {
-    const shapes = { silver: 6, gold: 32, diamond: 8 };
+    const shapes = { silver: 6, gold: 32, diamond: 8, starlight: 16 };
     for (const definition of HONOURS.definitions) {
       const html = await badge({ definition, size: 48 });
       expect(html, definition.id).toContain('<svg');
@@ -576,7 +698,7 @@ describe('The showcase', () => {
     const upgraded = earn(honours, ['score-gold']);
     const html = await render(HonourShowcaseSlots, { ids: ['score'], earned: upgraded.earned });
     expect(html).toContain('Score Legend');
-    expect(html).toContain('Gold · 3 of 3');
+    expect(html).toContain(`Gold · ${rankCount('score', 3)}`);
     expect(html).toContain('3×');
     const compact = await render(HonourShowcaseSlots, {
       ids: ['score'],
@@ -641,7 +763,7 @@ describe('Visiting a town’s honours', () => {
     expect(villageHonours(village([]))).toBeNull();
     const empty = villageHonours(village({ version: 1, earned: {}, showcase: [] }));
     expect(empty).toEqual({ version: 1, earned: {}, received: {}, showcase: [] });
-    const html = await render(HonourGallery, { honours: empty, town: 'Willowbrook' });
+    const html = await render(HonourGallery, { honours: empty });
     expect(html).toContain('No honours earned yet');
     expect(html).not.toContain('honour-gallery-group');
   });
@@ -671,11 +793,13 @@ describe('Visiting a town’s honours', () => {
     expect(normalized.earned['ages-bronze']).toEqual({ at: null });
     expect(normalized.earned['score-silver'].evidence).toEqual(SCORE_EVIDENCE);
     expect(normalized.showcase).toEqual(['score', 'stars', 'ages']);
-    const html = await render(HonourGallery, { honours: normalized, town: 'Willowbrook' });
+    const html = await render(HonourGallery, { honours: normalized });
     expect(html).toContain('3 honours earned');
+    // The dialog around it is already titled with the town's name.
+    expect(html).not.toContain('town-kicker');
     expect(html).toContain('Score Ace');
     expect(html).not.toContain('Score Hunter');
-    expect(html).toContain('Silver · 2 of 3');
+    expect(html).toContain(`Silver · ${rankCount('score', 2)}`);
     expect(html).toContain('honour-kicker-silver');
     expect(html).toContain('61,400 on level 88 (target 30,600)');
     expect(html).toContain('Earned before this honour was added');
@@ -692,13 +816,46 @@ describe('Visiting a town’s honours', () => {
       earned: ['score-bronze', 'score-silver', 'stars-bronze', 'from-the-future'],
       showcase: ['score', 'from-the-future'],
     };
-    expect(cardHonours(honours).count).toBe(3);
+    // One per family, as the gallery this card opens counts them.
+    expect(cardHonours(honours).count).toBe(2);
     expect(cardHonours(honours).showcase.map((definition) => definition.id)).toEqual([
       'score-silver',
     ]);
     const html = await render(HonourCardRow, { honours });
     expect(html).toContain('aria-label="Showcase: Score Ace · Silver"');
-    expect(html).toContain('3 honours');
+    expect(html).toContain('2 honours');
+  });
+});
+
+describe('Small rank icons', () => {
+  it('gives every metal a shape of its own at 9 px', () => {
+    // Points, and how far the notches between them cut in: gold and starlight are both stars.
+    const shape = (points) => {
+      const radii = points
+        .split(' ')
+        .map((point) => point.split(',').map(Number))
+        .map(([x, y]) => Math.hypot(x - 50, y - 50));
+      const outer = Math.max(...radii);
+      const tips = radii.filter((radius) => radius > outer - 1).length;
+      return { tips, notch: 1 - Math.min(...radii) / outer };
+    };
+    const shapes = Object.entries(METAL_ICON_SHAPES).map(([metal, points]) => ({
+      metal,
+      ...shape(points),
+    }));
+    expect(shapes.map(({ metal }) => metal)).toEqual(RANK_METALS.filter((id) => id !== 'bronze'));
+    for (const a of shapes)
+      for (const b of shapes)
+        if (a.metal !== b.metal)
+          expect(
+            a.tips !== b.tips || Math.abs(a.notch - b.notch) > 0.3,
+            `${a.metal} and ${b.metal}`,
+          ).toBe(true);
+    const [gold, starlight] = ['gold', 'starlight'].map((id) =>
+      shapes.find(({ metal }) => metal === id),
+    );
+    expect(starlight.tips).toBeLessThanOrEqual(gold.tips / 2);
+    expect(starlight.notch - gold.notch).toBeGreaterThan(0.15);
   });
 });
 

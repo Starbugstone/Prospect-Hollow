@@ -3,6 +3,7 @@ import { buildMoonLandmark, LUNAR_LANDMARK_FORMS } from './moon/MoonLandmarks';
 import { buildCommissionLandmark, COMMISSION_LANDMARK_FORMS } from './moon/MoonCommissionLandmarks';
 import { buildSignalLandmark, SIGNAL_LANDMARK_FORMS } from './moon/MoonSignalLandmarks';
 import { buildHollowbornLandmark, HOLLOWBORN_LANDMARK_FORMS } from './moon/MoonHollowbornLandmarks';
+import { buildStarwardLandmark, STARWARD_LANDMARK_FORMS } from './moon/MoonStarwardLandmarks';
 import { buildValleyCommission, VALLEY_COMMISSION_FORMS } from './TownCommissionLandmarks';
 import { createLandmarkMotion } from './TownLandmarkMotion';
 import { LANDMARK_BY_ID, LANDMARK_PROGRESSION } from '../../data/townLandmarks';
@@ -101,11 +102,13 @@ export function buildLandmark(d, parent, choice, stage = 1, timeless = false, st
     g.scale.y = [1, 1.1, 1.2, 1.35, 1.5][tier - 1];
   const commission = COMMISSION_LANDMARK_FORMS.includes(o.form);
   // A commission stands on the raised pad its door opens onto, not a monument's pedestal.
-  // Voyagers' Court and Hollowborn Square build their own octagonal base, the shape of every
-  // Moon parcel.
+  // The Moon's later sites build their own octagonal base, the shape of every Moon parcel, and
+  // draw every level themselves: none of the shared court's extras.
   const signal = SIGNAL_LANDMARK_FORMS.includes(o.form);
   const hollowborn = HOLLOWBORN_LANDMARK_FORMS.includes(o.form);
-  if (!commission && !signal && !hollowborn) pedestal(d, g, timeless ? 7.5 : 5.8);
+  const starward = STARWARD_LANDMARK_FORMS.includes(o.form);
+  const ownBase = signal || hollowborn || starward;
+  if (!commission && !ownBase) pedestal(d, g, timeless ? 7.5 : 5.8);
   const lunar = LUNAR_LANDMARK_FORMS.includes(o.form);
   const mineral = MOONSTONE_LANDMARK_FORMS.includes(o.form);
   if (timeless && buildMonumentSculpture(d, g, choice, move)) {
@@ -116,6 +119,7 @@ export function buildLandmark(d, parent, choice, stage = 1, timeless = false, st
   else if (lunar) buildMoonLandmark(d, g, o, tier, move);
   else if (signal) buildSignalLandmark(d, g, o, tier, move);
   else if (hollowborn) buildHollowbornLandmark(d, g, o, tier, move);
+  else if (starward) buildStarwardLandmark(d, g, o, tier, move);
   else if (o.form === 'arch') {
     for (const x of [-4, 4]) {
       d.box(g, 2.1, 7, 2.8, x, 4, 0, STONE);
@@ -594,7 +598,7 @@ export function buildLandmark(d, parent, choice, stage = 1, timeless = false, st
     }
     d.mesh(g, 'cone', [2.3, 1.6, 2.3], [0, towerHeight + 1.4, 0], colour);
   }
-  if (!timeless && !lunar && !mineral && !commission && !signal && !hollowborn) {
+  if (!timeless && !lunar && !mineral && !commission && !ownBase) {
     // Large architectural changes stay inside the reserved court.
     if (tier >= 2) {
       const court = d.group(g);
@@ -663,7 +667,7 @@ export function buildLandmark(d, parent, choice, stage = 1, timeless = false, st
   }
   // Public halls and gardens have a fountain performance; engineering monuments
   // additionally run their own machinery. The centerpiece gets it immediately.
-  if (!lunar && !mineral && !commission && !signal && !hollowborn && (timeless || tier >= 3))
+  if (!lunar && !mineral && !commission && !ownBase && (timeless || tier >= 3))
     buildMonumentFountain(d, g, move, timeless);
   g.userData.sceneryUpdate = (time) => {
     for (const update of motions) update(time);

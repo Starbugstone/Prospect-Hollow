@@ -50,7 +50,7 @@
           {{ t('Mine') }}
         </button>
         <button
-          v-if="campaign.canReplay"
+          v-if="campaign.hasMuseum"
           :aria-current="
             !game.sessionActive && view === 'town' && returnToMuseum ? 'page' : undefined
           "
@@ -233,7 +233,7 @@
               :title="t('Show next move')"
               :disabled="
                 game.animationInProgress ||
-                game.inputPaused ||
+                game.inputBlocked ||
                 game.levelCleared ||
                 !!game.activeBonusMode
               "
@@ -294,6 +294,8 @@
       :star-score-target="game.starScoreTarget"
       :can-replay="campaign.canReplay"
       :can-continue="campaign.nextMiningLevel !== null"
+      :won-here="wonHere"
+      :suspended="props.suspended"
       @next="startLevel(() => campaign.nextMiningLevel)"
       @claimed="game.levelRewards[$event.index].items = [$event.reward]"
       @menu="showTown"
@@ -324,15 +326,18 @@
 </template>
 
 <script setup>
-const props = defineProps({ suspended: Boolean });
+const props = defineProps({ suspended: Boolean, resumePuzzle: Function });
 import MineTip from './components/MineTip.vue';
 import { t } from './i18n';
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { asyncGameView } from './services/asyncGameView';
-const TownView = asyncGameView(
-  () => import('./components/town/TownView.vue'),
-  'Loading your village…',
-);
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
+import { asyncGameView, MINE_TIMEOUT } from './services/asyncGameView';
+import { loadTown } from './services/loadTown';
+const TownView = asyncGameView(loadTown, 'Loading your village…');
+import { loadVictory, prefetchBoard } from './game/phaser/loadBoard';
+const VictoryModal = asyncGameView(loadVictory, 'Loading your mine…', {
+  cover: true,
+  timeout: MINE_TIMEOUT,
+});
 import BoardHost from './components/BoardHost.vue';
 import { performanceMark } from './game/PresentationWork';
 import TownDialog from './components/town/TownDialog.vue';
@@ -346,8 +351,7 @@ import LandingView from './components/LandingView.vue';
 import './styles/town.css';
 import { CONTINUOUS_COIN_CAP } from './data/rewards';
 import { MOONSTONE_ECONOMY } from './data/moonstones';
-import { LEVEL_COUNT, POWERS } from './data/campaign';
-import VictoryModal from './components/VictoryModal.vue';
+import { POWERS } from './data/campaign';
 import SettingsDrawer from './components/SettingsDrawer.vue';
 import HonourCollectionHost from './components/honours/HonourCollectionHost.vue';
 import HonourToast from './components/honours/HonourToast.vue';
@@ -361,7 +365,9 @@ import { prototypeName } from './data/prototypeBoards';
 import { obstacleSeenKey, obstaclesInLevel, unseenObstacles } from './data/obstacles';
 import { mineThemeAppearance } from './data/mineThemes';
 import ObstacleGuide from './components/ObstacleGuide.vue';
+import { prepareBreaks } from './services/puzzleBreaks';
 import { isPlayRoute, navigate, syncTownParam } from './services/appRoute';
+import { PLAYER_PLACE } from './composables/usePageReload';
 
 const game = useGameStore();
 const campaign = useCampaignStore();
@@ -380,9 +386,17 @@ const townActive = computed(
   () => !game.sessionActive && !puzzleEntry.between && view.value === 'town',
 );
 const returnToMuseum = ref(false);
+// Entering from the home page goes on with the puzzle that waits there, if any (CloudRoot).
+const resumedPuzzle = () => {
+  if (view.value !== 'landing' || !props.resumePuzzle?.()) return false;
+  view.value = 'town';
+  updateInputPause();
+  return true;
+};
 const showTown = () => {
   cancelPuzzle();
   performanceMark('village-intent');
+  if (resumedPuzzle()) return;
   returnToMuseum.value = game.playMode === 'continuous';
   game.exitLevel();
   view.value = 'town';
@@ -410,11 +424,12 @@ const followRoute = () => {
 const showMuseum = () => {
   cancelPuzzle();
   if (game.sessionActive || view.value !== 'town') showTown();
-  returnToMuseum.value = true;
+  // A puzzle that waited on the home page opens first.
+  returnToMuseum.value = !game.sessionActive;
 };
 const goToMine = () => {
-  if (game.sessionActive) return;
-  if (campaign.completedCount >= LEVEL_COUNT) {
+  if (game.sessionActive || resumedPuzzle()) return;
+  if (!campaign.newLevelsLeft) {
     showMuseum();
   } else startNextLevel();
 };
@@ -432,6 +447,14 @@ const resetProgress = () => {
   if (campaign.resetProgress()) resumeImportedVillage();
 };
 const settings = useSettingsStore();
+provide(PLAYER_PLACE, () => [
+  view.value,
+  game.sessionActive,
+  game.sessionVersion,
+  props.suspended,
+  settings.isSettingsOpen,
+  pendingMineEntry.value,
+]);
 const audio = useAudio();
 const mobileDetailsOpen = ref(false);
 const mineHeaderHeight = ref(64);
@@ -449,21 +472,34 @@ const closeGuide = () => {
     campaign.markObstaclesSeen(guideItems.value.map(obstacleSeenKey));
   guideOpen.value = false;
 };
+const introduceLevel = () => {
+  guideOpen.value = false;
+  if (!game.sessionActive) return;
+  levelObstacles.value = obstaclesInLevel(game.tiles, currentConfig.value?.theme);
+  const unseen = unseenObstacles(levelObstacles.value, campaign.seenObstacles).filter(
+    (item) => !(game.currentLevelId === 1 && item.id === 'ice'),
+  );
+  if (unseen.length) {
+    guideItems.value = unseen;
+    guideIntro.value = true;
+    guideOpen.value = true;
+  }
+};
+watch(() => [game.sessionVersion, game.sessionActive], introduceLevel);
+// A puzzle finished in another window arrives already cleared, so it never sets this.
+// Nor does a replay: whether the level was already completed is read as each run starts,
+// before a victory records it.
+const wonHere = ref(false);
+let replaying = false;
 watch(
-  () => [game.sessionVersion, game.sessionActive],
-  () => {
-    guideOpen.value = false;
-    if (!game.sessionActive) return;
-    levelObstacles.value = obstaclesInLevel(game.tiles, currentConfig.value?.theme);
-    const unseen = unseenObstacles(levelObstacles.value, campaign.seenObstacles).filter(
-      (item) => !(game.currentLevelId === 1 && item.id === 'ice'),
-    );
-    if (unseen.length) {
-      guideItems.value = unseen;
-      guideIntro.value = true;
-      guideOpen.value = true;
-    }
-  },
+  () => `${game.runId}:${game.currentLevelId}`,
+  () => (replaying = !!campaign.records[game.currentLevelId]),
+  { flush: 'sync', immediate: true },
+);
+watch(
+  () => game.levelCleared,
+  (cleared) => (wonHere.value = cleared && game.playMode === 'normal' && !replaying),
+  { flush: 'sync' },
 );
 let clockInterval, incomeInterval;
 const muted = computed(() => settings.musicVolume === 0 && settings.sfxVolume === 0);
@@ -535,6 +571,7 @@ const enterMine = async (choice, mode) => {
     returnToMuseum.value = false;
     mobileDetailsOpen.value = false;
     game.startLevel(id, mode);
+    prefetchBoard();
     campaign.markTipSeen('mine');
     window.scrollTo({ top: 0, behavior: 'instant' });
   } finally {
@@ -546,7 +583,7 @@ watch(
     game.sessionActive,
     game.levelCleared,
     game.animationInProgress,
-    game.inputPaused,
+    game.inputBlocked,
     !!game.renderer,
   ],
   () => game.syncRunClock(),
@@ -575,6 +612,9 @@ const visibilityChanged = () => {
 };
 onMounted(() => {
   game.bootstrap();
+  // A resumed puzzle is already running, so no new session announces its obstacles.
+  introduceLevel();
+  prepareBreaks();
   updateInputPause();
   campaign.accrueSaloonIncome();
   incomeInterval = setInterval(() => {

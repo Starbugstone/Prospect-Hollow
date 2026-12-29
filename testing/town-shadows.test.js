@@ -3,6 +3,7 @@ import { DirectionalLight, Scene, Vector3 } from 'three';
 import { GARDEN_CLEARING, GARDEN_PARCELS } from '../src/data/townGardenDistrict';
 import { AIRPORT, PLOTS } from '../src/game/town/TownLayout';
 import { updateTownShadowCoverage } from '../src/game/town/TownShadows';
+import { adaptRenderQuality } from '../src/game/town/TownRenderer';
 
 function view() {
   const sun = new DirectionalLight('#ffe3ad', 3.5);
@@ -82,6 +83,28 @@ describe('Reserved garden district shadow coverage', () => {
     expect(d.sun.shadow.camera.right).toBe(31);
     expect(d.sun.shadow.camera.far).toBe(95);
     expect(d.renderer.shadowMap.needsUpdate).toBe(true);
+  });
+
+  it('keeps the same bias per shadow texel for every coverage and render tier', () => {
+    const texels = ({ sun: { shadow } }) => {
+      const { left, right, top, bottom } = shadow.camera;
+      return (shadow.normalBias * shadow.mapSize.x) / Math.max(right - left, top - bottom);
+    };
+    const frontier = view(),
+      late = view();
+    for (const d of [frontier, late]) d.sun.shadow.mapSize.set(2048, 2048);
+    updateTownShadowCoverage(frontier, [{ id: 'home' }]);
+    updateTownShadowCoverage(late, gardenPlots);
+    // Frontier on a full-size map keeps the bias it was tuned with.
+    expect(frontier.sun.shadow.normalBias).toBeCloseTo(0.025, 3);
+    expect(late.sun.shadow.normalBias).toBeGreaterThan(frontier.sun.shadow.normalBias * 2);
+    expect(texels(late)).toBeCloseTo(texels(frontier), 10);
+    // A tier with a smaller map draws larger texels.
+    const before = late.sun.shadow.normalBias;
+    late.renderer.setPixelRatio = () => {};
+    late.renderQuality = { sample: () => 1, shadowSize: 1024 };
+    expect(adaptRenderQuality(late, 50)).toBe(true);
+    expect(late.sun.shadow.normalBias).toBeCloseTo(before * 2, 10);
   });
 
   it('widens the frustum for the Skyward quarter and elevator only once they are visible', () => {

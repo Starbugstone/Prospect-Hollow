@@ -13,7 +13,8 @@
   gap: 12px;
   width: min(100%, 1000px);
   margin: auto;
-  padding: max(8px, env(safe-area-inset-top)) 16px 8px;
+  padding: max(8px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 8px
+    max(16px, env(safe-area-inset-left));
   min-height: 64px;
   position: relative;
   z-index: 45;
@@ -53,7 +54,7 @@
 }
 .mine-menu-panel {
   position: absolute;
-  right: 12px;
+  right: max(12px, env(safe-area-inset-right));
   top: 100%;
   width: min(380px, calc(100vw - 24px));
   max-height: calc(100dvh - 90px);
@@ -108,7 +109,8 @@
 .app-shell.is-playing .game-layout {
   display: block;
   max-width: 1100px;
-  padding: 0 12px max(12px, env(safe-area-inset-bottom));
+  padding: 0 max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom))
+    max(12px, env(safe-area-inset-left));
   margin: 0 auto;
 }
 .app-shell.is-playing .play-area {
@@ -339,7 +341,7 @@
     display: inline;
   }
   .mine-header {
-    padding-inline: 8px;
+    padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
     gap: 8px;
     min-height: 60px;
   }
@@ -357,7 +359,7 @@
     justify-content: center;
   }
   .app-shell.is-playing .game-layout {
-    padding-inline: 8px;
+    padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
   }
   .app-shell.is-playing .play-area {
     --feedback-space: 86px;
@@ -378,7 +380,7 @@
 @media (max-height: 500px) and (min-width: 480px) {
   .mine-header {
     min-height: 48px;
-    padding-block: 2px;
+    padding-block: max(2px, env(safe-area-inset-top)) 2px;
   }
   .mine-header h1 {
     font-size: 14px;
@@ -458,10 +460,107 @@
     grid-area: mode;
     width: 100%;
     min-height: 0;
+    /* The column beside the board is too narrow for the summary and its buttons in one row. */
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .app-shell.is-playing .continuous-banner strong {
+    white-space: normal;
+  }
+  .app-shell.is-playing .continuous-exit {
+    padding-inline: 6px;
   }
 }
 @media (max-width: 600px) {
   .next-step-buttons svg {
+    display: none;
+  }
+}
+
+/* The chapter gift (JourneyProgress) shows in the village and in the results, which load
+   apart. A stylesheet of its own could fail in one and be missing in the other. */
+.journey-trail {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0 2px;
+  color: inherit;
+}
+.journey-promise {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-right: auto;
+}
+.journey-promise > svg {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+.journey-promise > svg:nth-child(2) {
+  width: 12px;
+}
+.journey-promise span {
+  font-size: 11px;
+  font-weight: 700;
+  margin-left: 5px;
+}
+.journey-promise small {
+  display: block;
+  font-size: 9px;
+  font-weight: 400;
+  margin-top: 2px;
+}
+.journey-stamps {
+  display: flex;
+  gap: 3px;
+}
+.journey-stamps i {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 8px;
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  font: 800 12px sans-serif;
+  opacity: 0.45;
+}
+.journey-stamps i.complete {
+  background: #64866a;
+  color: #fff6dc;
+  border: 1px solid #64866a;
+  opacity: 1;
+}
+.journey-trail > img {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+}
+@media (max-width: 420px) {
+  .journey-trail {
+    gap: 6px;
+  }
+  .journey-promise > svg:first-child,
+  .journey-promise > svg:nth-child(2) {
+    display: none;
+  }
+  .journey-promise span {
+    font-size: 9px;
+  }
+  .journey-promise small {
+    font-size: 8px;
+  }
+  .journey-stamps i {
+    width: 13px;
+    height: 8px;
+  }
+  .journey-trail > img {
+    width: 27px;
+    height: 27px;
+  }
+}
+@media (max-height: 500px) and (min-width: 480px) {
+  .journey-trail {
     display: none;
   }
 }

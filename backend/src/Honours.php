@@ -626,6 +626,19 @@ final class Honours
         );
     }
 
+    /**
+     * The honours among earned rank IDs: one per family whatever its ranks, as the town
+     * card and the collection count them. An ID the catalog does not know counts nothing.
+     *
+     * @param list<string> $earned
+     * @return list<string> family IDs
+     */
+    public function families(array $earned): array
+    {
+        $held = array_intersect_key($this->definitions(), array_flip($earned));
+        return array_values(array_unique(array_column($held, 'family')));
+    }
+
     /** @return array<string, string> Counter name => 'map' or 'number', from the catalog. */
     private function counters(): array
     {

@@ -70,7 +70,10 @@ export function createBackgroundJson(
         worker = null;
         for (const task of pending.values())
           task.reject(
-            new Error('Cloud saving is temporarily unavailable. Your local progress is kept.'),
+            Object.assign(
+              new Error('Cloud saving is temporarily unavailable. Your local progress is kept.'),
+              { workerStopped: true },
+            ),
           );
         pending.clear();
       };

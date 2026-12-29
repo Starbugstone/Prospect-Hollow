@@ -15,13 +15,15 @@ export function provideAccountContext(events) {
     message = ref('');
   async function act(operation) {
     if (busy.value) return;
+    const owner = cloud.account?.id;
     busy.value = true;
     message.value = '';
     cloud.error = '';
     try {
       await operation();
     } catch (error) {
-      message.value = error.message;
+      // Another player may have signed in meanwhile; the sign-in form still says why.
+      if (!owner || !cloud.account || cloud.account.id === owner) message.value = error.message;
     } finally {
       busy.value = false;
       cloud.storageVersion++;
@@ -43,9 +45,9 @@ export function selectAccountTown(id) {
   storeLiveTown();
   townStorage.select(id, cloud.account.id);
 }
-export async function signOut(everywhere = false) {
+export async function signOut(account, everywhere = false) {
   storeLiveTown();
-  await logout(everywhere, storeLiveTown);
+  await logout(account, everywhere, storeLiveTown);
 }
 
 export const countBuildings = (profile) => profileSummary(profile)?.buildings ?? 0;

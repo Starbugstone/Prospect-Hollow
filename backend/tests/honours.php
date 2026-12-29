@@ -164,7 +164,8 @@ $adminAudit = 'honours-test-' . bin2hex(random_bytes(4));
 try {
     // ---------- Shared definitions ----------
     check(
-        $schema['honours']['version'] === 9 &&
+        // check:public-content compares it with the game's own version.
+        $schema['honours']['version'] >= 10 &&
             $schema['honours']['showcaseSlots'] === 3 &&
             $schema['honours']['counters'] === [
                 'gems' => 'map',
@@ -220,6 +221,39 @@ try {
                 array_search('riverlight', $rules['eraOrder'], true) * 2 + 1,
         'measures carry their keys, first level and precomputed era step',
     );
+    // The game and the server read the same value for every rank, in the states written by
+    // testing/honour-measure-parity.test.js. Social counts are the server's own.
+    $parity = json_decode(
+        file_get_contents(__DIR__ . '/fixtures/honour-measures.json'),
+        true,
+        64,
+        JSON_THROW_ON_ERROR,
+    );
+    foreach ($parity['states'] as $saved) {
+        $profile = [
+            'records' => $saved['records'],
+            'town' => $saved['town'],
+            'powers' => $saved['powers'],
+            'integrity' => ['version' => 1, 'context' => ['honours' => $saved['honours']]],
+        ];
+        $social = fn(string $counter): int => $saved['honours'][$counter];
+        $read = (function () use ($profile, $social): array {
+            $state = $this->state(asObject($profile), $social);
+            return array_map(
+                fn($definition) => $this->value($definition['measure'], $state),
+                $this->definitions(),
+            );
+        })->call($catalog);
+        foreach ($read as $id => $value) {
+            $expected = $saved['values'][$id] ?? 0;
+            check(
+                $value !== null && abs($value - $expected) < 1e-9,
+                "$id reads $expected in the game and " .
+                    json_encode($value) .
+                    " on the server: {$saved['name']}",
+            );
+        }
+    }
     $elements = array_filter(
         array_map(fn($level) => $level['honourElements'] ?? null, $rules['levels']),
     );
@@ -522,6 +556,21 @@ try {
                 ARRAY_FILTER_USE_BOTH,
             ),
         'Far Seam Prospector names the last levels of chapters 92, 97 and 101 in the exported rules',
+    );
+    check(
+        array_map(fn($metal) => $definitions['starway-' . $metal]['goal'], [
+            'bronze',
+            'silver',
+            'gold',
+        ]) === [618, 654, 690] &&
+            !array_filter(
+                [618 => 102, 654 => 108, 690 => 114],
+                fn($chapter, $id) => ($rules['levels'][$id]['chapterIndex'] ?? null) !== $chapter ||
+                    ($rules['levels'][$id + 1]['chapterIndex'] ?? null) === $chapter ||
+                    $validator->starScoreTarget($id) === null,
+                ARRAY_FILTER_USE_BOTH,
+            ),
+        'Starway Prospector names the last levels of chapters 103, 109 and 115',
     );
     // The replay credits the crystal elements from each level's authored pieces.
     check(
@@ -896,9 +945,9 @@ try {
     foreach ($victories as $index) {
         foreach (
             $rules['levels'][$actions[$index]['data']['levelId']]['honourElements'] ?? []
-            as $element => $count
+            as $element => $pieces
         ) {
-            $mine[$element] = ($mine[$element] ?? 0) + $count;
+            $mine[$element] = ($mine[$element] ?? 0) + $pieces;
         }
     }
     $expected = replayed([
@@ -1270,7 +1319,7 @@ try {
         check(
             str_contains(
                 $public->projection($odd, 'Odd', 'honours'),
-                '"honours":{"version":9,"earned":{},"showcase":[]}',
+                '"honours":{"version":11,"earned":{},"showcase":[]}',
             ),
             'garbage still projects an empty object',
         );

@@ -73,13 +73,20 @@ export function eraNewGround(era) {
     points.reduce((sum, [, z]) => sum + z, 0) / points.length,
   ];
 }
+/** How many eras before `era` opened no ground in the valley: each of them that builds on
+ * the Moon closes its film a little higher than the last. */
+function moonward(era) {
+  const at = ERAS.findIndex(({ id }) => id === era);
+  if (at < 1 || eraNewGround(era)) return 0;
+  return ERAS.slice(1, at).filter(({ id }) => !eraNewGround(id)).length;
+}
 /** The closing wide shot: far enough back to hold the heart of town and the new ground. */
 function finale(era) {
   const ground = eraNewGround(era) ?? [HEART[0], HEART[2]];
   // Lean from the square toward the new ground, keeping the town itself in the frame.
   const reach = Math.min(1, 26 / Math.max(1, Math.hypot(ground[0], ground[1])));
   const focus = [ground[0] * reach * 0.35, 1.2, ground[1] * reach * 0.35];
-  const span = Math.hypot(focus[0], focus[2]);
+  const span = Math.hypot(focus[0], focus[2]) + moonward(era) * 3;
   return [duration, [focus[0] * 0.55 + 6, 26 + span * 0.4, focus[2] + 27 + span * 0.4], focus];
 }
 const mix = (a, b, t) => a.map((value, i) => value + (b[i] - value) * t);

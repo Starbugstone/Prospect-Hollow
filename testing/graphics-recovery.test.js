@@ -5,7 +5,7 @@ import { RECOVERY_ATTEMPTS, useGraphicsRecovery } from '../src/composables/useGr
 // Every settlement map (the valley's TownScene, the Moon's TownMoonView) recovers its
 // renderer through this one policy: a lost context rebuilds the scene on a fresh canvas
 // with the same camera, a limited number of times; anything else shows the fallback.
-function harness() {
+function harness({ restores = () => true } = {}) {
   const made = [];
   const make = () => ({
     camera: { position: new Vector3(0, 26, 66) },
@@ -20,13 +20,14 @@ function harness() {
   const recovery = useGraphicsRecovery({
     scene: () => scene,
     release: () => {
-      scene.dispose();
+      const lost = scene;
       scene = null;
+      return lost;
     },
     restart: () => {
       scene = make();
       made.push(scene);
-      recovery.restorePose(scene);
+      if (restores()) recovery.restorePose(scene);
     },
     fail,
   });
@@ -47,6 +48,44 @@ it('rebuilds a lost scene on a fresh canvas with the same camera', async () => {
   expect(current().overview).toBe(false);
   expect(current().render).toHaveBeenCalledOnce();
   expect(fail).not.toHaveBeenCalled();
+});
+
+it('keeps the player’s own view when the context is lost during a scene', async () => {
+  const { recovery, made, current } = harness();
+  // The scene films something else; its camera flight would return to the player's view.
+  made[0].camera.position.set(1, 2, 3);
+  made[0].eventCamera = {
+    position: new Vector3(10, 12, 30),
+    target: new Vector3(5, 0, -3),
+    overview: false,
+  };
+  await recovery.recover(new Error('lost'), true);
+  expect(current().camera.position.toArray()).toEqual([10, 12, 30]);
+  expect(current().controls.target.toArray()).toEqual([5, 0, -3]);
+  expect(current().overview).toBe(false);
+});
+
+it('keeps the player’s own view when the rebuilt scene is lost before it took it over', async () => {
+  const { recovery, made, current } = harness({ restores: () => made.length > 2 });
+  made[0].camera.position.set(10, 12, 30);
+  await recovery.recover(new Error('lost'), true);
+  expect(current().camera.position.toArray()).toEqual([0, 26, 66]);
+  await recovery.recover(new Error('lost'), true);
+  expect(current().camera.position.toArray()).toEqual([10, 12, 30]);
+});
+
+it('rebuilds even when the lost scene cannot be disposed', async () => {
+  const { recovery, made, fail, current } = harness();
+  const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  made[0].dispose.mockImplementation(() => {
+    throw new Error('No context');
+  });
+  await recovery.recover(new Error('lost'), true);
+  expect(recovery.recovering).toBe(false);
+  expect(current()).toBe(made[1]);
+  expect(fail).not.toHaveBeenCalled();
+  expect(warned).toHaveBeenCalledOnce();
+  warned.mockRestore();
 });
 
 it(`falls back after ${RECOVERY_ATTEMPTS} rebuilds, and at once for other failures`, async () => {

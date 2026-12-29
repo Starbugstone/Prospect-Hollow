@@ -94,7 +94,7 @@ import { useAccountContext } from './accountContext';
 import GameIcon from '../GameIcon.vue';
 import { t } from '../../i18n';
 const props = defineProps({ loginLink: String });
-const { busy, message, act, signedIn } = useAccountContext();
+const { busy, message, act, signedIn, dropLink } = useAccountContext();
 const account = inject('cloudAccount', null);
 const townName = computed(() => account?.townName.value ?? t('Your town'));
 // The address stays in memory for resending only; it is never shown on screen.
@@ -132,6 +132,7 @@ function restart() {
   email.value = '';
   proof.value = '';
   step.value = 'email';
+  dropLink();
 }
 onBeforeUnmount(() => clearInterval(timer));
 </script>

@@ -1,4 +1,4 @@
-import { beginEventCamera, restoreEventCamera } from './TownEventCamera';
+import { beginEventCamera } from './TownEventCamera';
 import { clearCinematicTerrain } from './TownLandscape';
 import { TownRailwayOpening } from './TownRailwayOpening';
 import { TownMineEraConstruction } from './TownMineEraConstruction';
@@ -11,13 +11,15 @@ const renderers = {
   'three-star-celebration': TownCompletionFireworks,
   'monument-unveiling': TownMonumentUnveiling,
 };
-// Shared camera ownership and cleanup. Content adapters own only temporary visuals.
+// Takes the camera for one presentation. Content adapters own only temporary visuals, and the
+// map that shows the presentation returns the camera (`restoreEventCamera`). A map passes its
+// own scenes in `own`, beside the shared ones.
 export class TownPresentation {
-  constructor(d, definition) {
+  constructor(d, definition, own = {}) {
     this.d = d;
     this.definition = definition;
-    if (!d.eventCamera) beginEventCamera(d);
-    this.effect = new renderers[definition.id](d, definition);
+    beginEventCamera(d, definition);
+    this.effect = new (own[definition.id] ?? renderers[definition.id])(d, definition);
   }
   static supports(id) {
     return Object.hasOwn(renderers, id);
@@ -27,8 +29,8 @@ export class TownPresentation {
     const { eye, focus, shadowPhase } = this.effect.frame(time, still);
     if (!still) {
       const t = Math.min(1, time / 1.4);
-      d.camera.position.lerpVectors(d.eventCamera.position, eye, t * t * (3 - 2 * t));
-      d.controls.target.lerpVectors(d.eventCamera.target, focus, t * t * (3 - 2 * t));
+      d.camera.position.lerpVectors(d.eventCamera.fromPosition, eye, t * t * (3 - 2 * t));
+      d.controls.target.lerpVectors(d.eventCamera.fromTarget, focus, t * t * (3 - 2 * t));
       // Each map's own ground: the valley's terrain unless the map supplies its height.
       clearCinematicTerrain(d.camera.position, d.controls.target, d.terrainHeight);
       d.camera.lookAt(d.controls.target);
@@ -41,9 +43,8 @@ export class TownPresentation {
     if (d.frameCache) d.frameCache.valid = false;
     d.render();
   }
-  dispose(restore = true) {
+  dispose() {
     this.effect.dispose();
-    if (restore) restoreEventCamera(this.d);
     this.d.renderer.shadowMap.needsUpdate = true;
     if (this.d.frameCache) this.d.frameCache.valid = false;
   }

@@ -49,7 +49,7 @@
             :cy="district.y"
             :rx="district.floor[0]"
             :ry="district.floor[1]"
-            fill="#b9b6ad"
+            :fill="district.ground"
           />
           <ellipse
             :cx="district.x"
@@ -223,6 +223,18 @@
         <span>{{ t('{count} homesteads', { count: moon.homesteads }) }}</span>
         <TownMoonstoneBalance :town="town" />
       </div>
+      <!-- The flat map stands in for 3D code that could not be downloaded. -->
+      <div v-if="needsReload" class="town-moon-reload" role="alert">
+        <span>{{ t(notice || 'This view could not load') }}</span>
+        <button
+          type="button"
+          class="town-moon-back page-reload"
+          :aria-disabled="checking"
+          @click="reload"
+        >
+          {{ t(reloadLabel) }}
+        </button>
+      </div>
     </header>
   </section>
 </template>
@@ -293,7 +305,10 @@ import TownMoonConstruction from './TownMoonConstruction.vue';
 import { cameraKeyAction } from '../../game/town/TownCameraKeys';
 import { keyboardActivation } from '../../game/town/TownTapGesture';
 import { useGraphicsRecovery } from '../../composables/useGraphicsRecovery';
+import { usePageReload } from '../../composables/usePageReload';
+import { useMapPresentation } from '../../composables/useMapPresentation';
 import { QUIET_STONE, quietStoneLabel, signalAnswered, starMap } from '../../data/quietSignal';
+import { districtLife } from '../../data/starward';
 import { t } from '../../i18n';
 
 // New Hollow, the town's settlement on the Moon. Its own small 3D scene sits over
@@ -311,6 +326,8 @@ const props = defineProps({
   // The valley's upgrade glow rule (TownScene): lots whose indicator is 'upgrade'.
   upgradeIds: { type: Array, default: () => [] },
   readOnly: Boolean,
+  // The goal pills over the map and how far from the sides they stand (TownScene).
+  hud: { type: Object, default: () => ({}) },
 });
 const emit = defineEmits([
   'select',
@@ -364,7 +381,7 @@ const mapLots = computed(() =>
 );
 const mapDistricts = computed(() => moonDistrictsShown(props.town));
 const mapDistrictShapes = computed(() =>
-  mapDistricts.value.map(({ id, centre, floor, ring, road, stone }) => {
+  mapDistricts.value.map(({ id, centre, floor, ring, road, stone, tint, awake }) => {
     const [x, y] = moonMapPoint(...centre),
       [sx, sy] = MOON_MAP_SCALE;
     // The ribbon and its stars run from the stone toward New Hollow, as in the 3D scene.
@@ -379,6 +396,8 @@ const mapDistrictShapes = computed(() =>
       x,
       y,
       floor: [floor * sx, floor * sy],
+      // As in the 3D scene, the ground changes colour once the district has come alive.
+      ground: districtLife[id]?.(props.town) >= 1 ? awake[0] : (tint ?? '#b9b6ad'),
       ring: [ring * sx, ring * sy],
       road: road.map((point) => moonMapPoint(...point)),
       stone: stone ? [stone.size[0] * sx, stone.size[1]] : null,
@@ -523,7 +542,7 @@ const placedLots = computed(() => {
     }),
     width,
     height,
-    { avoid },
+    { avoid, hud: props.hud },
   );
   return placed;
 });
@@ -570,11 +589,15 @@ const updateGlow = () => {
   );
 };
 
-let presentationTime = 0;
+const mapPresentation = useMapPresentation({
+  scene: () => scene,
+  definition: () => props.presentation,
+  reducedMotion: () => props.reducedMotion,
+  emit,
+});
 function updatePresentation() {
-  scene?.setPresentation(props.presentation);
+  mapPresentation.show();
   if (props.presentation) {
-    scene?.presentationFrame(presentationTime, props.reducedMotion);
     if (unavailable.value) emit('presentation-unavailable');
     if (scene || unavailable.value) emit('presentation-ready');
   }
@@ -582,7 +605,7 @@ function updatePresentation() {
 watch(
   () => props.presentation,
   () => {
-    presentationTime = 0;
+    mapPresentation.restart();
     updatePresentation();
   },
 );
@@ -595,8 +618,11 @@ let pendingFocus = null;
 const recovery = useGraphicsRecovery({
   scene: () => scene,
   release: () => {
-    scene?.dispose();
+    const lost = scene;
     scene = null;
+    // The name of a tapped settler goes with the scene that drew it.
+    emit('villager-label', null);
+    return lost;
   },
   restart: () => start(),
   fail: (error) => {
@@ -607,8 +633,7 @@ const recovery = useGraphicsRecovery({
     unavailable.value = true;
     // Let a render in progress unwind before releasing its resources.
     nextTick(() => {
-      scene?.dispose();
-      scene = null;
+      recovery.drop();
       if (focused) backButton.value?.focus({ preventScroll: true });
     });
     if (props.presentation) {
@@ -617,10 +642,18 @@ const recovery = useGraphicsRecovery({
     }
   },
 });
-const { canvasVersion } = recovery;
+const { canvasVersion, needsReload } = recovery;
+const {
+  reload,
+  checking,
+  notice,
+  label: reloadLabel,
+} = usePageReload({
+  covered: () => props.paused,
+});
 async function start() {
   try {
-    const { MoonScene } = await import('../../game/town/moon/MoonScene');
+    const { MoonScene } = await recovery.load(() => import('../../game/town/moon/MoonScene'));
     if (disposed || !canvas.value || scene) return;
     scene = new MoonScene(canvas.value, {
       reducedMotion: props.reducedMotion,
@@ -639,7 +672,8 @@ async function start() {
       onFind: (tap) => emit('find', tap),
       onFindZoom: (find) => emit('find-zoom', find),
       onVillagerLabel: (label) => emit('villager-label', label),
-      onUnavailable: (error, contextLost) => !disposed && recovery.recover(error, contextLost),
+      onUnavailable: (error, contextLost) =>
+        disposed || unavailable.value || recovery.recover(error, contextLost),
       // A shared town is only a view: VIP guests visit the owner's own game.
       vipsHidden: props.readOnly,
     });
@@ -697,8 +731,7 @@ onBeforeUnmount(() => {
   disposed = true;
   labelObserver?.disconnect();
   document.removeEventListener('visibilitychange', updateMotion);
-  scene?.dispose();
-  scene = null;
+  recovery.drop();
 });
 // Explicit navigation (a Build row) to a lot, remembered until the scene has loaded.
 function focusPlace(id) {
@@ -711,10 +744,7 @@ defineExpose({
   cameraAction: (action) => scene?.cameraAction(action),
   resetView: () => scene?.cameraAction('reset'),
   focusPlace,
-  presentationFrame: (time) => {
-    presentationTime = time;
-    scene?.presentationFrame(time, props.reducedMotion);
-  },
+  presentationFrame: mapPresentation.frame,
   // A collection rises from the lot itself, as in the valley; TownResourceCollection
   // keeps it on screen.
   collectionOrigin: (id) => {

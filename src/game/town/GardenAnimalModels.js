@@ -369,6 +369,14 @@ function willowkinResident(d, root, { variant = 0, era } = {}) {
     d.box(head, 0.14, 0.02, 0.08, 0, 0.1, 0.1, '#5b8fc9', true);
   } else if (character.keepsake === 'longScarf') {
     d.box(keepsake, 0.06, 0.4, 0.025, -0.07, 1.05, 0.158, '#f3ecd9');
+  } else if (character.keepsake === 'spyglass') {
+    d.rod(arms[0], [-0.17, -0.56, -0.04], [-0.15, -0.5, 0.13], 0.026, '#b8734a');
+    d.rod(arms[0], [-0.15, -0.5, 0.13], [-0.14, -0.47, 0.21], 0.019, p.light);
+  } else if (character.keepsake === 'seedling') {
+    // A young tree of the valley's own, in its pot.
+    d.mesh(arms[0], 'cylinder', [0.05, 0.075, 0.05], [-0.16, -0.5, 0.075], p.flower);
+    d.rod(arms[0], [-0.16, -0.47, 0.075], [-0.16, -0.36, 0.075], 0.009, p.timber);
+    d.mesh(arms[0], 'rock', [0.055, 0.05, 0.045], [-0.16, -0.33, 0.075], leaf);
   }
   if (character.elder) {
     d.rod(arms[1], [0.16, -0.5, 0.05], [0.16, -1.06, 0.12], 0.014, '#a98a5c').name =

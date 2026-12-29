@@ -36,35 +36,17 @@
           {{ t('CHEST') }} {{ chestIndex + 1 }} / {{ totalChests }} · {{ t(reward.label) }}</span
         >
         <h2>
-          {{
-            t(
-              phase === 'opened'
-                ? 'JACKPOT!'
-                : reward.source === 'speed'
-                  ? 'A LITTLE EXTRA!'
-                  : reward.source === 'completion'
-                    ? 'YOU DID IT!'
-                    : 'HIGH SCORE!',
-            )
-          }}
+          {{ t(phase === 'opened' ? 'JACKPOT!' : texts.cheer) }}
         </h2>
         <p>
-          {{
-            t(
-              reward.source === 'speed'
-                ? 'A quick puzzle and an extra surprise.'
-                : reward.source === 'completion'
-                  ? 'Every finished puzzle deserves a little treasure.'
-                  : 'You crushed the target. Here’s your score chest.',
-            )
-          }}
+          {{ t(texts.reason) }}
         </p>
       </div>
       <div v-if="phase === 'closed' || phase === 'charging'" class="chest-center">
         <div class="chest-halo"></div>
         <button
           class="chest-trigger"
-          :aria-label="t('Open {value0} chest', { value0: t(reward.source) })"
+          :aria-label="t(texts.open)"
           :disabled="phase !== 'closed'"
           autofocus
           @click="open"
@@ -150,7 +132,7 @@
           <b>1</b
           ><span>
             {{ t('SURPRISE') }}
-            <small>{{ t(reward.source.toUpperCase()) }} {{ t('REWARD') }} </small></span
+            <small>{{ t(texts.reward) }}</small></span
           >
         </div>
       </div>
@@ -266,6 +248,7 @@ import {
   pendingChestReward,
   rewardUse,
 } from '../data/rewards';
+import { CHEST_TEXTS } from '../data/chestTexts';
 import GameIcon from './GameIcon.vue';
 import { useSettingsStore } from '../stores/settingsStore';
 import { useGameStore } from '../stores/gameStore';
@@ -276,6 +259,8 @@ const props = defineProps({
   totalChests: Number,
 });
 const emit = defineEmits(['continue', 'skip', 'claimed']);
+// A later release may add a kind this window does not know.
+const texts = CHEST_TEXTS[props.reward.source] ?? CHEST_TEXTS.score;
 const settings = useSettingsStore();
 const game = useGameStore();
 const phase = ref('closed');
@@ -699,7 +684,7 @@ onBeforeUnmount(clearTimers);
 }
 @media (max-width: 640px) {
   .arcade-chest {
-    padding-inline: max(16px, env(safe-area-inset-left));
+    padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
   }
   .arcade-kicker {
     font-size: 8px;
@@ -758,7 +743,7 @@ onBeforeUnmount(clearTimers);
     padding-top: 8px;
   }
 }
-@media (max-height: 480px) and (min-width: 641px) {
+@media (max-height: 480px) and (min-width: 481px) {
   .chest-center {
     flex-direction: row;
   }
@@ -776,6 +761,21 @@ onBeforeUnmount(clearTimers);
     font-size: 42px;
   }
   .chest-save-note {
+    display: none;
+  }
+}
+/* Beside the heading and the chest, its caption wraps, or goes when there is no room left. */
+@media (max-height: 480px) and (min-width: 800px) {
+  .chest-center,
+  .chest-value {
+    flex-shrink: 1;
+  }
+  .chest-trigger {
+    flex-shrink: 0;
+  }
+}
+@media (max-height: 480px) and (min-width: 481px) and (max-width: 799px) {
+  .chest-value {
     display: none;
   }
 }
@@ -1169,7 +1169,7 @@ onBeforeUnmount(clearTimers);
     font-size: 16px;
   }
 }
-@media (max-height: 480px) and (min-width: 641px) {
+@media (max-height: 480px) and (min-width: 481px) {
   .slot-machine {
     --slot-row: clamp(28px, calc((100dvh - 290px) / 3), 52px);
     width: 250px;
@@ -1190,6 +1190,34 @@ onBeforeUnmount(clearTimers);
   }
   .chest-open-hint {
     min-height: 26px;
+  }
+}
+/* The smallest phones held sideways: the chest or the prize beside its heading, in one view. */
+@media (max-height: 480px) and (min-width: 481px) and (max-width: 640px) {
+  .chest-stage,
+  .opening .chest-stage,
+  .opened .chest-stage {
+    gap: 16px;
+    padding: 6px 0;
+  }
+  .chest-announcement {
+    flex: 0 1 280px;
+  }
+  .chest-announcement h2 {
+    font-size: 32px;
+  }
+  .slot-marquee {
+    display: none;
+  }
+  .slot-machine {
+    width: 262px;
+    padding-block: 10px 8px;
+  }
+  .slot-result strong {
+    font-size: 12px;
+  }
+  .chest-next-hint {
+    min-height: 36px;
   }
 }
 </style>

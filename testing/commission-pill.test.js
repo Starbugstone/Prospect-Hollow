@@ -32,17 +32,17 @@ function commissionTown(changes = {}) {
   expect(commissionStatus(town)[0]?.state).toBe('request');
   return { ...town, ...changes };
 }
-async function pillShown(town) {
+async function mapFoot(town) {
   useCampaignStore().town = town;
-  const html = await renderFragment({
+  return renderFragment({
     component: TownView,
     path: VIEW,
     template: foot,
     props: { active: true },
     pinia,
   });
-  return html.includes('town-commission-goal');
 }
+const pillShown = async (town) => (await mapFoot(town)).includes('town-commission-goal');
 const transition = (pending) => ({
   id: 'hollow-rising:quiet-signal',
   from: 'hollow-rising',
@@ -65,4 +65,12 @@ it('hides the pill during a presentation', async () => {
   expect(await pillShown({ ...town, presentations: { 'three-star-celebration': 'seen' } })).toBe(
     true,
   );
+});
+
+// At the top of a phone's map it covered the Moon's reload button.
+it('stacks the save warning above the pill at the foot of the map', async () => {
+  useCampaignStore().saveWarning = 'Your progress is not saving. Keep this page open to continue.';
+  const html = await mapFoot(commissionTown());
+  expect(html.indexOf('town-map-notice')).toBeGreaterThan(-1);
+  expect(html.indexOf('town-map-notice')).toBeLessThan(html.indexOf('town-commission-goal'));
 });

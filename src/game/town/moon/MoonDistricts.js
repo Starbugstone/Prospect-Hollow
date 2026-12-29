@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MOON_ROAD_LIFT, MOON_ROAD_WIDTH, moonDistrictsShown } from '../../../data/moonSettlement';
 import { signalAnswered, starMap } from '../../../data/quietSignal';
+import { districtLife, springReturned } from '../../../data/starward';
+import { districtGrowth } from './MoonFlora';
 
 // What a district adds to the Moon beyond its level ground and its lots: its ring road and
 // the road from the crater, its fixed landmark, and what the landmark does once the town's
@@ -10,6 +12,7 @@ const PICK_LAYER = 3;
 const TAU = Math.PI * 2;
 const ROAD_COLOR = '#cdcac1';
 const LIGHT = '#fff3d2';
+const SPRING_LIGHT = '#8dff9d';
 // Seconds the ribbon of light takes to cross the dust the first time.
 const RIBBON_REVEAL = 7;
 
@@ -56,7 +59,7 @@ export function quietStone({ centre, stone }) {
 
 // The ribbon of light and its star map, laid flat on the district's floor. Unlit, so it
 // glows the same in sun and shadow; it writes no depth and never hides a path or a pad.
-function signalLight({ centre, ring, stone }) {
+function signalLight({ centre, ring, stone }, returned = false) {
   const root = new THREE.Group();
   root.name = 'Ribbon of light and star map';
   root.position.set(centre[0], MOON_ROAD_LIFT + 0.03, centre[1]);
@@ -101,6 +104,8 @@ function signalLight({ centre, ring, stone }) {
   // The last star on the path is ringed: wherever the path leads.
   const [endAlong, endAcross] = stars[path.at(-1)];
   const halo = new THREE.Mesh(flat(new THREE.RingGeometry(0.5, 0.58, 28)), material(0.8));
+  // Once the First Grove has grown, it answers in green.
+  if (returned) halo.material.color.set(SPRING_LIGHT);
   halo.name = 'Star map destination';
   halo.position.set(endAcross, 0, endAlong + stone.size[2] / 2);
   root.add(dots, links, halo);
@@ -139,6 +144,7 @@ function signalLight({ centre, ring, stone }) {
     }
     links.instanceMatrix.needsUpdate = true;
     halo.visible = drawn >= endAlong;
+    if (returned) halo.scale.setScalar(1.5 + 0.25 * Math.sin(time * 1.5));
   };
   return { root, draw };
 }
@@ -153,6 +159,11 @@ export class MoonDistricts {
     this.targets = [];
     this.key = '';
     this.lights = [];
+    this.growths = [];
+  }
+  /** What grows in a district the town sees (MoonFlora), or undefined. */
+  growth(id) {
+    return this.growths.find(({ district }) => district.id === id);
   }
   /** Whether `id` is a district's fixed landmark rather than a lot or a site. */
   landmark(id) {
@@ -160,26 +171,42 @@ export class MoonDistricts {
   }
   update(town) {
     const districts = moonDistrictsShown(town);
-    const answered = signalAnswered(town);
-    const key = `${districts.map(({ id }) => id)}|${answered}`;
-    if (key === this.key) return;
+    const answered = signalAnswered(town),
+      returned = springReturned(town);
+    const key = `${districts.map(({ id }) => id)}|${returned}|${answered}`;
+    if (key === this.key) return this.grow(town);
     // The ribbon crosses the dust once, when the answer is sent while the Moon is open.
     const sent = answered && this.key !== '' && this.key.endsWith('|false');
     this.key = key;
     this.clear();
     for (const district of districts) {
       this.root.add(districtRoads(district));
+      const growth = districtGrowth(
+        district,
+        this.scene.terrainHeight,
+        this.scene.ground?.userData.cover?.(district.id),
+      );
+      if (growth) {
+        this.growths.push(growth);
+        this.root.add(growth.root);
+      }
       if (!district.stone) continue;
       this.root.add(quietStone(district));
       this.addTarget(district);
       if (answered) {
-        const light = signalLight(district);
+        const light = signalLight(district, returned);
         light.start = sent && !this.scene.reducedMotion ? this.scene.elapsed : -Infinity;
         this.lights.push(light);
         this.root.add(light.root);
       }
     }
+    this.grow(town);
     this.step(this.scene.elapsed ?? 0, this.scene.reducedMotion);
+  }
+  // Each district is as awake as what the town has built there. A milestone scene that is
+  // waking one draws it itself, frame by frame.
+  grow(town) {
+    for (const growth of this.growths) growth.wake(districtLife[growth.district.id](town));
   }
   // An invisible box round the stone: a tap on it answers with its label.
   addTarget({ centre, stone }) {
@@ -203,6 +230,7 @@ export class MoonDistricts {
       const reach = still ? 1 : Math.min(1, (time - light.start) / RIBBON_REVEAL);
       light.draw(reach, still ? 0 : time % (TAU * 2));
     }
+    for (const growth of this.growths) growth.step(time, still);
   }
   clear() {
     for (const target of this.targets) {
@@ -211,8 +239,10 @@ export class MoonDistricts {
     }
     this.targets = [];
     this.lights = [];
+    this.growths = [];
     this.root.traverse((mesh) => {
       mesh.geometry?.dispose();
+      mesh.material?.map?.dispose();
       mesh.material?.dispose();
       // The star map's instance matrices are released only by the mesh's own dispose.
       if (mesh.isInstancedMesh) mesh.dispose();

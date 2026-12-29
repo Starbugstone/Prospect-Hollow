@@ -1,6 +1,14 @@
 import { ROUNDED_PALETTE } from './roundedArchitecture';
 import { COZY_PALETTES } from './cozyArchitecture';
-import { EARTHLIGHT_BLUE, FUTURE_PALETTES, SIGNAL_LIGHT, SIGNAL_NAVY } from './futureArchitecture';
+import {
+  EARTHLIGHT_BLUE,
+  FUTURE_PALETTES,
+  PASSAGE_COPPER,
+  SIGNAL_LIGHT,
+  SIGNAL_NAVY,
+  SPRING_AMBER,
+  SPRING_SILVER,
+} from './futureArchitecture';
 import { eraEvolution } from './eras';
 import { moonSettlement } from './moonSettlement';
 
@@ -66,6 +74,26 @@ export const SKY_SAUCERS = Object.freeze({
     T.light,
     'signal-line',
     SIGNAL_LIGHT,
+  ),
+  // The Starward Passage: The Wayfarer's little sister, copper-rimmed with a gold sail.
+  'starward-passage': saucer(
+    T.shell,
+    PASSAGE_COPPER,
+    T.glass,
+    SIGNAL_NAVY,
+    T.light,
+    'gold-sail',
+    T.light,
+  ),
+  // The Returning Spring: a silver hull with an amber rim, and a garden under the glass.
+  'returning-spring': saucer(
+    SPRING_SILVER,
+    SPRING_AMBER,
+    T.glass,
+    T.deep,
+    T.light,
+    'dome-garden',
+    T.green,
   ),
 });
 

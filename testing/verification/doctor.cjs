@@ -41,7 +41,7 @@ const { chromium, preparePage, testOrigin, openNextStep } = require('../browser/
     await page.getByLabel('Email address', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Email me a sign-in link', exact: true }).waitFor();
     console.log(
-      'PASS: playable signed-out town and login form. Email delivery/sign-in are outside this gameplay map.',
+      'PASS: playable signed-out town and login form. The cloud journeys cover signing in.',
     );
   } finally {
     await browser.close();

@@ -1,6 +1,6 @@
 // Town Honours (issue #60): one registry of honour families, each a ladder of metal
-// ranks (bronze → silver → gold, with diamond and later metals kept for future
-// content). A shipped rank's goal is fixed: new levels, eras or bonuses add ranks or
+// ranks (bronze → silver → gold → diamond → starlight, with later metals kept for
+// future content). A shipped rank's goal is fixed: new levels, eras or bonuses add ranks or
 // families at the end and never move an existing goal (see AGENTS.md). Earned
 // honours are permanent and keep the requirement version they were earned under.
 //
@@ -14,7 +14,7 @@ import { LEVEL_COUNT } from './campaign';
 import { ERAS } from './eras';
 import { HIDDEN_FIND_IDS, hiddenFindFields } from './hiddenFinds';
 import { OBSTACLES } from './obstacles';
-import { isPlayerDistinction } from './playerDistinctions';
+import { isKnownDistinction, isPlayerDistinction } from './playerDistinctions';
 import { wholeNumberOrZero } from './saveFormat';
 import { getLevelStarTarget } from './starRating';
 import { BANDIT_EVENT } from './town';
@@ -23,14 +23,15 @@ import { PERSONAL_AREAS } from './townLandmarks';
 // The saved block's shape and the catch-up generation: saves from an older generation
 // are re-evaluated once on load. It is not a requirement version (see `version` on a
 // rank) and a new rank or family raises it so existing saves earn what they prove.
-export const HONOURS_VERSION = 9;
+export const HONOURS_VERSION = 11;
 // Ranks in ladder order. A family may stop early; new ranks only ever append.
-export const RANK_METALS = Object.freeze(['bronze', 'silver', 'gold', 'diamond']);
+export const RANK_METALS = Object.freeze(['bronze', 'silver', 'gold', 'diamond', 'starlight']);
 const METAL_DIFFICULTY = Object.freeze({
   bronze: 'easy',
   silver: 'medium',
   gold: 'hard',
   diamond: 'hard',
+  starlight: 'hard',
 });
 export const HONOUR_TABS = Object.freeze(['mine', 'town', 'friends']);
 export const SHOWCASE_SLOTS = 3;
@@ -79,7 +80,12 @@ export const GEM_DIAMONDS = Object.freeze({
   topaz: 22000,
   amethyst: 20000,
   moonstone: 21000,
+  // Added with levels 607–690 (honours generation 10).
+  peridot: 18000,
+  starmetal: 15500,
 });
+// Starlight ranks for the gems that levels 607–690 took past their diamond.
+export const GEM_STARLIGHTS = Object.freeze({ ruby: 55000, sapphire: 55000, emerald: 55000 });
 const GEM_TEXT = Object.freeze({
   ruby: [
     'Ruby Laureate',
@@ -144,6 +150,7 @@ export const MINE_ELEMENTS = Object.freeze([
     name: 'Relic Keeper',
     goals: [10, 125, 360],
     diamond: { goal: 650, since: 4 },
+    starlight: { goal: 840, since: 10 },
     obstacle: 'relic',
     art: '/art/relic.svg',
     label: 'Relics',
@@ -156,6 +163,7 @@ export const MINE_ELEMENTS = Object.freeze([
     name: 'Lamplighter',
     goals: [10, 50, 125],
     diamond: { goal: 275, since: 4 },
+    starlight: { goal: 350, since: 10 },
     obstacle: 'lantern',
     label: 'Lanterns',
     requirement: 'Light {goal} lanterns in normal or continuous play.',
@@ -179,6 +187,7 @@ export const MINE_ELEMENTS = Object.freeze([
     name: 'Ore Merchant',
     goals: [10, 40, 110],
     diamond: { goal: 340, since: 4 },
+    starlight: { goal: 540, since: 10 },
     obstacle: 'ore-orders',
     label: 'Ore orders',
     requirement: 'Fill {goal} ore orders.',
@@ -190,6 +199,7 @@ export const MINE_ELEMENTS = Object.freeze([
     name: 'Core Engineer',
     goals: [10, 50, 125],
     diamond: { goal: 190, since: 4 },
+    starlight: { goal: 235, since: 10 },
     obstacle: 'charge-core',
     label: 'Charge cores',
     requirement: 'Release {goal} charge cores.',
@@ -200,17 +210,20 @@ export const MINE_ELEMENTS = Object.freeze([
     name: 'Gate Breaker',
     goals: [10, 50, 130],
     diamond: { goal: 300, since: 4 },
+    starlight: { goal: 410, since: 10 },
     obstacle: 'blast-gate',
     label: 'Blast gates',
     requirement: 'Break {goal} blast gates.',
     popup: '{goal} blast gates broken',
   },
   // The crystal mechanics of levels 547–606 (honours generation 8), calibrated on the authored
-  // chapters: bronze is the teaching board, silver within one campaign, gold about 1.5.
+  // chapters: bronze is the teaching board, silver within one campaign, gold about 1.5. Levels
+  // 607–690 use them far more, so each has a diamond at about 1.5 of the longer campaign.
   {
     id: 'traceTwins',
     name: 'Twin Tracer',
     goals: [1, 8, 15],
+    diamond: { goal: 60, since: 10 },
     since: 8,
     obstacle: 'trace-twins',
     label: 'Trace twins',
@@ -227,6 +240,7 @@ export const MINE_ELEMENTS = Object.freeze([
     id: 'crossgrain',
     name: 'Crossgrain Mender',
     goals: [3, 25, 50],
+    diamond: { goal: 105, since: 10 },
     since: 8,
     obstacle: 'crossgrain',
     label: 'Crossgrain crystals',
@@ -237,6 +251,7 @@ export const MINE_ELEMENTS = Object.freeze([
     id: 'chords',
     name: 'Crystal Harmonist',
     goals: [2, 20, 45],
+    diamond: { goal: 100, since: 10 },
     since: 8,
     obstacle: 'chord',
     label: 'Chord crystals',
@@ -267,8 +282,9 @@ export const NON_MASTERY_ELEMENTS = Object.freeze([
   'lens',
   // Phase seals wear down like ice and appear in a few chapters.
   'phase-seal',
-  // Portals are fixtures, never consumed.
+  // Portals and starbridges are fixtures, never consumed.
   'portal',
+  'starbridge',
   // Breakthrough walls open one chamber in a handful of levels.
   'cracked-wall',
   // Gravity switches turn the cavern over; they are tools, not a tally.
@@ -293,6 +309,10 @@ export const NON_MILESTONE_ERAS = Object.freeze([
   'hollow-rising',
   // The Far Rim has its own family, Far Rim Listener.
   'quiet-signal',
+  // Departure Sound and Glasswater Vale have their own families: Passage Builder and Keeper
+  // of Spring.
+  'starward-passage',
+  'returning-spring',
 ]);
 // Fixed membership is part of a shipped measure. Future content extends the
 // collection through another rank/family, never by silently changing these lists.
@@ -336,6 +356,35 @@ const FAR_RIM_HONOUR_BUILDINGS = Object.freeze([
   'signalTerrace',
   'patternGarden',
 ]);
+// The Starward Passage's buildings round Departure Sound, and The Returning Spring's in
+// Glasswater Vale. Two more fixed lists.
+const PASSAGE_HONOUR_BUILDINGS = Object.freeze([
+  'chartHouse',
+  'condenserField',
+  'provisionGardens',
+  'sailLoft',
+  'navigatorsRow',
+  'kiteObservatory',
+  'departureBerth',
+]);
+const SPRING_HONOUR_BUILDINGS = Object.freeze([
+  'receivingDock',
+  'mistTerraces',
+  'seedKitchen',
+  'seedArchive',
+  'graftingHall',
+  'gardenHomes',
+  'fireflyWalk',
+  'firstGrove',
+]);
+// Building and monument ladders. Bronze asks for one, in the singular (`first`).
+const ladder = (goals, since, first) =>
+  goals.map((goal, index) => ({
+    metal: RANK_METALS[index],
+    goal,
+    since,
+    ...(index === 0 ? first : {}),
+  }));
 const HONOUR_MONUMENT_SITES = Object.freeze([
   'meadow',
   'monument',
@@ -349,6 +398,9 @@ const HONOUR_MONUMENT_SITES = Object.freeze([
   'moonstone-garden',
   'moonrock-court',
 ]);
+// The monument sites of the two eras after The Quiet Signal: a list of their own, since
+// Landmark Patron's is fixed.
+const HORIZON_HONOUR_SITES = Object.freeze(['mariners-reach', 'garden-of-departures']);
 // Commissioner's sites, fixed when it shipped. A later commission joins a new rank whose
 // own measure lists every site so far, never this list.
 const COMMISSION_HONOUR_SITES = Object.freeze(['earthlight-conservatory', 'homecoming-commons']);
@@ -566,6 +618,7 @@ export function honourFamilies({
           name: 'First Fusion',
           requirement: 'Fuse two bonus gems in normal or continuous play.',
           popup: 'Two bonuses became one blast',
+          progress: '{value} / {goal} fusion',
         },
         {
           metal: 'silver',
@@ -601,7 +654,12 @@ export function honourFamilies({
             goal,
             ...(GEM_SINCE[gem] ? { since: GEM_SINCE[gem] } : {}),
           })),
-          ...(GEM_DIAMONDS[gem] ? [{ metal: 'diamond', goal: GEM_DIAMONDS[gem], since: 4 }] : []),
+          ...(GEM_DIAMONDS[gem]
+            ? [{ metal: 'diamond', goal: GEM_DIAMONDS[gem], since: GEM_SINCE[gem] ? 10 : 4 }]
+            : []),
+          ...(GEM_STARLIGHTS[gem]
+            ? [{ metal: 'starlight', goal: GEM_STARLIGHTS[gem], since: 10 }]
+            : []),
         ],
       };
     }),
@@ -617,7 +675,8 @@ export function honourFamilies({
       requirement: element.requirement,
       popup: element.popup,
       // Diamond ranks arrived with the floating seam (levels 403–546), when the longer
-      // campaign passed the shipped gold goals. Shipped goals never change.
+      // campaign passed the shipped gold goals, and starlight ranks with levels 607–690.
+      // Shipped goals never change.
       ranks: [
         ...element.goals.map((goal, index) => ({
           metal: RANK_METALS[index],
@@ -625,9 +684,9 @@ export function honourFamilies({
           ...(element.since ? { since: element.since } : {}),
           ...(index === 0 ? element.first : {}),
         })),
-        ...(element.diamond
-          ? [{ metal: 'diamond', goal: element.diamond.goal, since: element.diamond.since }]
-          : []),
+        ...['diamond', 'starlight'].flatMap((metal) =>
+          element[metal] ? [{ metal, ...element[metal] }] : [],
+        ),
       ],
     })),
     {
@@ -645,6 +704,22 @@ export function honourFamilies({
         { metal: 'bronze', goal: 552, since: 8 },
         { metal: 'silver', goal: 582, since: 8 },
         { metal: 'gold', goal: 606, name: 'The Far Seam', since: 8 },
+      ],
+    },
+    {
+      id: 'starway',
+      tab: 'mine',
+      name: 'Starway Prospector',
+      art: { image: '/art/rewards/starway.svg' },
+      measure: { kind: 'level' },
+      requirement: 'Complete level {goal}.',
+      popup: 'Level {goal} completed',
+      progress: 'Furthest level {value} of {goal}',
+      // Fixed level numbers: the finales of chapters 103, 109 and 115 (src/data/starwayLevels.js).
+      ranks: [
+        { metal: 'bronze', goal: 618, since: 10 },
+        { metal: 'silver', goal: 654, since: 10 },
+        { metal: 'gold', goal: 690, name: 'First Light', since: 10 },
       ],
     },
     {
@@ -783,7 +858,11 @@ export function honourFamilies({
       requirement: 'Complete {goal} building levels in New Hollow.',
       popup: '{goal} New Hollow building levels completed',
       progress: '{value} / {goal} New Hollow building levels',
-      ranks: [1, 15, 30].map((goal, index) => ({ metal: RANK_METALS[index], goal, since: 5 })),
+      ranks: ladder([1, 15, 30], 5, {
+        requirement: 'Complete a building level in New Hollow.',
+        popup: 'Your first New Hollow building level is complete',
+        progress: '{value} / {goal} New Hollow building level',
+      }),
     },
     {
       id: 'outer-ring',
@@ -798,7 +877,11 @@ export function honourFamilies({
       requirement: 'Complete {goal} building levels on New Hollow’s outer ring.',
       popup: '{goal} outer ring building levels completed',
       progress: '{value} / {goal} outer ring building levels',
-      ranks: [1, 15, 30].map((goal, index) => ({ metal: RANK_METALS[index], goal, since: 6 })),
+      ranks: ladder([1, 15, 30], 6, {
+        requirement: 'Complete a building level on New Hollow’s outer ring.',
+        popup: 'Your first outer ring building level is complete',
+        progress: '{value} / {goal} outer ring building level',
+      }),
     },
     {
       id: 'far-rim',
@@ -813,7 +896,49 @@ export function honourFamilies({
       requirement: 'Complete {goal} building levels in the Far Rim, beside the Quiet Stone.',
       popup: '{goal} Far Rim building levels completed',
       progress: '{value} / {goal} Far Rim building levels',
-      ranks: [1, 9, 18].map((goal, index) => ({ metal: RANK_METALS[index], goal, since: 7 })),
+      ranks: ladder([1, 9, 18], 7, {
+        requirement: 'Complete a building level in the Far Rim, beside the Quiet Stone.',
+        popup: 'Your first Far Rim building level is complete',
+        progress: '{value} / {goal} Far Rim building level',
+      }),
+    },
+    {
+      id: 'starward-passage',
+      tab: 'town',
+      name: 'Passage Builder',
+      art: { image: '/art/rewards/moon-homestead.svg' },
+      measure: {
+        kind: 'buildingLevels',
+        settlement: 'moon',
+        buildings: PASSAGE_HONOUR_BUILDINGS,
+      },
+      requirement: 'Complete {goal} building levels at Departure Sound.',
+      popup: '{goal} Departure Sound building levels completed',
+      progress: '{value} / {goal} Departure Sound building levels',
+      ranks: ladder([1, 9, 18], 11, {
+        requirement: 'Complete a building level at Departure Sound.',
+        popup: 'Your first Departure Sound building level is complete',
+        progress: '{value} / {goal} Departure Sound building level',
+      }),
+    },
+    {
+      id: 'returning-spring',
+      tab: 'town',
+      name: 'Keeper of Spring',
+      art: { image: '/art/rewards/moon-homestead.svg' },
+      measure: {
+        kind: 'buildingLevels',
+        settlement: 'moon',
+        buildings: SPRING_HONOUR_BUILDINGS,
+      },
+      requirement: 'Complete {goal} building levels in Glasswater Vale.',
+      popup: '{goal} Glasswater Vale building levels completed',
+      progress: '{value} / {goal} Glasswater Vale building levels',
+      ranks: ladder([1, 12, 21], 11, {
+        requirement: 'Complete a building level in Glasswater Vale.',
+        popup: 'Your first Glasswater Vale building level is complete',
+        progress: '{value} / {goal} Glasswater Vale building level',
+      }),
     },
     {
       id: 'saucer-welcome',
@@ -849,7 +974,26 @@ export function honourFamilies({
         'Listed sites: Founders’ Meadow, Monument Square, the Promenade, the Arts Quarter, Horizon Park, Riverlight Court, Stargazers’ Lawn, Homecoming Green, Earthrise Plaza, Moonstone Garden and Moonrock Court.',
       popup: '{goal} monument sites sponsored',
       progress: '{value} / {goal} monument sites sponsored',
-      ranks: [1, 5, 9].map((goal, index) => ({ metal: RANK_METALS[index], goal, since: 5 })),
+      ranks: ladder([1, 5, 9], 5, {
+        requirement: 'Sponsor a monument at any of the listed sites.',
+        popup: 'Your first monument site is sponsored',
+        progress: '{value} / {goal} monument site sponsored',
+      }),
+    },
+    {
+      id: 'two-horizons',
+      tab: 'town',
+      name: 'Two Horizons',
+      art: { image: '/art/rewards/monument.svg' },
+      measure: { kind: 'landmarks', areas: HORIZON_HONOUR_SITES },
+      requirement: 'Sponsor monuments at both Mariners’ Reach and the Garden of Departures.',
+      popup: 'Mariners’ Reach and the Garden of Departures sponsored',
+      progress: '{value} / {goal} horizon sites sponsored',
+      ranks: ladder([1, 2], 11, {
+        requirement: 'Sponsor a monument at Mariners’ Reach or the Garden of Departures.',
+        popup: 'Your first horizon monument is sponsored',
+        progress: '{value} / {goal} horizon site sponsored',
+      }),
     },
     {
       id: 'commissioner',
@@ -865,11 +1009,22 @@ export function honourFamilies({
           metal: 'bronze',
           goal: 1,
           name: 'First Commission',
-          requirement: 'Choose the design of a commission and pay for its first stage.',
-          popup: 'Your first commission is under way',
+          // The first two ranks count only the shipped pair, so they name it: a player with
+          // other commissions can hold gold and still have these open.
+          requirement:
+            'Choose a design for the Earthlight Conservatory or the Homecoming Commons and pay for its first stage.',
+          popup: 'Earthlight Conservatory or Homecoming Commons sponsored',
+          progress: 'Conservatory or Commons: {value} / {goal}',
           since: 8,
         },
-        { metal: 'silver', goal: 2, since: 8 },
+        {
+          metal: 'silver',
+          goal: 2,
+          requirement: 'Sponsor both the Earthlight Conservatory and the Homecoming Commons.',
+          popup: 'Earthlight Conservatory and Homecoming Commons sponsored',
+          progress: 'Conservatory and Commons: {value} / {goal}',
+          since: 8,
+        },
         {
           metal: 'gold',
           goal: 3,
@@ -899,6 +1054,7 @@ export function honourFamilies({
           requirement:
             'In your own town, find the animal in a space helmet or the raccoon out walking with its Willowkin.',
           popup: 'Your first hidden find',
+          progress: '{value} / {goal} hidden find found',
           since: 8,
         },
         {
@@ -1010,7 +1166,9 @@ function defineRank(family, rank, index, content) {
 
 /**
  * The catalog: `definitions` (one per rank, in family and ladder order), `byId`,
- * `families` ({ id, tab, name, ranks }) and `familyById`. Tests build catalogs from
+ * `families` ({ id, tab, name, ranks }) and `familyById`. A family still waiting for its
+ * goals has no rank: `familyById` knows it, but `families`, which the views list and count,
+ * leaves it out. Tests build catalogs from
  * edited family lists to prove that new ranks and eras extend it safely.
  */
 export function buildHonourCatalog(
@@ -1030,14 +1188,20 @@ export function buildHonourCatalog(
     };
   });
   const definitions = built.flatMap((family) => family.ranks);
-  const byId = Object.fromEntries(definitions.map((definition) => [definition.id, definition]));
+  // Looked up with IDs from saves and other towns: no prototype, so `constructor` finds nothing.
+  const index = (entries) =>
+    Object.assign(
+      Object.create(null),
+      Object.fromEntries(entries.map((entry) => [entry.id, entry])),
+    );
+  const byId = index(definitions);
   if (Object.keys(byId).length !== definitions.length)
     throw new Error('Honour IDs must be unique.');
   return {
     definitions,
     byId,
-    families: built,
-    familyById: Object.fromEntries(built.map((family) => [family.id, family])),
+    families: built.filter((family) => family.ranks.length),
+    familyById: index(built),
   };
 }
 export const HONOURS = buildHonourCatalog();
@@ -1382,8 +1546,10 @@ export function pendingAnnouncements(honours, catalog = HONOURS) {
 function familyView(family, state, honours) {
   const earned = family.ranks.filter((definition) => honours.earned[definition.id]);
   const top = earned.at(-1) ?? null;
-  const next =
-    family.ranks.slice(top?.rank ?? 0).find((definition) => !honours.earned[definition.id]) ?? null;
+  // The next rank up, or once the top is earned a rank skipped on the way: Fusion Virtuoso's
+  // 300 fusions can come before Fusion Master's six kinds.
+  const open = family.ranks.filter((definition) => !honours.earned[definition.id]);
+  const next = open.find((definition) => definition.rank > (top?.rank ?? 0)) ?? open[0] ?? null;
   return {
     id: family.id,
     tab: family.tab,
@@ -1436,6 +1602,24 @@ export function validShowcase(ids, honours, { catalog = HONOURS, received = {} }
       return catalog.familyById[id]?.ranks.some((definition) => saved.earned[definition.id]);
     })
     .slice(0, SHOWCASE_SLOTS);
+}
+// The showcase saved after an edit here (`ids`, valid) with what a newer version put in it.
+// This version cannot show or remove those IDs, so they keep their place while a slot is
+// free: a family only with a rank earned in it, and a distinction only when none is chosen.
+export function keepUnknownShowcase(ids, honours, { catalog = HONOURS } = {}) {
+  const { showcase, earned } = normalizeHonours(honours);
+  const next = [...ids];
+  showcase.forEach((id, index) => {
+    const unknown = isPlayerDistinction(id)
+      ? !isKnownDistinction(id) && !next.some(isPlayerDistinction)
+      : !Object.hasOwn(catalog.familyById, id) &&
+        // A rank is `<family>-<metal>`: `gem` is no family of `gem-ruby-bronze`.
+        Object.keys(earned).some(
+          (rank) => rank.startsWith(id) && rank.lastIndexOf('-') === id.length,
+        );
+    if (unknown && next.length < SHOWCASE_SLOTS) next.splice(index, 0, id);
+  });
+  return next;
 }
 // The only honours data a visitor receives: earned IDs, dates, the public part of the
 // score evidence and the showcase order. Never counts, progress or the private save.

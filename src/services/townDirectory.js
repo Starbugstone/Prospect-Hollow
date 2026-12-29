@@ -31,7 +31,8 @@ export const setFavourite = (id, keep) =>
 
 // A card shows the best earned rank of each honour family the owner showcases, the
 // owner's player distinction (the directory's `distinction`, or the owner's own
-// `received` on their town list), and how many honours the town holds. IDs this
+// `received` on their town list), and how many honours the town holds: one per family
+// whatever its rank, as the collection and the visitor gallery count them. IDs this
 // version does not know are not counted or shown.
 export function cardHonours(
   honours,
@@ -53,5 +54,6 @@ export function cardHonours(
     })
     .filter(Boolean);
   if (!earned.size && !showcase.length) return null;
-  return { count: earned.size, showcase };
+  const families = new Set([...earned].map((id) => catalog.byId[id].family));
+  return { count: families.size, showcase };
 }

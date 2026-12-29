@@ -5,6 +5,8 @@ import { jsonCopy } from './jsonCopy';
 import { backgroundJson, yieldToBrowser } from './backgroundJson';
 import { waitForSyncIdle } from './syncIdle';
 import { SAVE_SCHEMA_VERSION } from '../data/saveFormat';
+// Names the session that expired, in the same length: a full device can still store it.
+export const expiredGeneration = (generation) => `~${generation.slice(1)}`;
 export const SAVE_KEY = 'crystal-cascade-profile-v3';
 export const TOWN_CHANGED = 'prospect-town-save-changed';
 const profileOf = ({ _cloud, ...profile }) => profile;
@@ -16,6 +18,9 @@ export const progressKey = (profile, { includeIncomeCheckpoint = false } = {}) =
       ...profile,
       // Acknowledging receipts is transport bookkeeping, not new gameplay.
       integrity: undefined,
+      // So is the server's list of honours it verified: the game never keeps it, and its
+      // next save would otherwise read as progress made on this device.
+      honours: profile.honours ? { ...profile.honours, verified: undefined } : undefined,
       town: profile.town
         ? {
             ...profile.town,
@@ -38,6 +43,14 @@ export const progressKey = (profile, { includeIncomeCheckpoint = false } = {}) =
       return sorted;
     },
   );
+// Everything a puzzle can pay for or spend. Only the saloon's income moves without the player,
+// and honours are worth nothing here beyond what they count.
+const paidKey = (profile) =>
+  progressKey({
+    ...profile,
+    honours: profile.honours?.counts,
+    town: profile.town && { ...profile.town, income: undefined },
+  });
 // Account towns only accept their own backups; the import screens show this as written.
 export const OTHER_TOWN_BACKUP =
   'This backup belongs to another town. Sign out to load it into the local slot, then attach it to an available account slot.';
@@ -80,6 +93,8 @@ export function createTownStorage({
 } = {}) {
   let fallbackSelection = SAVE_KEY,
     previousStorage,
+    // A stored town beside the same progress as this version loads it.
+    loaded = null,
     progressCache,
     preparedLoad,
     metadataObservers = 0,
@@ -87,6 +102,15 @@ export function createTownStorage({
   // Parsed once per stored string: the account record is read by every selection
   // check, and the active town's metadata after every save. Neither is mutated.
   const parsed = new Map();
+  // A kept puzzle (puzzleKeeper.js) belongs to the progress it was stored with: a write that
+  // changes that progress drops the board, so the same move can never pay twice. An update
+  // that only rewrites the town, for a new save format, changes nothing it was worth.
+  function dropPaidPuzzle(meta, before, after) {
+    if (!meta.handoff?.kept || before === after) return;
+    const stored = paidKey(before),
+      now = paidKey(after);
+    if (stored !== now && !(loaded?.stored === stored && loaded.now === now)) delete meta.handoff;
+  }
   function parsedOnce(key, raw, parse) {
     const cached = parsed.get(key);
     if (cached && cached.store === storage() && cached.raw === raw) return cached.value;
@@ -157,12 +181,21 @@ export function createTownStorage({
   }
   function persist(entry, key = selected(), current) {
     assertWrite(key);
-    return write(
-      key,
-      rootOf(entry),
-      current === undefined ? storage()?.getItem(key) : current,
-      entry.meta,
-    );
+    const store = () =>
+      write(
+        key,
+        rootOf(entry),
+        current === undefined ? storage()?.getItem(key) : current,
+        entry.meta,
+      );
+    try {
+      return store();
+    } catch (error) {
+      // A kept puzzle never stands in the way of a save.
+      if (!entry.meta.handoff?.kept) throw error;
+      delete entry.meta.handoff;
+      return store();
+    }
   }
   const api = {
     // Run once under the browser migration lock before mounting the application.
@@ -203,6 +236,12 @@ export function createTownStorage({
       if (snapshot === null) delete entry.meta.handoff;
       else entry.meta.handoff = jsonCopy(snapshot);
       persist(entry);
+    },
+    // What the stored town became when this version loaded it, before anything was played: the
+    // first save after an update must not cost the player a waiting puzzle.
+    noteLoaded(profile) {
+      const stored = paidKey(this.active().profile);
+      loaded = { stored, now: paidKey(profile) };
     },
     selectedKey: selected,
     hasSelection() {
@@ -311,6 +350,7 @@ export function createTownStorage({
         }
         if (!owned()) return false;
         assertWrite(key);
+        const before = next.meta.handoff?.kept ? jsonCopy(next.profile) : next.profile;
         if (operation(next) === false) {
           // A no-op must also be evaluated against current gameplay. Successful
           // operations need only the final comparison, after all worker yields.
@@ -320,6 +360,7 @@ export function createTownStorage({
           }
           return false;
         }
+        dropPaidPuzzle(next.meta, before, next.profile);
         const root = rootOf(next);
         const serialized = await backgroundJson.stringify(root);
         await waitForSyncIdle();
@@ -329,7 +370,12 @@ export function createTownStorage({
           continue;
         }
         assertWrite(key);
-        commitRaw(key, serialized, raw, next.meta, root);
+        try {
+          commitRaw(key, serialized, raw, next.meta, root);
+        } catch (error) {
+          if (!next.meta.handoff?.kept) throw error;
+          persist(next, key, raw);
+        }
         return true;
       }
     },
@@ -374,6 +420,7 @@ export function createTownStorage({
           updatedAt: Date.now(),
         };
       }
+      dropPaidPuzzle(entry.meta, entry.profile, next);
       entry.profile = next;
       const serialized = persist(entry, key, raw ?? null);
       // Exact serialized-record matching invalidates this cache after any other writer.
@@ -395,7 +442,15 @@ export function createTownStorage({
     expireSession() {
       const auth = this.auth();
       if (!auth.account || auth.expired) return;
-      write(ACCOUNT_KEY, { ...auth, expired: true, generation: crypto.randomUUID() });
+      write(ACCOUNT_KEY, {
+        ...auth,
+        expired: true,
+        generation: expiredGeneration(auth.generation),
+      });
+    },
+    // Somebody was signed in whose session could not be stored: other tabs notice this much.
+    renewSession() {
+      write(ACCOUNT_KEY, { ...this.auth(), generation: crypto.randomUUID() });
     },
     forget(id, owner) {
       const key = townKey(id, owner);
@@ -495,16 +550,23 @@ export function createTownStorage({
       const next = this.get(id, owner);
       if (!next || usesNewerSchema(next.profile)) return false;
       assertWrite(townKey(id, owner));
+      const before = next.meta.handoff?.kept ? jsonCopy(next.profile) : next.profile;
       if (operation(next) === false) return false;
+      dropPaidPuzzle(next.meta, before, next.profile);
       persist(next, townKey(id, owner));
       return true;
     },
-    creation(body) {
-      write(`${CREATION_PREFIX}${this.auth().account?.id}`, body);
+    // Kept for the account that asked: another one may have signed in since, in any tab.
+    creation(body, owner = this.auth().account?.id) {
+      write(`${CREATION_PREFIX}${owner}`, body);
     },
-    attachment(body, sequence) {
+    // `others`: the unfinished attempts of other accounts on this device, latest first.
+    attachment(body, sequence, owner, others = []) {
       const current = this.active();
-      current.meta.attachment = body ? { body, sequence } : null;
+      const [latest, ...rest] = body ? [{ body, sequence, owner }, ...others] : others;
+      current.meta.attachment = latest
+        ? { ...latest, others: rest.length ? rest : undefined }
+        : null;
       persist(current);
     },
     renameLocal(name) {
@@ -538,11 +600,16 @@ export function createTownStorage({
         conflict: null,
         attachment: null,
         uploadError: null,
+        // Said of the save that is replaced now.
+        desyncNotice: false,
+        winsKept: false,
         // The import confirmation authorizes restoring this selected snapshot.
         // Keep that intent separate from receipts so normal offline play can continue.
         restoreIntent: current.meta.owner ? crypto.randomUUID() : null,
         updatedAt: Date.now(),
       };
+      // A puzzle stored with the replaced save is not one of this save.
+      delete current.meta.handoff;
       current.profile = profile;
       persist(current);
     },

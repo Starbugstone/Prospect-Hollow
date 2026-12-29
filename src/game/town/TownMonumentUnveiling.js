@@ -7,13 +7,12 @@ import {
   Vector3,
 } from 'three';
 import { TownActors } from './TownActors';
-import { animalModel } from './TownAnimalModels';
+import { cheerCrowd, gatherCrowd } from './TownCrowd';
 import { groundHeight } from './TownLandscape';
 import { clamp01, smooth01 } from './TownMath';
+import { buildEffect } from './TownEffect';
 import { addMonumentScaffold, addUnveilingDressing, monumentModel } from './TownMonumentWorks';
 import { AREA_BY_ID, siteYaw } from '../../data/townLandmarks';
-import { eraEvolution } from '../../data/eras';
-import { TOWN_ANIMALS, townFauna } from '../../data/townAnimals';
 
 const CONFETTI = ['#ffd878', '#6fe8dc', '#f49fc3', '#fff0bb', '#e8bf79'];
 
@@ -25,6 +24,9 @@ export class TownMonumentUnveiling {
   constructor(d, definition) {
     this.d = d;
     this.definition = definition;
+    buildEffect(this, () => this.build(d, definition));
+  }
+  build(d, definition) {
     const area = (this.area = AREA_BY_ID[definition.area]);
     const [x, z] = area.positions[0];
     this.yaw = siteYaw(area);
@@ -70,7 +72,7 @@ export class TownMonumentUnveiling {
     });
     dustMaterial.userData.transient = true;
     for (const puff of this.dust) puff.material = dustMaterial;
-    this.crowd = this.gather(d, site, definition.grand ? 14 : 8);
+    this.crowd = gatherCrowd(d, site, definition.grand ? 14 : 8, area.radius + 1.4);
     this.confetti = this.addConfetti(definition.grand ? 180 : 90);
     this.actors = new TownActors(d.scene);
     this.actors.rebuild([
@@ -81,43 +83,6 @@ export class TownMonumentUnveiling {
       ...this.crowd.map((c) => c.root),
     ]);
     this.frame(0);
-  }
-  // Townsfolk in a crescent before the entrance, with the town's Willowkin among them.
-  gather(d, site, count) {
-    const era = d.town?.era;
-    const companion = (d.fauna ?? townFauna(eraEvolution(era))).companions?.species;
-    const crowd = [];
-    const radius = this.area.radius + 1.4;
-    for (let n = 0; n < count; n++) {
-      const row = n % 2,
-        a = ((n - (count - 1) / 2) / count) * 2.1;
-      const x = Math.sin(a) * (radius + row * 1.1),
-        z = Math.cos(a) * (radius + row * 1.1);
-      const willowkin = companion && TOWN_ANIMALS[companion] && n % 4 === 1;
-      let actor;
-      if (willowkin) {
-        actor = animalModel(d, companion);
-        site.add(actor.root);
-      } else
-        actor = d.person({
-          parent: site,
-          manual: true,
-          era,
-          color: n % 2 ? '#648d89' : '#b99464',
-          skin: n % 3 ? '#d5b08b' : '#ad7d5b',
-          hat: '#e5bc77',
-          seed: 1301 + n * 17,
-          route: [
-            [x, z],
-            [x + 0.1, z],
-          ],
-          linear: true,
-        });
-      actor.root.position.set(x, 0.05, z);
-      actor.root.rotation.y = Math.atan2(-x, -z);
-      crowd.push({ ...actor, willowkin, phase: n * 1.7 });
-    }
-    return crowd;
   }
   addConfetti(count) {
     const positions = new Float32Array(count * 3),
@@ -174,22 +139,7 @@ export class TownMonumentUnveiling {
       puff.position.set(Math.cos(a) * reach, 0.3 + t * 0.9, Math.sin(a) * reach);
       puff.scale.setScalar(Math.sin(Math.PI * t) * 0.9);
     });
-    for (const member of this.crowd) {
-      const joy = still ? 1 : clamp01((time - cheer) / 0.6);
-      const wave = Math.sin(time * 6 + member.phase);
-      if (member.willowkin) {
-        member.arms?.forEach((arm, n) => {
-          arm.rotation.z = (n ? 1 : -1) * joy * (2.1 + wave * 0.3);
-        });
-        member.body.position.y = Math.max(0, wave) * 0.05 * joy;
-        continue;
-      }
-      member.body.position.y = 0.54 + Math.max(0, wave) * 0.06 * joy;
-      member.arms.forEach((arm, n) => {
-        arm.upper.rotation.x = -joy * (2.5 + Math.sin(time * 6 + member.phase + n) * 0.35);
-        arm.lower.rotation.x = -0.16 - joy * 0.2;
-      });
-    }
+    cheerCrowd(this.crowd, time, still ? 1 : clamp01((time - cheer) / 0.6));
     const { points, geometry, seeds } = this.confetti;
     points.visible = !still && time > confetti;
     if (points.visible) {
@@ -243,7 +193,7 @@ export class TownMonumentUnveiling {
     return { eye, focus };
   }
   dispose() {
-    this.actors.dispose();
+    this.actors?.dispose();
     this.d.clearGroup(this.root);
   }
 }

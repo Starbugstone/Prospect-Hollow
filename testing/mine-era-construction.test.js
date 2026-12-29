@@ -50,7 +50,7 @@ function fixture(from = 'motor-age', to = 'aviation') {
 }
 afterEach(() => {
   for (const d of views.splice(0)) {
-    d.cinematic?.presentation.dispose(false);
+    d.cinematic?.presentation.dispose();
     d.clearGroup(d.world);
     Object.values(d.geometries).forEach((g) => g.dispose());
     d.materials.forEach((m) => m.dispose());

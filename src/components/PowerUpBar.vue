@@ -11,7 +11,7 @@
           !inventory.availableQuantity(item.id) ||
           !game.sessionActive ||
           game.levelCleared ||
-          game.inputPaused ||
+          game.inputBlocked ||
           (game.animationInProgress && ['shuffle', 'clear-row'].includes(item.id))
         "
         :aria-pressed="activeId === item.id"

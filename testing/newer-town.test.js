@@ -26,7 +26,8 @@ vi.mock('../src/services/recoveryStore', () => ({
     putUpload: async () => {},
     getUpload: async () => null,
     removeUpload: async () => {},
-    list: async () => [],
+    list: async () => backups.map(({ profile, ...descriptor }) => descriptor),
+    get: async (id) => backups.find((copy) => copy.id === id) ?? null,
   },
 }));
 
@@ -46,6 +47,7 @@ const save = (revision, { newer = false, records = { 1: record } } = {}) => ({
 });
 let cloudTown,
   answer,
+  pageAnswer,
   status,
   storing,
   reload,
@@ -152,10 +154,15 @@ beforeEach(async () => {
   });
   cloudTown = save(1);
   answer = async () => cloudTown;
+  pageAnswer = async () => '<meta name="prospect-hollow-page" content="1">';
   status = 200;
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url) => {
+      if (url.startsWith('/play')) {
+        const page = await pageAnswer();
+        return { ok: true, status: 200, text: async () => page };
+      }
       const body = url.endsWith('/account')
         ? { account: { id: 'account-a' }, towns: [cloudTown], csrf: 'test' }
         : await answer(url);
@@ -182,7 +189,7 @@ it('reloads the page once for a town a newer version saved, and plays nothing on
   cloudSaves({ newer: true });
   await shell.syncNow();
   expect(campaign.needsUpdate).toBe(true);
-  expect(reload).toHaveBeenCalledOnce();
+  await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
   expect(campaign.canPlay(1)).toBe(false);
   expect(campaign.canPlay(1, 'continuous')).toBe(false);
   const kept = JSON.stringify(stored());
@@ -191,7 +198,7 @@ it('reloads the page once for a town a newer version saved, and plays nothing on
   unmount();
   await open();
   await settled();
-  expect(reload).toHaveBeenCalledOnce();
+  await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
   expect(campaign.saveWarning).toContain('needs a newer version');
   expect(campaign.canPlay(1)).toBe(false);
   expect(campaign.save()).toBe(false);
@@ -215,7 +222,20 @@ it('may reload again once this version could open the town in between', async ()
   expect(session.has('prospect-update-tried')).toBe(false);
   cloudSaves({ newer: true });
   await shell.syncNow();
-  expect(reload).toHaveBeenCalledOnce();
+  await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
+});
+
+it('keeps the page while the new one cannot be reached, and tries again later', async () => {
+  pageAnswer = async () => 'Sign in to the hotel';
+  cloudSaves({ newer: true });
+  await shell.syncNow();
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(reload).not.toHaveBeenCalled();
+  expect(campaign.canPlay(1)).toBe(false);
+  pageAnswer = async () => '<meta name="prospect-hollow-page" content="1">';
+  unmount();
+  await open();
+  await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
 });
 
 it('never reloads without session storage, where it could repeat for ever', async () => {
@@ -241,7 +261,7 @@ it('leaves a running puzzle alone, keeps its win as a backup, then reloads', asy
   expect(stored().records[1].score).toBe(5000);
   game.exitLevel();
   await shell.syncNow();
-  expect(reload).toHaveBeenCalledOnce();
+  await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
   expect(stored().schemaVersion).toBe(SAVE_SCHEMA_VERSION + 1);
   expect(backups.map((copy) => [copy.reason, copy.profile.records[1].score])).toEqual([
     ['desync', 5000],
@@ -285,7 +305,103 @@ it('reloads into the town on screen, not the one its address named before', asyn
   reload.mockImplementation(() => (reload.town = new URL(location.href).searchParams.get('play')));
   cloudSaves({ newer: true });
   await shell.syncNow();
-  expect(reload.town).toBe(cloudTown.townId);
+  await vi.waitFor(() => expect(reload.town).toBe(cloudTown.townId));
+});
+
+it('adds the wins of a replaced copy as the town opens, after its own changes are saved', async () => {
+  const profile = structuredClone(stored());
+  profile.integrity.checkpoint = 'signed';
+  profile.integrity.actions = [{ sequence: 1, id: 'win', kind: 'victory', data: {} }];
+  backups.push({ id: 'replaced', reason: 'desync', createdAt: 1, profile });
+  earn();
+  townStorage.mutate(cloudTown.townId, 'account-a', (entry) => {
+    entry.meta.recovery = { id: 'replaced', reason: 'desync', createdAt: 1 };
+  });
+  expect(townStorage.activeMeta().dirty).toBe(true);
+  const asked = [];
+  answer = async (url) => {
+    asked.push(url.split('/').at(-1));
+    if (shell.ready.value) return cloudTown;
+    return url.endsWith('/wins') ? { ...cloudSaves({}), wins: ['added'] } : cloudSaves({});
+  };
+  unmount();
+  await open();
+  await settled();
+  expect(asked.slice(-2)).toContain('wins');
+  expect(asked.indexOf('wins')).toBeGreaterThan(asked.indexOf(cloudTown.townId));
+  const { recovery, winsChecked, winsKept } = townStorage.activeMeta();
+  expect({ winsChecked, winsKept }).toEqual({ winsChecked: recovery.id, winsKept: true });
+});
+
+describe('switching to a town with wins to rescue', () => {
+  const other = '22222222-2222-4222-8222-222222222222';
+  let asked;
+  beforeEach(() => {
+    asked = [];
+    const [here, there] = [cloudTown.townId, other];
+    // Written as another tab would have left it: this one may only change the town it opened.
+    const town = JSON.parse(
+      localStorage.getItem(townStorage.selectedKey()).replaceAll(here, there),
+    );
+    const replaced = structuredClone(townStorage.active().profile);
+    replaced.integrity.checkpoint = 'signed';
+    replaced.integrity.actions = [{ sequence: 1, id: 'win', kind: 'victory', data: {} }];
+    backups.push({
+      id: 'replaced',
+      reason: 'desync',
+      createdAt: 1,
+      townId: other,
+      profile: replaced,
+    });
+    town._cloud.active.recovery = { id: 'replaced', reason: 'desync', createdAt: 1 };
+    // The last puzzle there ended with its chest still closed.
+    town.town.coins = 777;
+    town.settledRun = town.issuedRun = 1;
+    town.pendingChests = [
+      { id: '1-score', source: 'score', runId: 1, levelId: 1, items: [{ id: 'coins' }] },
+    ];
+    localStorage.setItem(townStorage.selectedKey().replace(here, there), JSON.stringify(town));
+    const { profile: opened, meta } = townStorage.get(other, 'account-a');
+    answer = async (url) => {
+      asked.push(url.split('/towns/')[1]);
+      const saved = { ...cloudTown, townId: other, revision: meta.baseRevision, profile: opened };
+      if (!url.endsWith('/wins')) return saved;
+      // Both devices had completed that level: only the journal is another one.
+      const integrity = { ...opened.integrity, checkpoint: 'signed-again' };
+      return {
+        ...saved,
+        revision: saved.revision + 1,
+        profile: { ...opened, integrity },
+        wins: ['best'],
+      };
+    };
+  });
+  const switchTown = async () => {
+    townStorage.select(other, 'account-a');
+    await shell.activate();
+    await settled();
+  };
+
+  it('never stores the last town over it', async () => {
+    const [level] = Object.keys(campaign.records);
+    campaign.records = { ...campaign.records, [level]: { score: 4321, stars: 3 } };
+    const before = campaign.town.coins;
+    await switchTown();
+    expect(asked).toContain(`${other}/wins`);
+    const { profile, meta } = townStorage.get(other, 'account-a');
+    expect(meta).toMatchObject({ winsChecked: 'replaced' });
+    expect(profile.records[level]).toMatchObject(record);
+    expect(profile.town.coins).toBeGreaterThanOrEqual(777);
+    expect(profile.town.coins).not.toBe(before);
+    expect(campaign.town.coins).toBe(profile.town.coins);
+  });
+  it('rescues them also when the last town had a save warning', async () => {
+    campaign.saveWarning = 'Your progress is not saving. Keep this page open to continue.';
+    expect(campaign.saveWarning).not.toBe('');
+    await switchTown();
+    expect(asked).toContain(`${other}/wins`);
+    expect(townStorage.get(other, 'account-a').meta).toMatchObject({ winsChecked: 'replaced' });
+  });
 });
 
 it('blocks trial boards on a newer town too', async () => {
@@ -312,6 +428,24 @@ describe('a newer cloud save that cannot load yet', () => {
     expect(stored().schemaVersion).toBe(SAVE_SCHEMA_VERSION + 1);
     await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
   };
+  it('was found during a continuous puzzle, which keeps all it earns', async () => {
+    const run = campaign.beginRun('continuous', 1);
+    const play = (jewels, score) => campaign.recordContinuous({ id: 1, runId: run, jewels, score });
+    game.sessionActive = true;
+    expect(play(100, 100)).toBe(true);
+    const before = stored().town.coins;
+    cloudSaves({ newer: true });
+    await shell.syncNow();
+    expect(campaign.newerInCloud).toBe(true);
+    expect(play(900, 9000)).toBe(true);
+    expect(stored().continuousRecords[1].score).toBe(9000);
+    expect(stored().town.coins).toBeGreaterThan(before);
+    // Only another one may not start.
+    expect(campaign.beginRun('continuous', 1)).toBe(false);
+    game.sessionActive = false;
+    await vi.waitFor(() => expect(campaign.needsUpdate).toBe(true));
+    expect(backups.at(-1).profile.continuousRecords[1].score).toBe(9000);
+  });
   it('was found during a puzzle, before the connection went', async () => {
     game.startLevel(1);
     cloudSaves({ newer: true });
@@ -622,7 +756,7 @@ describe('before a puzzle', () => {
     cloudSaves({ newer: true });
     await beforePuzzle();
     expect(campaign.canPlay(1)).toBe(false);
-    expect(reload).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
   });
   it('asks again when a sync that is running may have read the cloud too early', async () => {
     let reply;
@@ -820,11 +954,11 @@ it('signs out only once a win the device could not store is stored', async () =>
   campaign.recordVictory({ id: 1, score: 5000, target: 1, combo: 1, runId: game.runId });
   game.exitLevel();
   answer = async () => ({ ok: true });
-  await expect(signOut()).rejects.toThrow('not saving');
+  await expect(signOut('account-a')).rejects.toThrow('not saving');
   expect(townStorage.selectedKey()).toBe(playing);
   expect(campaign.records[1].score).toBe(5000);
   full = false;
-  await signOut();
+  await signOut('account-a');
   expect(townStorage.auth().account).toBeFalsy();
   expect(JSON.parse(localStorage.getItem(playing)).records[1].score).toBe(5000);
 });
@@ -841,7 +975,7 @@ it('keeps a win that could not be stored while the server was signing out', asyn
     full = 'towns';
     return { ok: true };
   };
-  await expect(signOut()).rejects.toThrow('not saving');
+  await expect(signOut('account-a')).rejects.toThrow('not saving');
   expect(townStorage.selectedKey()).toBe(playing);
   expect(campaign.records[1].score).toBe(5000);
   // The server ended the session all the same.

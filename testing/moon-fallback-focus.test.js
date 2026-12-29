@@ -5,9 +5,11 @@ import { clientComponent, findNode, mountComponent, settle } from './helpers/com
 
 // When the Moon's 3D scene cannot start, the SVG map replaces its canvas. Focus on that
 // canvas must not fall to the page: it moves to Back to the valley.
+const moon = vi.hoisted(() => ({ options: null }));
 vi.mock('../src/game/town/moon/MoonScene', () => ({
   MoonScene: class {
-    constructor() {
+    constructor(canvas, options) {
+      moon.options = options;
       throw new Error('WebGL unavailable');
     }
   },
@@ -65,4 +67,12 @@ it('moves focus from the failed canvas to Back to the valley', async () => {
 it('leaves focus alone when the canvas did not hold it', async () => {
   await failingMoon(false);
   expect(focused.log).toEqual([]);
+});
+
+it('falls back once, whatever the failed scene still reports', async () => {
+  await failingMoon(false);
+  const warned = console.warn.mock.calls.length;
+  moon.options.onUnavailable(new Error('Context lost'), false);
+  await settle();
+  expect(console.warn).toHaveBeenCalledTimes(warned);
 });

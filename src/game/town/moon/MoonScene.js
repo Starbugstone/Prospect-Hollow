@@ -1,7 +1,7 @@
 import {
   MOON_MONUMENT_AREAS,
   moonLabelAnchors,
-  moonMonumentPresentation,
+  moonPresentation,
   syncMoonMonuments,
 } from './MoonMonuments';
 import {
@@ -17,6 +17,7 @@ import { MOON_SETTLEMENT } from '../../../data/settlements';
 import { areaUnlocked } from '../../../data/townLandmarks';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { TownActors } from '../TownActors';
 import { createTownControls } from '../TownControls';
 import { createTapGesture } from '../TownTapGesture';
 import { cameraAction, focusCamera } from '../TownCamera';
@@ -29,7 +30,7 @@ import {
   requestTownFrame,
   watchContextLoss,
 } from '../TownRenderer';
-import { updateEventCamera } from '../TownEventCamera';
+import { restoreEventCamera, updateEventCamera } from '../TownEventCamera';
 import { parcelOutlineMesh } from '../TownParcelOutline';
 import { TownPrimitives } from '../TownPrimitives';
 import { smoothBetween } from '../TownMath';
@@ -83,6 +84,8 @@ import {
   moonSpokes,
 } from '../../../data/moonSettlement';
 import { MoonDistricts } from './MoonDistricts';
+import { MoonWayfarer } from './MoonWayfarer';
+import { fitShadowBias } from '../TownShadows';
 import { markerHeight, projectMarker } from '../TownMarkers';
 // Where someone on foot will be a moment from now: a settler's own day, or a touring
 // VIP's route. Anyone else is only seen where they stand.
@@ -304,6 +307,19 @@ function terrain(districts = NO_DISTRICTS) {
     mare = new THREE.Color('#8f8c86'),
     bright = new THREE.Color('#c4c0b6'),
     color = new THREE.Color();
+  // A district's ground has its own colour, fading into the hills round it, and keeps the
+  // points it can colour again as the district comes alive.
+  const tinted = districts
+    .filter(({ tint }) => tint)
+    .map(({ id, centre, floor, blend, tint, awake }) => ({
+      id,
+      centre,
+      from: floor * 0.8,
+      to: floor + blend * 1.9,
+      tint: new THREE.Color(tint),
+      awake: awake.map((shade) => new THREE.Color(shade)),
+      spots: [],
+    }));
   for (let i = 0; i <= rings; i++) {
     const r = 260 * (i / rings) ** 1.7;
     for (let j = 0; j < segments; j++) {
@@ -317,6 +333,19 @@ function terrain(districts = NO_DISTRICTS) {
       color.copy(base).lerp(mare, smoothBetween(0.5, 0.78, tone) * 0.85);
       color.lerp(bright, Math.min(0.6, Math.max(0, y * 0.12)));
       if (y < -0.05) color.lerp(mare, Math.min(0.7, -y * 1.8));
+      const within = tinted.find(({ centre, to }) => Math.hypot(x - centre[0], z - centre[1]) < to);
+      if (within) {
+        const reach = Math.hypot(x - within.centre[0], z - within.centre[1]);
+        const hold = 1 - smoothBetween(within.from, within.to, reach);
+        color.lerp(within.tint, 0.85 * hold);
+        within.spots.push({
+          at: colors.length,
+          base: color.clone(),
+          reach,
+          hold,
+          patch: noise(x * 0.17 + 9, z * 0.17 - 5),
+        });
+      }
       color.multiplyScalar(0.97 + noise(x * 0.4, z * 0.4) * 0.06);
       colors.push(color.r, color.g, color.b);
       if (i < rings) {
@@ -337,6 +366,22 @@ function terrain(districts = NO_DISTRICTS) {
     new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }),
   );
   ground.receiveShadow = true;
+  // Colours a district's ground by how awake each spot is (0 to 1); see districtGrowth.
+  g.userData.cover = (id) => {
+    const district = tinted.find((entry) => entry.id === id);
+    if (!district) return null;
+    const { color: painted } = geometry.attributes;
+    const { spots, awake } = district;
+    return (amountOf) => {
+      for (const spot of spots) {
+        const lean = spot.patch * 2 - 1;
+        color.copy(awake[0]).lerp(awake[lean > 0 ? 1 : 2], Math.abs(lean));
+        color.lerpColors(spot.base, color, amountOf(spot) * spot.hold * 0.94);
+        color.toArray(painted.array, spot.at);
+      }
+      painted.needsUpdate = true;
+    };
+  };
   g.add(ground);
   g.add(roads());
   return g;
@@ -553,7 +598,7 @@ export class MoonScene extends TownPrimitives {
     sun.castShadow = true;
     sun.shadow.mapSize.set(this.renderQuality.shadowSize, this.renderQuality.shadowSize);
     Object.assign(sun.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, far: 200 });
-    sun.shadow.normalBias = 0.03;
+    fitShadowBias(sun);
     this.scene.add(sun, sun.target);
     this.sun = sun;
     // Earthshine: a soft blue fill from the valley above the rim.
@@ -607,6 +652,8 @@ export class MoonScene extends TownPrimitives {
     this.pickTargets.name = 'Moon lot tap targets';
     // Ground beyond the rim that a later era opens: its level floor, roads and landmark.
     this.districtLayer = new MoonDistricts(this);
+    this.wayfarer = new MoonWayfarer(this);
+    this.heldLots = new Map();
     this.attachInput(surface);
     this.elapsed = 0;
     this.construction = new MoonConstruction(this);
@@ -721,6 +768,7 @@ export class MoonScene extends TownPrimitives {
     this.town = town;
     this.openDistricts(moonDistrictsShown(town));
     this.districtLayer?.update(town);
+    this.wayfarer?.update(town);
     // VIP tours read the town's finished shops and paths; a tour under way carries on.
     this.vipArrivals?.attach(town);
     syncMoonMonuments(this, town);
@@ -765,19 +813,23 @@ export class MoonScene extends TownPrimitives {
     this.endLotReveals();
     this.signature = signature;
     this.finishes = finishes;
+    for (const lot of this.heldLots?.values() ?? []) this.d.clearGroup(lot);
     this.d.clearGroup(this.buildings);
     this.buildings = this.d.group(this.scene);
     this.buildings.name = 'New Hollow buildings';
     Object.keys(MOON_LOTS).forEach((id, n) => {
       if (!shown.has(id)) return;
       const { x, z, rotation } = moonLotPose(id);
-      const lot = this.d.group(finished.has(id) ? this.scene : this.buildings, x, 0, z);
+      const held = !!this.heldLots?.has(id);
+      const apart = held || finished.has(id);
+      const lot = this.d.group(apart ? this.scene : this.buildings, x, 0, z);
       lot.rotation.y = rotation;
       renderMoonBuilding(this.d, lot, id, levels[n], finishOf(id));
       if (id === 'ribbonLanding') this.climber = lot.getObjectByName(MOON_CLIMBER) ?? null;
       // A tap over a low building reaches the lot behind it, as on screen.
       (this.roofs ??= {})[id] = moonRoofHeight(lot);
-      if (finished.has(id))
+      if (held) this.heldLots.set(id, lot);
+      else if (finished.has(id))
         this.revealLot(id, lot, this.previousLevels?.[n] ?? 0, this.previousFinishes?.[id]);
     });
     this.previousFinishes = Object.fromEntries(
@@ -831,6 +883,22 @@ export class MoonScene extends TownPrimitives {
     const back = this.districts?.length ? (this.overviewScale ?? 1) - 1 : 0;
     this.scene.fog.near = 150 + back * 75;
     this.scene.fog.far = 250 + back * 130;
+  }
+  /**
+   * Lends one lot to a milestone scene: until it is released, it is drawn on its own
+   * (`heldLots`), outside the merged settlement and without a construction reveal.
+   */
+  holdLot(id) {
+    this.heldLots.set(id, null);
+    this.signature = '';
+    this.update(this.town);
+  }
+  releaseLot(id) {
+    this.d.clearGroup(this.heldLots.get(id));
+    this.heldLots.delete(id);
+    if (this.disposed) return;
+    this.signature = '';
+    this.update(this.town);
   }
   // The finished lot's new pieces (those its previous model lacked) settle top-down under
   // the swinging hammer, exactly as a finished valley building does.
@@ -900,6 +968,10 @@ export class MoonScene extends TownPrimitives {
     const tram = createMoonTram(this.d, this.life, town?.buildings);
     if (tram) this.walkers.push(tram);
     if (this.tramRails) this.tramRails.visible = !!tram;
+    // As in the valley, matching parts of everyone on the move draw together: a figure is up
+    // to 40 meshes, and a full settlement has some forty of them.
+    this.residents ??= new TownActors(this.scene, { castShadow: true, sortGlass: true });
+    this.residents.rebuild([...this.settlers, ...this.walkers].map(({ root }) => root));
     this.move(this.elapsed);
   }
   move(time) {
@@ -907,6 +979,7 @@ export class MoonScene extends TownPrimitives {
     this.updateLotReveals(time, this.reducedMotion);
     this.saucer.step(time, this.reducedMotion);
     this.districtLayer?.step(time, this.reducedMotion);
+    this.wayfarer?.step(time, this.reducedMotion);
     for (const motion of this.lotMotions ?? []) motion(this.reducedMotion ? 0 : time);
     this.moveTransports(time);
     this.monuments?.userData.update(this.reducedMotion ? 0 : time);
@@ -1001,13 +1074,17 @@ export class MoonScene extends TownPrimitives {
   }
   setPresentation(definition) {
     if (this.presentation?.definition === definition) return;
-    this.presentation?.dispose();
+    const { presentation } = this;
     this.presentation = null;
-    // The Moon's only event is a monument unveiling on the shared timeline. Buildings
-    // finish with their construction reveal, as in the valley, without a cinematic.
-    if (definition?.id === 'monument-unveiling')
-      this.presentation = moonMonumentPresentation(this, definition);
-    this.requestFrame();
+    try {
+      presentation?.dispose();
+      // A monument unveiling or a milestone of the Moon's story, on the shared timeline.
+      // Other buildings finish with their construction reveal, as in the valley.
+      if (definition) this.presentation = moonPresentation(this, definition);
+    } finally {
+      restoreEventCamera(this);
+      this.requestFrame();
+    }
   }
   presentationFrame(time, still = false) {
     this.presentation?.frame(time, still);
@@ -1196,6 +1273,7 @@ export class MoonScene extends TownPrimitives {
   render() {
     if (this.contextUnavailable) return;
     try {
+      this.residents?.update();
       this.renderer.render(this.scene, this.camera);
     } catch (error) {
       // As in the valley (TownDiorama.drawFrame): stop, and let the owner fall back.
@@ -1324,24 +1402,27 @@ export class MoonScene extends TownPrimitives {
   }
   dispose() {
     this.disposed = true;
-    cancelAnimationFrame(this.hoverFrame);
-    this.presentation?.dispose();
-    this.saucer.dispose();
-    this.districtLayer?.dispose();
-    this.vipArrivals?.dispose();
-    this.renderer.setAnimationLoop(null);
-    cancelAnimationFrame(this.cameraFrame);
-    this.observer.disconnect();
-    this.unwatchContext?.();
-    this.controls.removeEventListener('change', this.cameraChanged);
+    // First what would still act: it must end even if freeing something below fails.
     this.surface.removeEventListener('pointerdown', this.onPointerDown);
     this.surface.removeEventListener('pointerup', this.onPointerUp);
     this.surface.removeEventListener('pointermove', this.onPointerMove);
     this.surface.removeEventListener('pointerleave', this.onPointerLeave);
     this.surface.removeEventListener('pointercancel', this.onPointerCancel);
     this.surface.removeEventListener('lostpointercapture', this.onPointerCancel);
+    this.unwatchContext?.();
+    this.renderer.setAnimationLoop(null);
+    cancelAnimationFrame(this.cameraFrame);
+    cancelAnimationFrame(this.hoverFrame);
+    this.observer.disconnect();
+    this.controls.removeEventListener('change', this.cameraChanged);
     this.controls.dispose();
+    this.presentation?.dispose();
+    this.saucer.dispose();
+    this.districtLayer?.dispose();
+    this.wayfarer?.dispose();
+    this.vipArrivals?.dispose();
     this.construction.dispose();
+    this.residents?.dispose();
     this.endLotReveals();
     this.upgradeGlow.dispose();
     this.selectionRoot?.removeFromParent();

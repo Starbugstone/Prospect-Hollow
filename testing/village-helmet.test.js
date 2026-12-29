@@ -168,7 +168,9 @@ it('announces failed claims and lets the player retry', async () => {
   await visit();
   fetch.mockRejectedValueOnce(new Error('Network unavailable.'));
   await state.findHidden({ find: 'helmet', ...origin });
-  expect(state.visitNotice.value.message).toBe('Network unavailable.');
+  expect(state.visitNotice.value.message).toBe(
+    'The server could not be reached. Check your connection and try again.',
+  );
   expect(state.findBurst.value).toBeNull();
   await state.findHidden({ find: 'helmet', ...origin });
   expect(state.finds.helmet.note.kind).toBe('found');
@@ -195,4 +197,49 @@ it('reports a visitor who has left in the dismissible map notice', async () => {
   expect(html).toContain('Dismiss visitor notification');
   await vi.advanceTimersByTimeAsync(6000);
   expect(state.visitNotice.value).toBeNull();
+});
+
+it('keeps no thanks or rest of the first player for the next one', async () => {
+  const state = await visit();
+  await state.findHidden({ find: 'helmet', ...origin });
+  await state.collectSaloon();
+  expect(state.finds.helmet.note.kind).toBe('found');
+  state.forgetPlayer();
+  expect(state.finds.helmet).toMatchObject({ readyAt: 0, note: null });
+  expect(state.visitNotice.value).toBeNull();
+  expect(state.findBurst.value).toBeNull();
+  expect(state.collected.value).toBe(false);
+  // The town's own rest is the same for everyone.
+  expect(state.finds.helmet.townReadyAt).toBe(44_200_000);
+});
+
+it.each([
+  ['a find', { ok: true, status: 200, json: async () => ({ readyAt: 44_200 }) }, 44_200_000],
+  ['a rest', { ok: false, status: 409, json: async () => ({ readyAt: 44_200 }) }, 0],
+])('shows the next player nothing of %s that was still on its way', async (_, reply, townRest) => {
+  const state = await visit();
+  let answer;
+  fetch.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+  const finding = state.findHidden({ find: 'helmet', ...origin });
+  await vi.waitFor(() => expect(answer).toBeTypeOf('function'));
+  state.forgetPlayer();
+  answer(reply);
+  await finding;
+  expect(state.finds.helmet).toMatchObject({
+    readyAt: 0,
+    townReadyAt: townRest,
+    note: null,
+    busy: false,
+  });
+  expect(state.findBurst.value).toBeNull();
+  expect(state.visitNotice.value).toBeNull();
+});
+
+it('names the account whose town receives the find', async () => {
+  const state = await visit();
+  townStorage.account({ id: 'alice' }, true);
+  cloud.account = { id: 'alice' };
+  state.homeTown.value = { ...home, account: 'alice' };
+  await state.findHidden({ find: 'helmet', ...origin });
+  expect(fetch.mock.lastCall[1].headers).toMatchObject({ 'X-Account-Id': 'alice' });
 });

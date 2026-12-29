@@ -263,8 +263,8 @@ it('eases into incident action, stays continuous at phase changes, and restores 
     previous.copy(d.camera.position);
   }
   expect(d.controls.target.distanceTo(new Vector3(-15, 1.5, 13.5))).toBeLessThan(0.01);
-  restoreEventCamera(d);
   d.raid = null;
+  restoreEventCamera(d);
   for (let n = 301; n <= 380; n++) {
     d.elapsed = n / 60;
     updateEventCamera(d);

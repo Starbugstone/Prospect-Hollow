@@ -64,6 +64,7 @@ it('resumes the exact board beyond 100 moves and the speed target, without issui
   expect(useCampaignStore().issuedRun).toBe(runId);
   expect(useCampaignStore().activeRun).toBe(runId);
   next.inputPaused = false;
+  next.awaitingBoard = false; // As once its renderer has shown the board.
   const hint = new HintEngine().findBestMove(
     next.board,
     next.tiles,

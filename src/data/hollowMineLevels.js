@@ -13,6 +13,8 @@
 //   f  frozen gem on ice
 //   P / p, U / u  portal pads: a gem falling into P drops out of p (U out of u). An
 //      exit pad sits on the top row; both pads fill their cells
+//   A, A and H, H  the two rings of a starbridge (round, square); the level's `bridgeCharges`
+//      sets how many matches open it. Cargo with no exit below it must come to rest on a ring
 //   C  relic held by a chain
 //   q / Q  moon lock (flips gravity once) / moon dial (flips it on every blast)
 // A chapter or level with `dust: true` buries its 1–4 fossils under dust instead of rock.
@@ -26,18 +28,20 @@
 // Moves are unlimited; difficulty comes only from these layouts and goals.
 import { parseMineBoard } from './deepMineLevels.js';
 import { CRYSTAL_SEAM_PLANS } from './crystalSeamLevels.js';
+import { STARWAY_PLANS } from './starwayLevels.js';
 
 const COLS = 7;
 const ROWS = 9;
 // Pieces that sit on another cell symbol are lifted out before the shared parser.
 const PIECES = { F: '.', G: 'c', 5: 'K', 6: 'M', 7: 'N' };
 const RELICS = { C: 'c' };
-const FIXTURES = { L: '_', P: '.', p: '.', U: '.', u: '.' };
+const FIXTURES = { L: '_', P: '.', p: '.', U: '.', u: '.', A: '.', H: '.' };
 const liftPieces = (board) => {
   const floats = [];
   const relics = [];
   const lensCells = [];
   const portalEnds = { P: [], p: [], U: [], u: [] };
+  const rings = { A: [], H: [] };
   const cells = [...board.trim().replaceAll(/[\s/]+/g, '')];
   const map = board
     .trim()
@@ -53,6 +57,7 @@ const liftPieces = (board) => {
     if (RELICS[symbol]) relics.push(index);
     if (symbol === 'L') lensCells.push(index);
     if (portalEnds[symbol]) portalEnds[symbol].push(index);
+    if (rings[symbol]) rings[symbol].push(index);
   });
   const portals = [
     [portalEnds.P, portalEnds.p],
@@ -62,7 +67,10 @@ const liftPieces = (board) => {
       throw new Error('Each portal needs exactly one entrance and one exit');
     return from.length ? [{ from: from[0], to: to[0] }] : [];
   });
-  return { map, floats, relics, lensCells, portals };
+  const bridges = Object.values(rings).filter((ends) => ends.length);
+  if (bridges.some((ends) => ends.length !== 2))
+    throw new Error('Each starbridge needs exactly two rings');
+  return { map, floats, relics, lensCells, portals, bridges };
 };
 const FLOATING_SEAM_PLANS = [
   {
@@ -1628,8 +1636,9 @@ const FLOATING_SEAM_PLANS = [
     ],
   },
 ];
-// Chapters 92–101 (levels 547–606) live in crystalSeamLevels.js.
-const PLANS = [...FLOATING_SEAM_PLANS, ...CRYSTAL_SEAM_PLANS];
+// Chapters 92–101 (levels 547–606) live in crystalSeamLevels.js and chapters 102–115
+// (levels 607–690) in starwayLevels.js.
+const PLANS = [...FLOATING_SEAM_PLANS, ...CRYSTAL_SEAM_PLANS, ...STARWAY_PLANS];
 
 // Five colors per board, as before. Ruby, sapphire and emerald stay in every set for
 // seals and orders; peridot joins from chapter 1 and starmetal from chapter 7, each in
@@ -1677,7 +1686,7 @@ export const hollowLevelSpec = (
   plan,
   { board, fossilLayers = plan.fossilLayers ?? 2, knotHealth, ...level },
 ) => {
-  const { map, floats, relics, lensCells, portals } = liftPieces(board);
+  const { map, floats, relics, lensCells, portals, bridges } = liftPieces(board);
   const { lenses = [], dust = plan.dust, ...rest } = level;
   const cols = plan.cols ?? COLS,
     rows = plan.rows ?? ROWS;
@@ -1715,6 +1724,7 @@ export const hollowLevelSpec = (
     ...parsed,
     ...(floats.length ? { floats } : {}),
     ...(portals.length ? { portals } : {}),
+    ...(bridges.length ? { bridges } : {}),
     ...(relics.length ? { relics } : {}),
     ...(lensCells.length
       ? { lenses: lensCells.map((index, order) => ({ index, out: lenses[order] })) }

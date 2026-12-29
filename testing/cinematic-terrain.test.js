@@ -106,8 +106,8 @@ describe('Cinematic subjects stay visible over settlement terrain', () => {
                 d.camera.position.fromArray(start);
                 keepCameraAboveTerrain(d.camera.position, d.controls.target, undefined, height);
                 d.eventCamera = {
-                  position: d.camera.position.clone(),
-                  target: d.controls.target.clone(),
+                  fromPosition: d.camera.position.clone(),
+                  fromTarget: d.controls.target.clone(),
                 };
                 const shot = Object.assign(Object.create(TownMonumentUnveiling.prototype), {
                   d,

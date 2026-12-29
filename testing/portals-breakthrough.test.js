@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { createGem } from '../src/game/engine/GemFactory';
+import { useSeed } from '../src/game/engine/gameRandom';
 import { TileManager } from '../src/game/engine/TileManager';
 import {
   gravityPath,
@@ -179,10 +180,14 @@ describe('breakthrough chambers', () => {
 
   // Levels 595–598 and 600 chain cells inside a cellar. A chain holds a gem, so each
   // empty chained cell receives one ordinary gem where it stands, under either gravity.
+  afterEach(() => useSeed(null));
   it.each([
-    ['column', {}],
-    ['shaped', { [at(0, 0)]: voidCell }],
-  ])('give an empty chained cell one ordinary gem as it opens (%s gravity)', (_, extra) => {
+    ['column gravity', {}],
+    ['shaped gravity', { [at(0, 0)]: voidCell }],
+    // With this seed a later match breaks the chain.
+    ['its chain broken later', {}, 1065],
+  ])('give an empty chained cell one ordinary gem as it opens (%s)', (_, extra, seed = null) => {
+    useSeed(seed);
     const state = cavern();
     Object.assign(state.tiles[at(4, 2)], { chainHealth: 1, maxChainHealth: 1 });
     Object.assign(state.tiles, extra);
@@ -193,14 +198,21 @@ describe('breakthrough chambers', () => {
     expect(result.steps[0].breakthroughs).toEqual(['a']);
     const spawn = result.steps[0].spawns.find(({ index }) => index === at(4, 2));
     expect(spawn).toMatchObject({ appear: true });
-    expect(COLORS).toContain(result.board[at(4, 2)].type);
-    expect(result.board[at(4, 2)]).toBe(spawn.gem);
-    // The chain still holds it: nothing fell into, out of or past it.
-    expect(state.tiles[at(4, 2)].chainHealth).toBe(1);
-    for (const step of result.steps)
-      for (const drop of step.drops) expect([drop.from, drop.to]).not.toContain(at(4, 2));
-    expect(result.steps.flatMap((step) => step.spawns).filter((s) => s.index === at(4, 2))).toEqual(
-      [spawn],
+    expect(COLORS).toContain(spawn.gem.type);
+    // The chain holds it: nothing falls into, out of or past it. Only a later match of the
+    // new gems with this one may break the chain, in about 1 of 350 boards.
+    const match = result.steps.findIndex(({ matches }) =>
+      matches.some(({ indices }) => indices.includes(at(4, 2))),
     );
+    if (seed !== null) expect(match).toBeGreaterThan(0);
+    const held = match < 0 ? result.steps : result.steps.slice(0, match);
+    expect(state.tiles[at(4, 2)].chainHealth).toBe(match < 0 ? 1 : 0);
+    if (match < 0) expect(result.board[at(4, 2)]).toBe(spawn.gem);
+    else expect(result.board[at(4, 2)]?.type).toEqual(expect.any(String));
+    for (const step of held)
+      for (const drop of step.drops) expect([drop.from, drop.to]).not.toContain(at(4, 2));
+    expect(held.flatMap((step) => step.spawns).filter((s) => s.index === at(4, 2))).toEqual([
+      spawn,
+    ]);
   });
 });

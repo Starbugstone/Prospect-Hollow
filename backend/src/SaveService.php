@@ -14,6 +14,8 @@ final class SaveService
     public const MAX_UPLOAD_BYTES = 8388608;
     /** Upload ID prefix of a revision an admin saved from a sync comparison. */
     public const ADMIN_RESET = 'admin-reset-';
+    /** Upload ID prefix of a revision that only added another device's wins. */
+    private const CARRIED_WINS = 'carried-wins-';
     public function __construct(
         private Database $database,
         private Auth $auth,
@@ -89,7 +91,7 @@ final class SaveService
         $coins = $town->coins ?? 0;
         $buildings = is_object($town->buildings ?? null) ? get_object_vars($town->buildings) : [];
         // The owner's own Town Honours for the town card: earned IDs and the showcase order.
-        $honours = (new Honours())->sanitize($save->honours ?? null);
+        $honours = Honours::load()->sanitize($save->honours ?? null);
         return [
             'era' => is_string($town->era ?? null) ? $town->era : '',
             ...$town->personalisation->crest ?? null
@@ -175,7 +177,7 @@ final class SaveService
         if ($write) {
             $this->auth->limit('save:' . $session['player_id'], 120, 60);
         }
-        return Database::retryOnDeadlock($db, function () use ($db, $session, $operation) {
+        return $db->transactional(function () use ($db, $session, $operation) {
             $account = $db->fetchAssociative('SELECT * FROM players WHERE id=? FOR UPDATE', [
                 $session['player_id'],
             ]);
@@ -331,6 +333,7 @@ final class SaveService
                 'listed' => 0,
                 'upload_id' => $body['uploadId'],
                 'upload_hash' => $hash,
+                'wins_revision' => 1,
             ];
             try {
                 $db->insert('towns', $row);
@@ -341,6 +344,14 @@ final class SaveService
             }
             return $this->ownerView($db, $row, $a['id']);
         });
+    }
+    /** The save rules for the next revision of a stored town. */
+    public static function integrity(array $row): SaveIntegrity
+    {
+        return (new SaveIntegrity())->winsCounted(
+            (int) $row['revision'],
+            $row['wins_revision'] === null ? null : (int) $row['wins_revision'],
+        );
     }
     public static function archive(Connection $db, array $row): void
     {
@@ -434,7 +445,7 @@ final class SaveService
             // Earned and verified honours are never revoked: every accepted upload,
             // including signed recovery and history restores, keeps those of the replaced
             // cloud save and verifies what the accepted state proves.
-            $integrity = new SaveIntegrity();
+            $integrity = self::integrity($row);
             $incoming = TownPersonalisation::keep(
                 json_decode($json, false, 64, JSON_THROW_ON_ERROR),
                 $previous,
@@ -483,11 +494,7 @@ final class SaveService
                     ),
                 );
             }
-            self::archive($db, $row);
-            $changes = [
-                'profile' => $json,
-                'revision' => (int) $row['revision'] + 1,
-                'saved_at' => intdiv($now, 1000),
+            $row = $this->advance($db, $row, $json, $now, [
                 'upload_id' => $body['uploadId'],
                 'upload_hash' => $hash,
                 // The owner's game adopts a correction that changed its values; a lost
@@ -495,16 +502,85 @@ final class SaveService
                 'sync_correction' => $integrity->changed()
                     ? json_encode(['findings' => $findings], JSON_THROW_ON_ERROR)
                     : null,
-            ];
-            if ($row['listed']) {
-                $changes['appearance'] = $this->public->projection(
-                    json_decode($json),
-                    $row['name'],
-                    $row['public_id'],
+            ]);
+            return $this->ownerView($db, $row, $a['id']);
+        });
+    }
+    /** Stores the next revision of a town and archives the one it replaces; returns the new row. */
+    private function advance(
+        Connection $db,
+        array $row,
+        string $json,
+        int $now,
+        array $changes,
+    ): array {
+        self::archive($db, $row);
+        $changes += [
+            'profile' => $json,
+            'revision' => (int) $row['revision'] + 1,
+            'wins_revision' => (int) $row['revision'] + 1,
+            'saved_at' => intdiv($now, 1000),
+        ];
+        if ($row['listed']) {
+            $changes['appearance'] = $this->public->projection(
+                json_decode($json),
+                $row['name'],
+                $row['public_id'],
+            );
+        }
+        $db->update('towns', $changes, ['id' => $row['id'], 'player_id' => $row['player_id']]);
+        return array_merge($row, $changes);
+    }
+    /**
+     * Another save reached the cloud first, so the caller's device will load that one. Its own
+     * wins since their common save join the cloud save here (SaveIntegrity::carryWins); the
+     * reply is the town to load, with what became of each win. Asking again changes nothing.
+     */
+    public function carryWins(Request $r, string $id, array $body): array
+    {
+        self::uuid($id);
+        self::keys($body, ['baseRevision', 'integrity']);
+        if (
+            !is_int($body['baseRevision'] ?? null) ||
+            !(($body['integrity'] ?? null) instanceof \stdClass)
+        ) {
+            throw new ApiError(422, 'Invalid save structure.');
+        }
+        return $this->transaction($r, true, function ($db, $a) use ($id, $body) {
+            $row = $this->owned($db, $a['id'], $id);
+            if ((int) $row['revision'] !== $body['baseRevision']) {
+                throw new ApiError(
+                    409,
+                    'This town changed on another device. Choose which save to keep.',
+                    ['code' => 'save_conflict', 'cloud' => $this->view($row)],
                 );
             }
-            $db->update('towns', $changes, ['id' => $id, 'player_id' => $a['id']]);
-            return $this->ownerView($db, array_merge($row, $changes), $a['id']);
+            $now = (int) floor(microtime(true) * 1000);
+            $previous = json_decode($row['profile'], false, 64, JSON_THROW_ON_ERROR);
+            $integrity = self::integrity($row);
+            $carried = $integrity->carryWins(
+                $previous,
+                $body['integrity'],
+                $now,
+                $id,
+                (int) $row['saved_at'] * 1000,
+            );
+            if ($carried['profile']) {
+                $json = json_encode(
+                    Honours::load(fn() => $integrity)->keep(
+                        $carried['profile'],
+                        $previous,
+                        Honours::social($db, 'id', $id),
+                    ),
+                    JSON_THROW_ON_ERROR,
+                );
+                $row = $this->advance($db, $row, $json, $now, [
+                    'upload_id' => self::CARRIED_WINS . bin2hex(random_bytes(16)),
+                    'upload_hash' => hash('sha256', $json),
+                    'sync_correction' => null,
+                ]);
+            }
+            return $this->ownerView($db, $row, $a['id']) + ['wins' => $carried['wins']];
         });
     }
     // The owner's game saved this guest as a VIP, so delete it. Only that exact visit is
@@ -538,19 +614,25 @@ final class SaveService
                     'cloud' => $this->view($row),
                 ]);
             }
-            if (!is_string($body['name'] ?? null) || !is_bool($body['isPublic'] ?? null)) {
+            // The revision only follows gameplay, so a device can hold an old name or sharing
+            // choice at the current one. A field it leaves out keeps the town's own value.
+            ['name' => $wanted, 'isPublic' => $public] = $body + [
+                'name' => $row['name'],
+                'isPublic' => (bool) $row['listed'],
+            ];
+            if (count($body) < 2 || !is_string($wanted) || !is_bool($public)) {
                 throw new ApiError(422, 'Choose a name and sharing preference.');
             }
-            [$name, $normalized] = $this->nameAvailable($db, $a['id'], $id, $body['name']);
-            if ($body['isPublic']) {
+            [$name, $normalized] = $this->nameAvailable($db, $a['id'], $id, $wanted);
+            if ($public) {
                 $this->public->moderate($name);
             }
             // Metadata is independent of gameplay: keep its revision and upload receipt.
             $changes = [
                 'name' => $name,
                 'normalized_name' => $normalized,
-                'listed' => (int) $body['isPublic'],
-                'appearance' => $body['isPublic']
+                'listed' => (int) $public,
+                'appearance' => $public
                     ? $this->public->projection(
                         json_decode($row['profile']),
                         $name,

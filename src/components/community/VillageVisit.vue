@@ -18,6 +18,7 @@
       :village-id="current.villageId"
       @presence="ownVisitId = $event"
       @town="homeTown = $event"
+      @player="forgetPlayer"
     />
     <p v-if="saloonMessage" class="village-saloon" role="status">{{ saloonMessage }}</p>
     <p v-if="findMessage" class="village-saloon" role="status">{{ findMessage }}</p>
@@ -115,7 +116,6 @@
         v-else-if="inspected === 'honours'"
         :class="{ 'honour-contrast': settings.highContrastMode }"
         :honours="honours ?? { earned: {}, showcase: [], received: {} }"
-        :town="current.name"
       />
       <TownMonumentSite v-else-if="AREA_BY_ID[inspected]" :id="inspected" :town="town" read-only />
       <section v-else-if="inspected === 'mine'" class="town-building-details">
@@ -356,7 +356,20 @@ const homeTown = ref(null),
   // The find this visitor last tapped: the status line speaks about it.
   lastFind = ref(null);
 let burstSerial = 0,
-  zoomTimer = 0;
+  zoomTimer = 0,
+  player = 0;
+// Thanks and rests belong to who made them; the town's own rests stay for everyone.
+function forgetPlayer() {
+  player++;
+  mine.value = 0;
+  busy.value = false;
+  error.value = '';
+  lastFind.value = null;
+  findBurst.value = null;
+  for (const state of Object.values(finds))
+    Object.assign(state, { readyAt: 0, busy: false, note: null });
+  if (HIDDEN_FIND_IDS.some((id) => visitNotice.value?.kind === `${id}-visit`)) showNotice(null);
+}
 // The coins a find brings the town visited as, counted from its copy in this browser; that
 // town redeems it later from its own takings. Null when this browser holds no copy.
 function findCoins(id, townId) {
@@ -431,10 +444,13 @@ async function findHidden({ find: id, x, y }) {
   state.note = null;
   if (state.readyAt > now.value) return notifyFind(id);
   state.busy = true;
+  const finder = player;
   try {
     const town = homeTown.value;
-    const { readyAt } = await tapHiddenFind(props.village.villageId, id, town.townId);
-    state.readyAt = state.townReadyAt = readyAt * 1000;
+    const { readyAt } = await tapHiddenFind(props.village.villageId, id, town.townId, town.account);
+    state.townReadyAt = readyAt * 1000;
+    if (finder !== player) return;
+    state.readyAt = state.townReadyAt;
     state.note = { kind: 'found', town: town.name };
     findBurst.value = {
       find: id,
@@ -444,11 +460,14 @@ async function findHidden({ find: id, x, y }) {
     };
   } catch (e) {
     if (e.data?.code === `${id}_taken`) state.townReadyAt = e.data.readyAt * 1000;
+    else if (finder !== player) return;
     else if (e.data?.readyAt) state.readyAt = e.data.readyAt * 1000;
     else state.note = { kind: 'error', message: e.message };
   } finally {
-    state.busy = false;
-    notifyFind(id);
+    if (finder === player) {
+      state.busy = false;
+      notifyFind(id);
+    }
   }
 }
 async function collectSaloon() {
@@ -456,13 +475,15 @@ async function collectSaloon() {
   if (!collectable.value) return;
   busy.value = true;
   error.value = '';
+  const collector = player;
   try {
-    readyAt.value = mine.value = (await tapSaloon(props.village.villageId)).readyAt * 1000;
+    readyAt.value = (await tapSaloon(props.village.villageId)).readyAt * 1000;
+    if (collector === player) mine.value = readyAt.value;
   } catch (e) {
     if (e.data?.readyAt) readyAt.value = e.data.readyAt * 1000;
-    else error.value = e.message;
+    else if (collector === player) error.value = e.message;
   } finally {
-    busy.value = false;
+    if (collector === player) busy.value = false;
   }
 }
 </script>
@@ -496,8 +517,8 @@ async function collectSaloon() {
   position: fixed;
   z-index: 91;
   bottom: max(16px, env(safe-area-inset-bottom));
-  left: 16px;
-  right: 16px;
+  left: max(16px, env(safe-area-inset-left));
+  right: max(16px, env(safe-area-inset-right));
   /* The gaps between the buttons belong to the map. */
   pointer-events: none;
 }
@@ -531,12 +552,14 @@ async function collectSaloon() {
   z-index: 6;
   /* Beside the full screen button. */
   top: max(12px, calc(env(safe-area-inset-top) + 12px));
-  left: 72px;
+  left: calc(max(16px, env(safe-area-inset-left)) + 56px);
   min-height: 44px;
   box-sizing: border-box;
-  right: 16px;
+  right: max(16px, env(safe-area-inset-right));
   width: fit-content;
-  max-width: calc(100% - 88px);
+  max-width: calc(
+    100% - 56px - max(16px, env(safe-area-inset-left)) - max(16px, env(safe-area-inset-right))
+  );
   margin: 0;
   padding: 0.55rem 0.8rem;
   border: 1px solid #9c997d;

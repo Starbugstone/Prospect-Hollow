@@ -64,7 +64,7 @@ const message = computed(() => {
   position: absolute;
   z-index: 8;
   top: max(112px, calc(env(safe-area-inset-top) + 112px));
-  right: 12px;
+  right: var(--map-right, 12px);
   display: flex;
   align-items: center;
   gap: 10px;

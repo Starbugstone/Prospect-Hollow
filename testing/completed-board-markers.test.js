@@ -71,6 +71,14 @@ const ACTIVE = {
   starglass: { type: 'blocker', bonusOnly: true, lensOnly: true, health: 2, maxHealth: 2 },
   lens: { type: 'void', health: 0, lens: 'se' },
   portal: { type: 'standard', health: 0, portal: 'in', portalPair: 0 },
+  starbridge: {
+    type: 'standard',
+    health: 0,
+    bridge: 0,
+    bridgeTo: 1,
+    bridgeCharge: 1,
+    bridgeMax: 3,
+  },
   'cracked-wall': { type: 'blocker', bonusOnly: true, waist: 'a', health: 2, maxHealth: 2 },
   'moon-lock': { type: 'standard', health: 0, gravitySwitch: 'lock' },
   'moon-dial': { type: 'standard', health: 0, gravitySwitch: 'dial', fall: 'up' },
@@ -84,8 +92,9 @@ const ACTIVE = {
 };
 // Lens mirrors, portals and moon dials are fixtures the player uses, never completes
 // (agreed with the user, like permanent voids). A dial stays for the whole level,
-// like the other fixtures.
-const FIXTURES = new Set(['lens', 'portal', 'moon-dial']);
+// like the other fixtures. So does a starbridge: charging it is no goal, and the player
+// needs to see both rings of an open one to cross it.
+const FIXTURES = new Set(['lens', 'portal', 'moon-dial', 'starbridge']);
 // Ore orders are shown in the goal panel, not on a cell. Floatstones are pieces
 // rather than cell markers; their sky hatches follow the relic exit sample.
 const OFF_BOARD = new Set(['ore-orders', 'floatstone']);

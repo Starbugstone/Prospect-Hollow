@@ -4,7 +4,7 @@
       v-if="!continuous"
       class="meter-stars"
       role="img"
-      :aria-label="t('{count} stars earned', { count: stars })"
+      :aria-label="t(stars === 1 ? '1 star earned' : '{count} stars earned', { count: stars })"
       :title="starHint"
     >
       <GameIcon

@@ -170,9 +170,8 @@ no honour may treat the current content as final.
   goals, a new mine element a family or `NON_MASTERY_ELEMENTS`, a new era a Through the Ages
   rank or `NON_MILESTONE_ERAS`, a new bonus fusion a rank or `LATER_FUSIONS`. A new rank sets
   `since` to a raised `HONOURS_VERSION` so existing saves catch up and see it as new.
-  Regenerate the level element index with `node scripts/export-honour-levels.mjs` and the
-  server catalogs (`npm run export:save-rules`, `node scripts/export-public-content.mjs`)
-  after changing levels or honours.
+  Run `npm run export:all` after changing levels, honours, eras or chests: it renews the level
+  element index, the server catalogs and the backend's fixtures in order.
 - Earned honours are permanent: never revoke, reset or re-evaluate them away, and keep the
   version they were earned under. Never reuse or rename an honour or family ID.
 - Calibrate new goals with the campaign simulator and record the evidence in
@@ -183,6 +182,26 @@ no honour may treat the current content as final.
   limits.
 - Keep `testing/honours.test.js` passing; its coverage checks fail when a gem, era, fusion or
   mine element has no honours decision.
+
+## Repeated mistakes and what stops them
+
+Each of these happened at least twice before it got a check. Keep the check working when
+you change the code it covers, and add a row when another mistake repeats.
+
+| Mistake                                                                                 | What stops it                                                                                                                                                           |
+| --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Generated files renewed one by one, and one forgotten                                   | `npm run export:all` renews them all; `testing/check-wiring.test.js` fails for a generator it leaves out or that no check covers                                        |
+| A test that states today's newest era, level or rank count or save format               | ESLint, with the message naming the definition to compare with (`GROWING_VALUES` in `eslint.config.js`); `testing/growing-values-lint.test.js`                          |
+| Star or chest targets left stale by a hint, engine or scoring change                    | `testing/level-play.test.js` replays each chapter's finale; `npm run record:level-play` runs every level simulation and renews its record                               |
+| A browser check with a hand-written town, which waits for ever once an era adds a field | ESLint in `testing/browser/`; `moonScenePage` in its `helpers.cjs` starts from `createTown()`                                                                           |
+| A town that may only be read treated as a failed save                                   | ESLint rule `save/read-only-first`: code that acts on what `campaign.save()` returned checks `campaign.readOnly` in the same function; `testing/cloud-schedule.test.js` |
+| Player text without French                                                              | ESLint rule `hollow/french-text`; `testing/server-messages-french.test.js` for the player API                                                                           |
+| A transaction that fails on a deadlock                                                  | `RetryingConnection`: every `transactional()` replays it. Its work must be safe to run twice, so send mail after it. `backend/tests/deadlocks.php`                      |
+| A suite or generated-file check that never runs                                         | `testing/check-wiring.test.js`                                                                                                                                          |
+| Player data missing from the export, or left after erasure                              | The table inventory and erasure scan in `backend/tests/player-data.php`                                                                                                 |
+| An event screen that closes only when the save works                                    | `acknowledge()` in the campaign store; `testing/save-failure-presentations.test.js`                                                                                     |
+| A cloud copy that replaces unsynced progress without a backup                           | The backup check when `syncService.js` commits a copy; `testing/integrity-sync.test.js`                                                                                 |
+| An account's email or IP address on a game screen                                       | ESLint rule `address/never-shown`; players stream, so only the data download has it. `testing/account-office.test.js`                                                   |
 
 ## Local checks run in Docker
 
@@ -199,7 +218,8 @@ keeps generated files owned by you rather than root.
 - Level simulations (`testing/levels/`: every level played for completion, pacing
   and three stars) are slow, so `npm test` and CI skip them. Run
   `npm run test:levels` with the same prefix after adding or changing levels, star
-  targets, scoring or bonus rules.
+  targets, scoring or bonus rules. When `testing/level-play.test.js` fails, run
+  `npm run record:level-play` instead: the same simulations, then a new record.
 - The board motion check (`testing/browser/board-motion.cjs`) follows every gem at
   60 fps on shaped boards and fails on stutters or stacked gems. CI skips it. Run it
   after changing board animation, gravity or board shapes; the Docker commands are in
@@ -225,20 +245,28 @@ keeps generated files owned by you rather than root.
   covers the backend too. Static analysis runs PHPStan (level 6, `backend/phpstan.neon`):
   `docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD":/src -w /src/backend --entrypoint composer prospect-hollow-check analyse`
 
-## Committing on `preprod`
+## Committing on `develop`
 
-`preprod` is the test branch for final fixes before a major push to `main`. On
-`preprod`, commit and push every pending change without asking for confirmation,
+`develop` is the preprod test branch for final fixes before a major push to `main`. On
+`develop`, commit and push every pending change without asking for confirmation,
 including uncommitted work already in the tree that the current task did not
 create. Group unrelated changes into separate commits with clear messages, and
 run the relevant Docker checks first.
 
-This applies to `preprod` only. On every other branch, commit or push only when
+This applies to `develop` only. On every other branch, commit or push only when
 the user asks, and only the changes they asked for.
 
-`preprod` always holds everything on `main` plus the work waiting for the next
+`develop` always holds everything on `main` plus the work waiting for the next
 release. Whenever something lands on `main` directly (a hotfix PR, for example),
-merge `main` into `preprod` and push it in the same task, so the next release
-from `preprod` cannot undo the fix. Branch hotfixes from `main`, not `preprod`,
+merge `main` into `develop` and push it in the same task, so the next release
+from `develop` cannot undo the fix. Branch hotfixes from `main`, not `develop`,
 so their PRs carry only the fix. Before a release, check that `main` is an
-ancestor of `preprod` (`git merge-base --is-ancestor origin/main origin/preprod`).
+ancestor of `develop` (`git merge-base --is-ancestor origin/main origin/develop`).
+
+## End-of-task housekeeping (required for every agent)
+
+- Before marking a task complete, preserve intended changes through the repository's normal commit, push and review workflow. Verify the remote contains the work; retain open PR branches, unique commits, uncommitted changes, and any checkout still needed for review or another agent. Never force-delete or discard uncertain work.
+- Stop only task-owned test servers and processes. Remove task-owned temporary containers, networks and disposable volumes using their project-specific teardown; never prune shared Docker resources or touch real data, shared services, deployment resources or another agent’s workspace.
+- Remove one-off helper scripts, scratch files, temporary fixtures, generated build/test artifacts, temporary downloads and task-local dependencies that are no longer needed. Keep intentionally maintained, tracked, referenced or reusable scripts and evidence required for review. Do not remove unrelated ignored or untracked files.
+- Remove your own disposable Git worktree only after verifying it is clean, inactive and all meaningful commits are safely retained remotely; delete a task branch only when its work is merged or otherwise safely retained and no review depends on it. Use normal non-forced Git housekeeping. Never remove the primary checkout, long-lived branches, or another agent's worktree.
+- If a task cannot be safely cleaned, leave the affected resources in place and explain why. Include a short cleanup summary in your final handoff, listing resources removed and anything intentionally retained. The coordinating agent checks this for each subagent, including failed or cancelled tasks.

@@ -16,7 +16,7 @@ import {
 import HonourToast from '../src/components/honours/HonourToast.vue';
 import { distinctionBadge } from '../src/data/playerDistinctions';
 import { setLocale } from '../src/i18n';
-import fr from '../src/i18n/fr.json';
+import { frenchText as fr } from '../scripts/eslint-french-text.js';
 
 // The SSR checks render fixed cards; every other test runs the real queue.
 const preview = vi.hoisted(() => ({ card: null }));
@@ -79,6 +79,14 @@ describe('Honour notice batching', () => {
     // Two ranks at once, or a first rank, is not a promotion.
     expect(honourNotice(fresh(['score-bronze', 'score-silver'])).entries[0].from).toBe(null);
     expect(honourNotice(fresh(['stars-bronze'])).entries[0].from).toBe(null);
+  });
+
+  it('announces a rank skipped on the way up without a promotion past the metal held', () => {
+    const held = award(fresh(['fusion-bronze', 'fusion-gold'], { announced: true }), [
+      'fusion-silver',
+    ]);
+    const { entries } = honourNotice(held);
+    expect(entries.map(({ id, from }) => [id, from])).toEqual([['fusion-silver', null]]);
   });
 
   it('marks a batch containing legacy backfill as one recorded summary', () => {
