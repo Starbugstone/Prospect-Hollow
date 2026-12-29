@@ -4,10 +4,10 @@ Production uses `https://prospecthollow.starbugstone.com` on the same o2switch a
 
 | Target     | Branch    | Domain                                    | Deployment root                                     |
 | ---------- | --------- | ----------------------------------------- | --------------------------------------------------- |
-| Preprod    | `preprod` | `preprod.prospecthollow.starbugstone.com` | `/home/CPANEL_USER/apps/prospect-hollow-preprod`    |
+| Preprod    | `develop` | `preprod.prospecthollow.starbugstone.com` | `/home/CPANEL_USER/apps/prospect-hollow-preprod`    |
 | Production | `main`    | `prospecthollow.starbugstone.com`         | `/home/CPANEL_USER/apps/prospect-hollow-production` |
 
-Both use `.github/workflows/quality.yml`. A successful `main` run cannot authorize preprod, and a successful `preprod` run cannot authorize production, even if both branches point to the same SHA. `develop`, pull-request runs, failed/in-progress runs and stale commits cannot authorize either target. GitHub runs validation; independent host cron jobs poll for eligible commits. There is no GitHub job that uploads or deploys to both sites.
+Both use `.github/workflows/quality.yml`. A successful `main` run cannot authorize preprod, and a successful `develop` run cannot authorize production, even if both branches point to the same SHA. Other branches, pull-request runs, failed/in-progress runs and stale commits cannot authorize either target. GitHub runs validation; independent host cron jobs poll for eligible commits. There is no GitHub job that uploads or deploys to both sites.
 
 ## Install the production target
 
@@ -46,15 +46,15 @@ These changes prepare the repository only. They do not configure the host, enabl
    printf '/bin/bash %s/control/run.sh %s poll\n' "$production_root" "$project_php"
    ```
 
-   Add the printed expanded absolute command to cPanel **every minute**, alongside the separate preprod cron entry. Future pushes to `main` become eligible for production only after successful CI. Pushes to `preprod` continue to update preprod only. Verify the first automatic update through production status, its private log and its release header.
+   Add the printed expanded absolute command to cPanel **every minute**, alongside the separate preprod cron entry. Future pushes to `main` become eligible for production only after successful CI. Pushes to `develop` continue to update preprod only. Verify the first automatic update through production status, its private log and its release header.
 
 ## Retire previous integrations
 
-`vercel.json` disables Vercel Git deployments; it is on `main` as well as `preprod`. Repository configuration does not disconnect the Vercel project or change DNS. At cutover, verify/disconnect the old project's Git integration and move the domain in the hosting dashboards.
+`vercel.json` disables Vercel Git deployments; it is on `main` as well as `develop`. Repository configuration does not disconnect the Vercel project or change DNS. At cutover, verify/disconnect the old project's Git integration and move the domain in the hosting dashboards.
 
 Cloudflare deployment is also being retired. GitHub reported a successful **Cloudflare Pages** check for `main` commit `7080ac7` during setup, linked to the [`crystal-cascade` Pages project](https://dash.cloudflare.com/a8bb586d4fefc149479de44f9a0bf1c4/pages/view/crystal-cascade/settings). The repository has no Cloudflare workflow or configuration to remove. In [GitHub installed applications](https://github.com/settings/installations), configure **Cloudflare Workers and Pages** and remove `Starbugstone/Prospect-Hollow` from its repository access. Keep access to unrelated repositories unchanged. Per the [Cloudflare removal guide](https://developers.cloudflare.com/pages/configuration/git-integration/github-integration/), this stops new builds while existing deployments remain hosted. This external disconnection is still pending: no Cloudflare credentials or authenticated browser session were available during repository preparation.
 
-The old Azure workflow was disabled in GitHub when inspected, and its workflow file is gone from `main` and `preprod`. External settings are not controlled by the o2switch installer, so verify the remaining integrations in their dashboards.
+The old Azure workflow was disabled in GitHub when inspected, and its workflow file is gone from `main` and `develop`. External settings are not controlled by the o2switch installer, so verify the remaining integrations in their dashboards.
 
 ## Maintenance and regression checks
 

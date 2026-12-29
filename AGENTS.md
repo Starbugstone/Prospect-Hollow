@@ -245,20 +245,20 @@ keeps generated files owned by you rather than root.
   covers the backend too. Static analysis runs PHPStan (level 6, `backend/phpstan.neon`):
   `docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD":/src -w /src/backend --entrypoint composer prospect-hollow-check analyse`
 
-## Committing on `preprod`
+## Committing on `develop`
 
-`preprod` is the test branch for final fixes before a major push to `main`. On
-`preprod`, commit and push every pending change without asking for confirmation,
+`develop` is the preprod test branch for final fixes before a major push to `main`. On
+`develop`, commit and push every pending change without asking for confirmation,
 including uncommitted work already in the tree that the current task did not
 create. Group unrelated changes into separate commits with clear messages, and
 run the relevant Docker checks first.
 
-This applies to `preprod` only. On every other branch, commit or push only when
+This applies to `develop` only. On every other branch, commit or push only when
 the user asks, and only the changes they asked for.
 
-`preprod` always holds everything on `main` plus the work waiting for the next
+`develop` always holds everything on `main` plus the work waiting for the next
 release. Whenever something lands on `main` directly (a hotfix PR, for example),
-merge `main` into `preprod` and push it in the same task, so the next release
-from `preprod` cannot undo the fix. Branch hotfixes from `main`, not `preprod`,
+merge `main` into `develop` and push it in the same task, so the next release
+from `develop` cannot undo the fix. Branch hotfixes from `main`, not `develop`,
 so their PRs carry only the fix. Before a release, check that `main` is an
-ancestor of `preprod` (`git merge-base --is-ancestor origin/main origin/preprod`).
+ancestor of `develop` (`git merge-base --is-ancestor origin/main origin/develop`).
