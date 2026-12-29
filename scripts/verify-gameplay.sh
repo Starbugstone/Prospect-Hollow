@@ -3,7 +3,7 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 COMPOSE="$ROOT/testing/verification/compose.yaml"
-JOURNEYS=(valley mine puzzle continuous-navigation eras moon-input moon-labels moonstones cinematics cloud-save cloud-restore public-pages)
+JOURNEYS=(valley mine puzzle continuous-navigation eras moon-input moon-labels moonstones cinematics cloud-save cloud-restore cloud-conflict public-pages french-failures)
 usage() {
   cat <<USAGE
 Usage: bash scripts/verify-gameplay.sh all
@@ -137,7 +137,7 @@ run_journeys() {
         script=cloud-save.cjs
         browser_options=(-e PH_CLOUD_RESTORE=1)
         ;;
-      public-pages) script=public-pages.cjs ;;
+      cloud-conflict|public-pages|french-failures) script=$name.cjs ;;
     esac
     echo "Running $name (log: $PH_RUN/$name.log)"
     if dc run --rm --no-deps "${browser_options[@]}" browser timeout 20m node "testing/browser/$script" >"$PH_RUN/$name.log" 2>&1; then

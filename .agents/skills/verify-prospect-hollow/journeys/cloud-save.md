@@ -39,5 +39,5 @@ Evidence: `cloud-save.log`, `artifacts/cloud-save/` (`phone-saved.png`,
 `laptop-reloaded.png`, `visitor.png`, `backup.json`, `result.json` with revisions and API
 calls; `failure-N.png` per device after a failure).
 Not covered: a real mail provider, changing the email address, deleting a town or
-account, two devices with conflicting progress (`save-durability.cjs`, mocked network)
-and MySQL. [Save history](cloud-restore.md) is a separate journey.
+account, and MySQL. [Save history](cloud-restore.md) and [two devices with conflicting
+progress](cloud-conflict.md) are separate journeys.

@@ -18,7 +18,9 @@ Evidence: the printed `output/verification/run-*` directory, outside Docker volu
 | Cinematic terrain clearance and reduced-motion camera hold                          | [Cinematics](journeys/cinematics.md)                   | `/cinematic-terrain-{valley,moon}` (fixtures) | `src/game/town/TownPresentation.js`, `src/game/town/TownLandscape.js`, `testing/browser/cinematic-terrain.cjs`                                                                              | 2026-12-25     |
 | Account by email link, cloud save, second device, backup file, share link, sign-out | [Cloud saves](journeys/cloud-save.md)                  | `/play` → Town & saves (packaged game)        | `src/components/SaveStatusPill.vue`, `src/components/account/`, `src/services/syncService.js`, `src/composables/useSaveImport.js`, `src/components/community/VisitRoot.vue`, `backend/src/` | 2026-12-25     |
 | Save history restore on two devices                                                 | [Save history](journeys/cloud-restore.md)              | Town & saves → My towns → Save history        | `src/components/account/TownManage.vue`, `src/services/syncService.js`, `src/services/recoveryDatabase.js`                                                                                  | 2026-12-25     |
+| Two devices offline, comparing saves and choosing one                               | [Cloud conflict](journeys/cloud-conflict.md)           | Town & saves → Compare saves                  | `src/components/account/SaveRecoveryDialog.vue`, `src/services/syncService.js`, `src/services/recoveryDatabase.js`                                                                          | 2026-12-29     |
 | Share-link visit, privacy page reload, newer saves kept read-only                   | [Public pages](journeys/public-pages.md)               | `/visit`, `/privacy`, `/play`                 | `src/components/community/VisitRoot.vue`, `src/components/privacy/PrivacyPage.vue`, `src/services/appRoute.js`                                                                              | 2026-12-25     |
+| French failure messages, stopped worker, newer save, startup error                  | [French failures](journeys/french-failures.md)         | `/play` (packaged game)                       | `src/i18n/index.js`, `src/i18n/problems.fr.json`, `src/services/backgroundJson.js`, `src/services/townStorage.js`                                                                           | 2026-12-29     |
 
 Each journey uses a fresh browser context. The fixtures create Twin Hollows, Quiet
 Signal or Returning Spring towns directly. The mine, puzzle and era journeys use prepared saves or
@@ -31,12 +33,19 @@ No journey drives these surfaces; do not claim them from a passing `all`:
 
 - the pretend ad between puzzles (`src/components/breaks/`, off for players):
   `testing/browser/puzzle-breaks.cjs` checks it outside the runner;
-- changing the account email, deleting a town or account, and two devices with
-  conflicting progress (`src/components/account/`);
+- changing the account email, deleting a town or account, and a second account on the same
+  device (`src/components/account/`; a known failure, see below);
 - a real mail provider and MySQL hosting;
 - later eras, the journey to the Moon, monument unveilings in play, raids and VIP visits;
 - a live visit with two players, and the support console (`/admin`);
 - the **Building labels** setting itself, a device without WebGL, physical phones.
+
+## Known failures
+
+- A second account cannot back up a town on a device where another account backed one up
+  and signed out: "This town ID is already attached or was deleted." The device's copy keeps
+  the first account's town ID (`attach()` in `src/services/townStorage.js`). Issue #138 holds the
+  steps; no journey covers it until it is fixed.
 
 ## Related checks
 

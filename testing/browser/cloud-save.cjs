@@ -3,7 +3,6 @@
 // Run it through scripts/verify-gameplay.sh, which points the API's mailer at port 2525.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const net = require('node:net');
 const {
   chromium,
   closeTownPanel,
@@ -11,85 +10,22 @@ const {
   pageErrors,
   preparePage,
 } = require('./helpers.cjs');
+const {
+  ORIGIN,
+  forwardOrigin,
+  freeBuild,
+  offersFreeWell,
+  openMailbox,
+  until,
+} = require('./account-stack.cjs');
 const { request } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 
 // The cloud-restore journey: the same two devices, then Save history instead of the rest.
 const RESTORE = process.env.PH_CLOUD_RESTORE === '1';
 const OUTPUT = `output/playwright/cloud-${RESTORE ? 'restore' : 'save'}`;
-const ORIGIN = process.env.PH_BACKEND_ORIGIN;
 const TOWN = 'Juniper Bend';
 // A new account each time: journeys share one database until the stack is cleaned up.
 const EMAIL = `mayor-${Date.now()}@example.test`;
-
-// The API accepts only its own published origin, which is not reachable from this
-// container. Forward that address to the app, so host, cookie and origin checks all apply.
-function forwardOrigin() {
-  const server = net.createServer((socket) => {
-    const upstream = net.connect(80, 'app');
-    for (const [from, to] of [
-      [socket, upstream],
-      [upstream, socket],
-    ]) {
-      from.on('error', () => to.destroy());
-      from.pipe(to);
-    }
-  });
-  return listen(server, Number(new URL(ORIGIN).port), '127.0.0.1');
-}
-const listen = (server, port, host) =>
-  new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(port, host, () => resolve(server));
-  });
-
-// Accepts mail from the API and hands out each sign-in link once. Nothing leaves the stack.
-async function openMailbox() {
-  const mails = [];
-  const server = net.createServer((socket) => {
-    let buffer = '';
-    let reading = false;
-    socket.on('error', () => {});
-    socket.setEncoding('utf8');
-    socket.write('220 mailbox\r\n');
-    socket.on('data', (chunk) => {
-      buffer += chunk;
-      for (;;) {
-        const end = buffer.indexOf(reading ? '\r\n.\r\n' : '\r\n');
-        if (end < 0) return;
-        const text = buffer.slice(0, end);
-        buffer = buffer.slice(end + (reading ? 5 : 2));
-        if (reading) {
-          mails.push(text.replace(/=\r\n/g, '').replace(/=3D/g, '='));
-          reading = false;
-          socket.write('250 stored\r\n');
-        } else if (/^DATA/i.test(text)) {
-          reading = true;
-          socket.write('354 go ahead\r\n');
-        } else if (/^QUIT/i.test(text)) socket.end('221 bye\r\n');
-        else socket.write('250 ok\r\n');
-      }
-    });
-  });
-  await listen(server, 2525);
-  return {
-    close: () => server.close(),
-    async nextLink() {
-      const mail = await until('a sign-in email', () => mails.shift());
-      assert.match(mail, new RegExp(`^To: ${EMAIL}`, 'm'));
-      const link = mail.match(/https?:\/\/\S+#login=[a-f0-9]{64}/)?.[0];
-      assert.ok(link?.startsWith(`${ORIGIN}/#login=`), 'The email links to this site');
-      return link;
-    },
-  };
-}
-async function until(what, read, timeout = 90000) {
-  for (const deadline = Date.now() + timeout; Date.now() < deadline;) {
-    const value = await read();
-    if (value) return value;
-    await new Promise((resolve) => setTimeout(resolve, 250));
-  }
-  throw new Error(`Timed out waiting for ${what}`);
-}
 
 (async () => {
   fs.mkdirSync(OUTPUT, { recursive: true });
@@ -158,7 +94,7 @@ async function until(what, read, timeout = 90000) {
     await owner.page.getByLabel('Email address', { exact: true }).fill(EMAIL);
     await owner.page.getByRole('button', { name: 'Email me a sign-in link', exact: true }).click();
     await owner.page.getByRole('heading', { name: 'Check your inbox' }).waitFor();
-    return mailbox.nextLink();
+    return mailbox.nextLink(EMAIL);
   };
   const manage = async (owner, item) => {
     await (await townMenu(owner)).getByRole('button', { name: /^My towns/ }).click();
@@ -167,28 +103,10 @@ async function until(what, read, timeout = 90000) {
   };
   const closeAccount = ({ page }) =>
     page.getByRole('button', { name: 'Close account settings', exact: true }).click();
-  const freeBuild = ({ page }) => page.getByRole('button', { name: 'Build for free', exact: true });
   const play = async (owner, builds) => {
     await openNextStep(owner.page, 1);
     assert.equal(await freeBuild(owner).count(), builds, `${owner.name}: free well offered`);
   };
-  // Leaves Build open. A tab may show its older town until a save has arrived, which opens
-  // the town anew and closes the Build panel this may just have opened.
-  const offersFreeWell = (owner) =>
-    until(`the ${owner.name} to offer the free well`, async () => {
-      await owner.page.locator('.town-tab-build').click({ timeout: 120000 });
-      const step = owner.page.locator('.town-build-next');
-      if (
-        !(await step.waitFor({ timeout: 5000 }).then(
-          () => true,
-          () => false,
-        ))
-      )
-        return false;
-      const offered = await freeBuild(owner).count();
-      if (!offered) await closeTownPanel(owner.page);
-      return offered;
-    });
   const saved = ({ page }) =>
     page.getByRole('button', { name: `${TOWN}, save status: Saved`, exact: true }).waitFor();
 

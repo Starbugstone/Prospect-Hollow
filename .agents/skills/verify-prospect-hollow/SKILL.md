@@ -55,7 +55,7 @@ source during a run. The backend image is built from this checkout before startu
 its `backend/src` is mounted read-only. Host ports are allocated by Docker and
 printed by the doctor. Browser checks share Vite's network namespace and use
 `127.0.0.1:5173`, so Web Locks work on a trusted localhost origin. The `cloud-*` journeys
-open the packaged game from the backend image instead: after a frontend change,
+and `french-failures` open the packaged game from the backend image instead: after a frontend change,
 run them on a fresh `start`.
 
 The doctor prints checkout, commit, source mounts, ports and backend schema readiness,
