@@ -49,7 +49,7 @@ Run `php bin/cleanup.php` daily to remove expired sessions (player and admin), l
 
 Use `./scripts/backup-database.sh` for local PostgreSQL dumps. Protect backups as account data; restore into a separate database and verify account recovery and revisions before switching traffic. Hosting backup schedules, SMTP delivery and disaster recovery remain operator responsibilities. The previous benchmark measured the removed authoritative prototype and is historical evidence only.
 
-Quality CI tests both databases, the packaged application and the hosting hooks. Independent o2switch pollers deploy the exact `preprod` commit to preprod and the exact `main` commit to production, each only after successful push CI for its configured branch. GitHub uploads no deployment artifact. There is no Azure workflow, and `vercel.json` disables Vercel Git deployments on every branch, `main` included.
+Quality CI tests both databases, the packaged application and the hosting hooks. Independent o2switch pollers deploy the exact `develop` commit to preprod and the exact `main` commit to production, each only after successful push CI for its configured branch. GitHub uploads no deployment artifact. There is no Azure workflow, and `vercel.json` disables Vercel Git deployments on every branch, `main` included.
 
 ## Admin panel
 
@@ -57,4 +57,4 @@ Schema version 13 adds the admin and player-activity tables; `php bin/migrate.ph
 
 ## Hosted environments
 
-Follow the [preprod setup guide](preprod.md) for `preprod` at `https://preprod.prospecthollow.starbugstone.com` and the [production setup guide](production.md) for `main` at `https://prospecthollow.starbugstone.com`. Both use the same o2switch account with separate installations, Git checkouts, databases, secrets and cron entries. Repository setup alone does not activate production or migrate its domain from Vercel.
+Follow the [preprod setup guide](preprod.md) for `develop` at `https://preprod.prospecthollow.starbugstone.com` and the [production setup guide](production.md) for `main` at `https://prospecthollow.starbugstone.com`. Both use the same o2switch account with separate installations, Git checkouts, databases, secrets and cron entries. Repository setup alone does not activate production or migrate its domain from Vercel.

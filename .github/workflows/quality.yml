@@ -2,9 +2,9 @@ name: Quality checks
 
 on:
   pull_request:
-    branches: [main, develop, preprod]
+    branches: [main, develop]
   push:
-    branches: [main, develop, preprod]
+    branches: [main, develop]
 
 permissions:
   contents: read

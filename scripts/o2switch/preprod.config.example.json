@@ -3,7 +3,7 @@
   "repository_path": "/home/CPANEL_USER/repositories/prospect-hollow",
   "ssh_key": "",
   "github_repository": "Starbugstone/Prospect-Hollow",
-  "branch": "preprod",
+  "branch": "develop",
   "workflow": "quality.yml",
   "token_file": "/home/CPANEL_USER/apps/prospect-hollow-preprod/shared/github-token",
   "php_bin": "/ABSOLUTE/PATH/TO/php",
