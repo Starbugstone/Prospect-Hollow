@@ -6,6 +6,8 @@ The following files are imported from [Starbugstone/test-auto-deploy](https://gi
 - `config.example.json`, `app.env.example`
 - `../../tests/o2switch/deploy-test.php`, `../../tests/o2switch/health-test.php`
 
+`deploy.php` and `deploy-test.php` also have later fixes for links and log files. A commit is refused before the build starts if it has a link that leads outside the repository or to nothing. The finished release is checked again, because `backend/` moves there: replace links from `backend/` to the rest of the repository with real files. Links inside one folder, such as those in `vendor/bin`, are fine. Cleanup deletes only release logs, and `control.log` rotates at 1 MB. Unlike the template, these link checks also cover the `custom` build hook.
+
 This version waits for cached responses from the exact previous release even when
 they return HTTP 503 after migrations. The configured grace remains bounded;
 activation still requires the expected release ID and a successful health response.
